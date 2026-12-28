@@ -324,9 +324,9 @@ function refineSprite(inputPath: string, outPath: string, targetW: number, targe
             const dx = (tx - targetW / 2) / (targetW * 0.65);
             const dy = (ty - targetH * 0.42) / (targetH * 0.65);
             const dist = Math.min(1, Math.hypot(dx, dy));
-            downscaled[oIdx] = Math.round(30 - dist * 15);
-            downscaled[oIdx + 1] = Math.round(27 - dist * 14);
-            downscaled[oIdx + 2] = Math.round(39 - dist * 17);
+            downscaled[oIdx] = Math.round(14 - dist * 7);
+            downscaled[oIdx + 1] = Math.round(22 - dist * 12);
+            downscaled[oIdx + 2] = Math.round(42 - dist * 22);
             downscaled[oIdx + 3] = 255;
             continue;
           }
@@ -353,7 +353,7 @@ function refineSprite(inputPath: string, outPath: string, targetW: number, targe
       const sb = sharpened[oIdx + 2]!;
 
       if (isPortrait && backdropMask && backdropMask[id]) {
-        // Silky smooth dark slate vignette backdrop untouched by dithering or quantization
+        // Silky smooth deep abyssal navy vignette backdrop untouched by dithering or quantization
         out.data[oIdx] = Math.round(sr);
         out.data[oIdx + 1] = Math.round(sg);
         out.data[oIdx + 2] = Math.round(sb);
@@ -380,7 +380,7 @@ function refineSprite(inputPath: string, outPath: string, targetW: number, targe
     }
   }
 
-  // Add 1px #14121a outline on sprites
+  // Add 1px crisp manhwa ink #090c16 outline on sprites
   if (!isPortrait) {
     const copy = new Uint8Array(out.data);
     for (let y = 1; y < targetH - 1; y++) {
@@ -393,9 +393,9 @@ function refineSprite(inputPath: string, outPath: string, targetW: number, targe
           copy[(y * targetW + (x - 1)) * 4 + 3]! > 0 ||
           copy[(y * targetW + (x + 1)) * 4 + 3]! > 0;
         if (adj) {
-          out.data[idx] = 0x14;
-          out.data[idx + 1] = 0x12;
-          out.data[idx + 2] = 0x1a;
+          out.data[idx] = 0x09;
+          out.data[idx + 1] = 0x0c;
+          out.data[idx + 2] = 0x16;
           out.data[idx + 3] = 255;
         }
       }
@@ -537,13 +537,13 @@ function generateDwarfBustPortrait(rawDwarfPath: string, outPath: string, size =
 
   for (let ty = 0; ty < size; ty++) {
     for (let tx = 0; tx < size; tx++) {
-      // Soft dark-medieval portrait halo backdrop (#221e2b center -> #15131c edge)
+      // Deep abyssal navy portrait halo backdrop (rgb(14, 22, 42) center -> rgb(7, 10, 20) edge)
       const dx = (tx - size / 2) / (size * 0.58);
       const dy = (ty - size * 0.42) / (size * 0.58);
       const dist = Math.min(1, Math.hypot(dx, dy));
-      const bgR = Math.round(36 - dist * 16);
-      const bgG = Math.round(31 - dist * 13);
-      const bgB = Math.round(45 - dist * 18);
+      const bgR = Math.round(14 - dist * 7);
+      const bgG = Math.round(22 - dist * 12);
+      const bgB = Math.round(42 - dist * 22);
 
       const id = ty * size + tx;
       const oIdx = id * 4;

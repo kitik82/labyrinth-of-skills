@@ -83,11 +83,6 @@ function setPx(png: PNG, x: number, y: number, hex: string, a = 255) {
   }
 }
 
-function getAlpha(png: PNG, x: number, y: number): number {
-  if (x < 0 || y < 0 || x >= png.width || y >= png.height) return 0;
-  return png.data[(y * png.width + x) * 4 + 3]!;
-}
-
 function rect(png: PNG, x: number, y: number, w: number, h: number, hex: string, a = 255) {
   for (let py = y; py < y + h; py++) {
     for (let px = x; px < x + w; px++) setPx(png, px, py, hex, a);
@@ -104,7 +99,7 @@ function disc(png: PNG, cx: number, cy: number, rx: number, ry: number, hex: str
   }
 }
 
-function applyOutline(png: PNG, hex = '#14121a') {
+function applyOutline(png: PNG, hex = '#090c16') {
   const copy = new Uint8Array(png.data);
   const w = png.width;
   const h = png.height;
@@ -127,7 +122,8 @@ function save(png: PNG, dir: string, name: string) {
 }
 
 /**
- * Tileable organic Voronoi flagstone generator — calm, large natural slabs, NO harsh checkerboard!
+ * Tileable organic Voronoi monolith flagstone generator — calm, large hand-hewn slabs
+ * with optional faint cyan/violet rune hairline seams.
  */
 function genOrganicFlagstones(opts: {
   name: string;
@@ -140,12 +136,14 @@ function genOrganicFlagstones(opts: {
   mossColors?: [string, string, string];
   warren?: boolean;
   crackChance?: number;
+  runeSeamColor?: string;
+  runeSeamAlpha?: number;
+  runeCrackColor?: string;
 }) {
   const p = createPng(32, 32);
   const rnd = makeHash(opts.seed);
   const sites: Array<{ x: number; y: number; shadeIdx: number; lift: number }> = [];
   for (let i = 0; i < opts.points; i++) {
-    // Stratified jittered placement for natural slab sizes
     const cols = Math.round(Math.sqrt(opts.points));
     const rows = Math.ceil(opts.points / cols);
     const gx = i % cols;
@@ -168,7 +166,6 @@ function genOrganicFlagstones(opts: {
 
   for (let y = 0; y < 32; y++) {
     for (let x = 0; x < 32; x++) {
-      // Subtle domain warp so edges feel hand-hewn
       const wx = x + (tileNoise(x, y, 4, opts.seed + 11) - 0.5) * 1.4;
       const wy = y + (tileNoise(x, y, 4, opts.seed + 29) - 0.5) * 1.4;
       let d1 = Infinity;
@@ -188,13 +185,15 @@ function genOrganicFlagstones(opts: {
       const n = tileNoise(x, y, 6, opts.seed + 71);
       if (edge < 0.95) {
         setPx(p, x, y, opts.mortar);
-        // Subtle moss creeping in mortar seams
-        if (opts.moss && opts.mossColors && n > 0.54) {
-          setPx(p, x, y, n > 0.7 ? opts.mossColors[2] : n > 0.61 ? opts.mossColors[1] : opts.mossColors[0]);
+        // Subtle bioluminescent teal moss creeping in mortar seams
+        if (opts.moss && opts.mossColors && n > 0.53) {
+          setPx(p, x, y, n > 0.7 ? opts.mossColors[2] : n > 0.6 ? opts.mossColors[1] : opts.mossColors[0]);
+        } else if (opts.runeSeamColor && edge < 0.55 && n > 0.58) {
+          // Faint hairline cyan rune vein along monolith mortar
+          setPx(p, x, y, opts.runeSeamColor, opts.runeSeamAlpha ?? 110);
         }
       } else {
         let col = opts.shades[best.shadeIdx]!;
-        // Gentle top-left light bevel inside slab rim
         const nTop = dist2Wrap(wx, wy - 1.1, best.x, best.y);
         const nLeft = dist2Wrap(wx - 1.1, wy, best.x, best.y);
         if (edge < 1.9 && (nTop > d1 * d1 + 1.5 || nLeft > d1 * d1 + 1.5) && n > 0.35) {
@@ -209,19 +208,22 @@ function genOrganicFlagstones(opts: {
     }
   }
 
-  // Delicate weathered cracks
+  // Delicate weathered cracks (or faint violet rune fissures in warrens)
   const cracks = (opts.crackChance ?? 0.5) > rnd() ? 1 : 0;
   for (let i = 0; i < cracks; i++) {
     let cx = 6 + Math.floor(rnd() * 20);
     let cy = 6 + Math.floor(rnd() * 20);
     for (let k = 0; k < 5; k++) {
       setPx(p, cx, cy, opts.mortar);
+      if (opts.runeCrackColor && k >= 1 && k <= 3) {
+        setPx(p, cx, cy, opts.runeCrackColor, k === 2 ? 155 : 95);
+      }
       cx += Math.floor(rnd() * 3) - 1;
       cy += rnd() < 0.6 ? 1 : 0;
     }
   }
 
-  // Organic mossy cushions
+  // Bioluminescent teal-emerald moss cushions
   if (opts.moss && opts.mossColors) {
     const patches = 2 + Math.floor(rnd() * 2);
     for (let i = 0; i < patches; i++) {
@@ -229,73 +231,78 @@ function genOrganicFlagstones(opts: {
       const my = 4 + Math.floor(rnd() * 24);
       disc(p, mx, my, 2.4 + rnd() * 1.4, 1.8 + rnd(), opts.mossColors[0]);
       disc(p, mx - 0.5, my - 0.5, 1.8, 1.3, opts.mossColors[1]);
-      if (rnd() < 0.65) setPx(p, mx - 1, my - 1, opts.mossColors[2]);
+      if (rnd() < 0.7) setPx(p, mx - 1, my - 1, opts.mossColors[2]);
+      if (rnd() < 0.32) setPx(p, mx, my - 1, '#5ce8ff', 140);
     }
   }
 
-  // Tiny earthy pebbles / bone chips for Deep Warrens
+  // Abyssal slate shards & faint violet rune motes for Deep Warrens
   if (opts.warren) {
     for (let i = 0; i < 6; i++) {
       const px = Math.floor(rnd() * 30) + 1;
       const py = Math.floor(rnd() * 30) + 1;
-      setPx(p, px, py, rnd() < 0.3 ? '#6b5a46' : '#241a14');
-      if (rnd() < 0.4) setPx(p, px + 1, py, '#4c3b2c');
+      const pick = rnd();
+      setPx(p, px, py, pick < 0.2 ? '#6c3ce0' : pick < 0.48 ? '#433563' : '#120e1c', pick < 0.2 ? 140 : 255);
+      if (rnd() < 0.4) setPx(p, px + 1, py, '#31274a');
     }
   }
 
   save(p, OUT_TILES, opts.name);
 }
 
-// ---------- CALM DUNGEON FLAGSTONES ----------
+// ---------- COLD ABYSSAL BLUE-STEEL MONOLITH FLAGSTONES ----------
 for (let i = 0; i < 4; i++) {
   genOrganicFlagstones({
     name: `stone_${i}`,
     seed: 1100 + i * 97,
     points: i % 2 === 0 ? 4 : 5,
-    mortar: '#171820',
-    shades: ['#22242c', '#292c35', '#30343f'],
-    bevel: '#3b3f4c',
+    mortar: '#111829',
+    shades: ['#1a2338', '#202b44', '#273452'],
+    bevel: '#36486b',
     crackChance: 0.45,
+    runeSeamColor: i === 1 || i === 3 ? '#1cb5e0' : undefined,
+    runeSeamAlpha: i === 3 ? 115 : 80,
   });
   genOrganicFlagstones({
     name: `moss_${i}`,
     seed: 1500 + i * 113,
     points: 4 + (i % 2),
-    mortar: '#161a19',
-    shades: ['#21252a', '#282d33', '#2f353b'],
-    bevel: '#394048',
+    mortar: '#0f1c20',
+    shades: ['#162430', '#1d2d3d', '#24374b'],
+    bevel: '#324a63',
     moss: true,
-    mossColors: ['#243829', '#345235', '#4f7046'],
+    mossColors: ['#132a2c', '#1f4745', '#36756b'],
     crackChance: 0.55,
   });
   genOrganicFlagstones({
     name: `warren_${i}`,
     seed: 1900 + i * 131,
     points: 4,
-    mortar: '#1c1410',
-    shades: ['#2c211a', '#36281f', '#413125'],
-    bevel: '#4e3c2e',
+    mortar: '#120e1c',
+    shades: ['#1e182e', '#271f3b', '#31274a'],
+    bevel: '#433563',
     warren: true,
-    crackChance: 0.7,
+    crackChance: 0.85,
+    runeCrackColor: '#6c3ce0',
   });
 }
 
-// ---------- CALM VILLAGE COBBLESTONES (4 variants, large warm slabs!) ----------
+// ---------- MOONLIT SANCTUARY COBBLESTONES (4 variants) ----------
 for (let i = 0; i < 4; i++) {
   genOrganicFlagstones({
     name: `cobble_${i}`,
     seed: 2400 + i * 83,
     points: i === 3 ? 5 : 4,
-    mortar: '#27252c',
-    shades: ['#37353d', '#3e3c45', '#46434c'],
-    bevel: '#545059',
+    mortar: '#1a2233',
+    shades: ['#2a364f', '#32405e', '#3c4c6e'],
+    bevel: '#50648f',
     moss: i === 3,
-    mossColors: ['#263a26', '#385233', '#4f6d42'],
+    mossColors: ['#132a2c', '#1f4745', '#36756b'],
     crackChance: 0.25,
   });
 }
 
-// ---------- WARM PACKED-EARTH VILLAGE PATH (4 variants, smooth low-contrast) ----------
+// ---------- COOL DARK SLATE-EARTH VILLAGE ROAD (4 variants) ----------
 for (let v = 0; v < 4; v++) {
   const p = createPng(32, 32);
   const rnd = makeHash(2800 + v * 79);
@@ -305,29 +312,28 @@ for (let v = 0; v < 4; v++) {
       const n2 = tileNoise(x, y, 4, 2890 + v * 23);
       const grain = hash2D(x, y, 2930 + v * 31);
       const val = n1 * 0.55 + n2 * 0.35 + grain * 0.1;
-      if (val < 0.3) setPx(p, x, y, '#4a3d31');
-      else if (val < 0.62) setPx(p, x, y, '#524436');
-      else if (val < 0.86) setPx(p, x, y, '#5a4a3b');
-      else setPx(p, x, y, '#615040');
+      if (val < 0.3) setPx(p, x, y, '#1f2433');
+      else if (val < 0.62) setPx(p, x, y, '#262c3d');
+      else if (val < 0.86) setPx(p, x, y, '#2e364a');
+      else setPx(p, x, y, '#364057');
     }
   }
-  // Tiny subtle smooth pebbles (no blotches)
   const pebbles = 2 + (v % 2);
   for (let i = 0; i < pebbles; i++) {
     const px = 4 + Math.floor(rnd() * 24);
     const py = 4 + Math.floor(rnd() * 24);
-    setPx(p, px, py, '#6c655c');
-    setPx(p, px + 1, py, '#5d574f');
-    setPx(p, px, py + 1, '#3e3328');
+    setPx(p, px, py, '#5a6885');
+    setPx(p, px + 1, py, '#454f69');
+    setPx(p, px, py + 1, '#171b28');
   }
   if (v === 2) {
-    setPx(p, 8, 19, '#2a3f28');
-    setPx(p, 8, 18, '#466139');
+    setPx(p, 8, 19, '#1a3b3b');
+    setPx(p, 8, 18, '#29615b');
   }
   save(p, OUT_TILES, `dirt_path_${v}`);
 }
 
-// ---------- PAINTERLY DARK-MEDIEVAL MEADOW GRASS (4 variants) ----------
+// ---------- MOONLIT DEEP INDIGO-TEAL NIGHT MEADOW GRASS (4 variants) ----------
 for (let v = 0; v < 4; v++) {
   const g = createPng(32, 32);
   const rnd = makeHash(3200 + v * 67);
@@ -336,55 +342,56 @@ for (let v = 0; v < 4; v++) {
       const n1 = tileNoise(x, y, 3, 3201 + v * 19);
       const n2 = tileNoise(x, y, 6, 3251 + v * 13);
       const val = n1 * 0.72 + n2 * 0.28;
-      if (val < 0.26) setPx(g, x, y, '#1d2b1e');
-      else if (val < 0.56) setPx(g, x, y, '#223322');
-      else if (val < 0.82) setPx(g, x, y, '#2a3f28');
-      else setPx(g, x, y, '#31492c');
+      if (val < 0.26) setPx(g, x, y, '#0e1b22');
+      else if (val < 0.56) setPx(g, x, y, '#13262c');
+      else if (val < 0.82) setPx(g, x, y, '#193338');
+      else setPx(g, x, y, '#214246');
     }
   }
-  // Curved hand-crafted grass blade tufts
+  // Crisp dark-teal grass blade tufts
   const tufts = 3 + (v % 2);
   for (let i = 0; i < tufts; i++) {
     const tx = 4 + Math.floor(rnd() * 24);
     const ty = 6 + Math.floor(rnd() * 22);
-    // Root shadow
-    setPx(g, tx, ty, '#162217');
-    setPx(g, tx + 1, ty, '#162217');
-    // Left blade
-    setPx(g, tx - 1, ty - 1, '#31492c');
-    setPx(g, tx - 1, ty - 2, '#4c693e');
-    // Center blade
-    setPx(g, tx, ty - 1, '#3c5733');
-    setPx(g, tx, ty - 2, '#4c693e');
-    setPx(g, tx + (rnd() < 0.5 ? 0 : 1), ty - 3, '#5e7b47');
-    // Right blade
-    setPx(g, tx + 1, ty - 1, '#31492c');
-    setPx(g, tx + 2, ty - 2, '#4c693e');
+    setPx(g, tx, ty, '#091318');
+    setPx(g, tx + 1, ty, '#091318');
+    setPx(g, tx - 1, ty - 1, '#193338');
+    setPx(g, tx - 1, ty - 2, '#29615b');
+    setPx(g, tx, ty - 1, '#1f4745');
+    setPx(g, tx, ty - 2, '#29615b');
+    setPx(g, tx + (rnd() < 0.5 ? 0 : 1), ty - 3, '#428778');
+    setPx(g, tx + 1, ty - 1, '#193338');
+    setPx(g, tx + 2, ty - 2, '#29615b');
   }
-  // Muted wildflowers / clover on variant 2
+  // Pale moon-white & soft cyan tiny blossoms on variant 2
   if (v === 2) {
-    setPx(g, 11, 14, '#c7b88d');
-    setPx(g, 12, 14, '#a6966b');
-    setPx(g, 23, 21, '#c4a668');
-    setPx(g, 22, 22, '#4c693e');
+    setPx(g, 11, 14, '#b8d0e8');
+    setPx(g, 12, 14, '#718aa8');
+    setPx(g, 23, 21, '#5ce8ff');
+    setPx(g, 22, 22, '#29615b');
   }
-  // Fallen autumn leaves / pebble on variant 3
+  // Moonstone shard / blue petal on variant 3
   if (v === 3) {
-    setPx(g, 9, 22, '#6b472d');
-    setPx(g, 10, 22, '#825737');
-    setPx(g, 21, 10, '#5a554f');
-    setPx(g, 22, 10, '#443f3a');
+    setPx(g, 9, 22, '#4a5d78');
+    setPx(g, 10, 22, '#b8d0e8');
+    setPx(g, 21, 10, '#5a6885');
+    setPx(g, 22, 10, '#2a364f');
   }
   save(g, OUT_TILES, `grass_${v}`);
 }
 
-// ---------- CONTEXTUAL 2.5D DUNGEON WALLS ----------
-function genWallFace(name: string, seed: number, variant: 'normal' | 'secret' | 'mural' | 'arrow_slit') {
+// ---------- CONTEXTUAL 2.5D BLUE-OBSIDIAN MONOLITH WALLS ----------
+function genWallFace(
+  name: string,
+  seed: number,
+  variant: 'normal' | 'secret' | 'mural' | 'arrow_slit',
+  runeLine = false,
+) {
   const face = createPng(32, 32);
   const rnd = makeHash(seed);
-  rect(face, 0, 0, 32, 32, '#16161e');
+  rect(face, 0, 0, 32, 32, '#090c16');
 
-  // 4 dressed ancient masonry courses
+  // 4 dressed cold blue-steel monolith courses
   const brickH = 8;
   for (let row = 0; row < 4; row++) {
     const y0 = row * brickH;
@@ -392,100 +399,123 @@ function genWallFace(name: string, seed: number, variant: 'normal' | 'secret' | 
     for (let c = -1; c < 3; c++) {
       const x0 = c * 16 + offset;
       const pick = rnd();
-      const body = pick < 0.28 ? '#2b2d36' : pick < 0.72 ? '#353844' : '#3f4352';
+      const body = pick < 0.28 ? '#182138' : pick < 0.72 ? '#202d4a' : '#2a3a5e';
       for (let y = y0 + 1; y < y0 + brickH; y++) {
         for (let x = x0 + 1; x < x0 + 16; x++) {
           const wx = ((x % 32) + 32) % 32;
           const n = tileNoise(wx, y, 6, seed + row * 19);
           let col = body;
-          if (y === y0 + 1) col = row === 0 ? '#505466' : '#454958';
-          else if (y === y0 + brickH - 1) col = '#23252d';
-          else if (n < 0.28) col = '#2b2d36';
-          else if (n > 0.78) col = '#3f4352';
+          if (y === y0 + 1) col = row === 0 ? '#3f5682' : '#32456b';
+          else if (y === y0 + brickH - 1) col = '#111829';
+          else if (n < 0.28) col = '#182138';
+          else if (n > 0.78) col = '#2a3a5e';
           setPx(face, wx, y, col);
         }
       }
-      // Subtle vertical stone bevel
       const lx = ((x0 + 1) % 32 + 32) % 32;
-      for (let y = y0 + 2; y < y0 + brickH - 1; y++) setPx(face, lx, y, '#434756');
+      for (let y = y0 + 2; y < y0 + brickH - 1; y++) setPx(face, lx, y, '#304369');
     }
   }
 
-  // Top cornice highlight strip
-  rect(face, 0, 0, 32, 1, '#585d70');
-  // Damp moss drips along bottom base
+  // Crisp cold-steel cornice highlight strip
+  rect(face, 0, 0, 32, 1, '#445d8a');
+
+  // Subtle etched glowing cyan rune line on selected normal wall variants
+  if (runeLine) {
+    rect(face, 2, 15, 28, 1, '#106380', 180);
+    for (let x = 5; x < 28; x += 6) {
+      setPx(face, x, 15, '#5ce8ff', 220);
+      setPx(face, x + 1, 14, '#1cb5e0', 150);
+    }
+    if (name.endsWith('_3')) {
+      setPx(face, 15, 16, '#5ce8ff', 190);
+      setPx(face, 16, 17, '#1cb5e0', 150);
+      setPx(face, 16, 18, '#5ce8ff', 170);
+    }
+  }
+
+  // Bioluminescent teal moss drips along bottom base
   for (let x = 0; x < 32; x++) {
     const n = tileNoise(x, 28, 6, seed + 501);
-    if (n > 0.56) {
-      const drip = 1 + Math.floor((n - 0.56) * 14);
-      for (let dy = 0; dy < Math.min(6, drip); dy++) {
-        setPx(face, x, 31 - dy, dy < 2 ? '#213524' : '#345235');
+    if (n > 0.58) {
+      const drip = 1 + Math.floor((n - 0.58) * 13);
+      for (let dy = 0; dy < Math.min(5, drip); dy++) {
+        setPx(face, x, 31 - dy, dy < 2 ? '#132a2c' : '#1f4745');
       }
     }
   }
-  // Soft ambient occlusion strip along bottom seam
+  // Crisp manhwa ink ambient occlusion seam along floor edge
   for (let x = 0; x < 32; x++) {
-    setPx(face, x, 31, '#14131a');
+    setPx(face, x, 31, '#090c16');
   }
 
   if (variant === 'secret') {
-    // Displaced dry dusty stone brick cue
-    rect(face, 9, 9, 14, 8, '#16161e');
-    rect(face, 10, 10, 12, 6, '#484b58');
-    rect(face, 10, 10, 12, 1, '#6f7484');
-    rect(face, 10, 15, 12, 1, '#272933');
-    setPx(face, 9, 12, '#78543a');
-    setPx(face, 22, 12, '#78543a');
-    setPx(face, 11, 14, '#7d6346');
+    // Displaced pale-dusted monolith stone cue with subtle cyan hairline peek
+    rect(face, 9, 9, 14, 8, '#090c16');
+    rect(face, 10, 10, 12, 6, '#36486b');
+    rect(face, 10, 10, 12, 1, '#738db8');
+    rect(face, 10, 15, 12, 1, '#1a2338');
+    setPx(face, 9, 12, '#1cb5e0', 170);
+    setPx(face, 22, 12, '#1cb5e0', 170);
+    setPx(face, 11, 14, '#4f6791');
+    setPx(face, 19, 14, '#5ce8ff', 120);
   } else if (variant === 'arrow_slit') {
-    rect(face, 12, 7, 8, 18, '#100f16');
-    rect(face, 11, 6, 10, 1, '#272933');
-    rect(face, 11, 25, 10, 1, '#585d70');
-    rect(face, 14, 9, 4, 14, '#08070c');
-    setPx(face, 15, 15, '#a8b0bd');
-    setPx(face, 16, 15, '#686d7a');
+    rect(face, 12, 7, 8, 18, '#060810');
+    rect(face, 11, 6, 10, 1, '#1a2338');
+    rect(face, 11, 25, 10, 1, '#4f6791');
+    rect(face, 14, 9, 4, 14, '#05070e');
+    // Razor-bright cold-steel arrowhead glint
+    setPx(face, 15, 15, '#d9fbff');
+    setPx(face, 16, 15, '#5ce8ff');
+    setPx(face, 15, 16, '#6d7e9e');
   } else if (variant === 'mural') {
-    rect(face, 4, 3, 24, 24, '#21222c');
-    rect(face, 5, 4, 22, 22, '#292044');
+    // Dramatic glowing LitRPG System rune glyph recessed into obsidian
+    rect(face, 4, 3, 24, 24, '#090c16');
+    rect(face, 5, 4, 22, 22, '#121830');
     for (let x = 5; x < 27; x++) {
-      setPx(face, x, 4, '#a66b24');
-      setPx(face, x, 25, '#8c5619');
+      setPx(face, x, 4, '#1cb5e0');
+      setPx(face, x, 25, '#106380');
     }
     for (let y = 4; y < 26; y++) {
-      setPx(face, 5, y, '#a66b24');
-      setPx(face, 26, y, '#8c5619');
+      setPx(face, 5, y, '#1cb5e0');
+      setPx(face, 26, y, '#106380');
     }
-    for (let a = -4; a <= 4; a++) {
-      setPx(face, 16 + a, 9, '#d4932a');
-      setPx(face, 16 + a, 10, a % 2 === 0 ? '#f5cc53' : '#d4932a');
+    // Diamond arcane rune frame & radiant cyan core glyph
+    for (let i = 0; i <= 5; i++) {
+      setPx(face, 16 - i, 9 + i, '#6c3ce0');
+      setPx(face, 16 + i, 9 + i, '#6c3ce0');
+      setPx(face, 16 - i, 20 - i, '#6c3ce0');
+      setPx(face, 16 + i, 20 - i, '#6c3ce0');
     }
-    rect(face, 14, 11, 4, 4, '#dcc8a2');
-    rect(face, 12, 15, 8, 7, '#5e4b8a');
-    rect(face, 15, 15, 2, 7, '#d4932a');
-    setPx(face, 8, 7, '#7cf0e4');
-    setPx(face, 23, 8, '#7cf0e4');
-    setPx(face, 9, 20, '#d4932a');
-    setPx(face, 22, 19, '#d4932a');
+    rect(face, 15, 8, 2, 14, '#1cb5e0');
+    rect(face, 11, 14, 10, 2, '#1cb5e0');
+    rect(face, 14, 13, 4, 4, '#5ce8ff');
+    rect(face, 15, 14, 2, 2, '#d9fbff');
+    // Corner rune stars
+    setPx(face, 8, 7, '#5ce8ff');
+    setPx(face, 23, 7, '#5ce8ff');
+    setPx(face, 8, 22, '#6c3ce0');
+    setPx(face, 23, 22, '#6c3ce0');
   }
 
   save(face, OUT_TILES, name);
 }
 
 for (let i = 0; i < 4; i++) {
-  genWallFace(`wall_face_${i}`, 4000 + i * 71, 'normal');
+  genWallFace(`wall_face_${i}`, 4000 + i * 71, 'normal', i === 2 || i === 3);
 }
-genWallFace('wall_face', 4000, 'normal');
+genWallFace('wall_face', 4000, 'normal', false);
 genWallFace('secret_wall_face', 4301, 'secret');
 genWallFace('mural_wall_face', 4401, 'mural');
 genWallFace('arrow_slit_wall_face', 4501, 'arrow_slit');
 
-// Quiet deep stone interior wall top (edges beveled dynamically by renderer!)
+// Deep obsidian-navy interior wall top
 {
   const top = createPng(32, 32);
   for (let y = 0; y < 32; y++) {
     for (let x = 0; x < 32; x++) {
       const n = tileNoise(x, y, 4, 4600);
-      setPx(top, x, y, n > 0.62 ? '#181721' : '#13121a');
+      setPx(top, x, y, n > 0.62 ? '#0e1324' : '#090c16');
     }
   }
   save(top, OUT_TILES, 'wall_top_solid');
@@ -494,74 +524,71 @@ genWallFace('arrow_slit_wall_face', 4501, 'arrow_slit');
 // Legacy caps kept for fallback safety
 function genWallCap(name: string) {
   const cap = createPng(32, 16);
-  rect(cap, 0, 0, 32, 16, '#13121a');
-  rect(cap, 0, 1, 32, 13, '#1f202a');
-  rect(cap, 0, 14, 32, 1, '#484c5a');
-  rect(cap, 0, 15, 32, 1, '#14131a');
+  rect(cap, 0, 0, 32, 16, '#090c16');
+  rect(cap, 0, 1, 32, 13, '#131a2e');
+  rect(cap, 0, 14, 32, 1, '#445d8a');
+  rect(cap, 0, 15, 32, 1, '#060810');
   save(cap, OUT_TILES, name);
 }
 for (const w of ['wall', 'secret_wall', 'mural_wall', 'arrow_slit_wall']) {
   genWallCap(`${w}_cap`);
 }
 
-// ---------- MULTI-TILE MEDIEVAL COTTAGES ----------
+// ---------- MOONLIT SANCTUARY VILLAGE COTTAGES ----------
 for (let v = 0; v < 3; v++) {
   const roof = createPng(32, 32);
   const rnd = makeHash(5000 + v * 97);
-  rect(roof, 0, 0, 32, 32, '#381d18');
-  // Staggered curved terracotta/dark-shingle courses
+  rect(roof, 0, 0, 32, 32, '#0f1322');
+  // Staggered curved dark indigo-slate shingle courses
   for (let y = 0; y < 32; y += 6) {
     const off = (y / 6) % 2 === 0 ? 0 : 4;
     for (let x = -4; x < 36; x += 8) {
       const r = rnd();
-      const base = r < 0.28 ? '#5a3125' : r < 0.72 ? '#6e3d2d' : '#824a36';
+      const base = r < 0.28 ? '#1a2033' : r < 0.72 ? '#222a42' : '#2c3654';
       for (let dy = 0; dy < 5; dy++) {
         for (let dx = 1; dx < 7; dx++) {
           const px = ((x + off + dx) % 32 + 32) % 32;
           let col = base;
-          if (dy === 0) col = '#8c533e';
-          else if (dy === 4) col = '#4a261d';
+          if (dy === 0) col = '#3c4a70';
+          else if (dy === 4) col = '#131826';
           setPx(roof, px, y + dy, col);
         }
       }
-      // Mossy weathered shingle accent on variant 2
+      // Subtle teal-emerald moonlit moss accent on variant 2
       if (v === 2 && rnd() < 0.22) {
         const mx = ((x + off + 2) % 32 + 32) % 32;
-        setPx(roof, mx, y + 3, '#385233');
-        setPx(roof, mx + 1, y + 3, '#4f6d42');
+        setPx(roof, mx, y + 3, '#1f4745');
+        setPx(roof, mx + 1, y + 3, '#36756b');
       }
     }
-    // Soft course shadow line
-    rect(roof, 0, y + 5, 32, 1, '#311914');
+    rect(roof, 0, y + 5, 32, 1, '#090c16');
   }
   save(roof, OUT_TILES, `house_roof_${v}`);
 }
 
 {
-  // Roof ridge cap
   const ridge = createPng(32, 32);
-  rect(ridge, 0, 0, 32, 32, '#5a3125');
-  rect(ridge, 0, 0, 32, 4, '#2e1a16');
-  rect(ridge, 0, 4, 32, 2, '#995c42');
-  rect(ridge, 0, 6, 32, 2, '#3d211b');
+  rect(ridge, 0, 0, 32, 32, '#1a2033');
+  rect(ridge, 0, 0, 32, 4, '#0f1322');
+  rect(ridge, 0, 4, 32, 2, '#4f6791');
+  rect(ridge, 0, 6, 32, 2, '#131826');
   save(ridge, OUT_TILES, 'house_roof_ridge');
 
-  // Roof overhanging eave (32x16) above cottage front facade
+  // Roof overhanging eave (32x16)
   const eave = createPng(32, 16);
-  rect(eave, 0, 0, 32, 16, '#311914');
+  rect(eave, 0, 0, 32, 16, '#0f1322');
   for (let y = 0; y < 12; y += 4) {
     const off = (y / 4) % 2 === 0 ? 0 : 4;
     for (let x = -4; x < 36; x += 8) {
-      rect(eave, x + off + 1, y, 6, 3, y === 0 ? '#824a36' : '#6e3d2d');
-      rect(eave, x + off + 1, y, 6, 1, '#995c42');
+      rect(eave, x + off + 1, y, 6, 3, y === 0 ? '#2c3654' : '#222a42');
+      rect(eave, x + off + 1, y, 6, 1, '#4f6791');
     }
   }
-  // Scalloped dark timber overhang fringe
   for (let x = 0; x < 32; x++) {
-    setPx(eave, x, 12, '#3d2b1f');
-    setPx(eave, x, 13, '#2e2017');
-    setPx(eave, x, 14, x % 4 < 2 ? '#1f1510' : '#3d2b1f');
-    setPx(eave, x, 15, '#14121a');
+    setPx(eave, x, 12, '#222738');
+    setPx(eave, x, 13, '#181c29');
+    setPx(eave, x, 14, x % 4 < 2 ? '#090c16' : '#2a3247');
+    setPx(eave, x, 15, '#090c16');
   }
   save(eave, OUT_TILES, 'house_roof_eave');
 }
@@ -570,142 +597,133 @@ function paintTimberPlasterBase(p: PNG, seed: number) {
   for (let y = 0; y < 26; y++) {
     for (let x = 0; x < 32; x++) {
       const n = tileNoise(x, y, 6, seed);
-      setPx(p, x, y, n < 0.3 ? '#5c5042' : n < 0.72 ? '#6e6150' : '#7c6e5b');
+      setPx(p, x, y, n < 0.3 ? '#2f374d' : n < 0.72 ? '#3b455e' : '#485470');
     }
   }
   // Overhang shadow under roof
-  rect(p, 0, 0, 32, 3, '#2e2017');
-  rect(p, 0, 3, 32, 2, '#473d32');
-  // Oak corner & horizontal framing beams
-  rect(p, 0, 0, 3, 26, '#2e2017');
-  rect(p, 1, 0, 1, 26, '#3d2b1f');
-  rect(p, 29, 0, 3, 26, '#2e2017');
-  rect(p, 30, 0, 1, 26, '#3d2b1f');
-  rect(p, 0, 22, 32, 4, '#2e2017');
-  rect(p, 0, 22, 32, 1, '#4a3526');
-  // Solid stone foundation base
-  rect(p, 0, 26, 32, 6, '#2a2b33');
+  rect(p, 0, 0, 32, 3, '#131724');
+  rect(p, 0, 3, 32, 2, '#242b3d');
+  // Dark-timber framing beams
+  rect(p, 0, 0, 3, 26, '#131724');
+  rect(p, 1, 0, 1, 26, '#262d40');
+  rect(p, 29, 0, 3, 26, '#131724');
+  rect(p, 30, 0, 1, 26, '#262d40');
+  rect(p, 0, 22, 32, 4, '#131724');
+  rect(p, 0, 22, 32, 1, '#313a52');
+  // Cold blue-slate foundation base
+  rect(p, 0, 26, 32, 6, '#182138');
   for (let x = 0; x < 32; x += 8) {
-    rect(p, x + 1, 27, 6, 4, x % 16 === 0 ? '#3e404a' : '#353740');
-    rect(p, x + 1, 27, 6, 1, '#50525e');
+    rect(p, x + 1, 27, 6, 4, x % 16 === 0 ? '#2b3854' : '#222e47');
+    rect(p, x + 1, 27, 6, 1, '#445d8a');
   }
-  rect(p, 0, 31, 32, 1, '#14121a');
+  rect(p, 0, 31, 32, 1, '#090c16');
 }
 
 {
-  // Plain plaster bay with diagonal timber brace
   const pl = createPng(32, 32);
   paintTimberPlasterBase(pl, 5201);
   for (let i = 0; i < 16; i++) {
-    setPx(pl, 3 + i, 5 + i, '#2e2017');
-    setPx(pl, 4 + i, 5 + i, '#3d2b1f');
+    setPx(pl, 3 + i, 5 + i, '#131724');
+    setPx(pl, 4 + i, 5 + i, '#262d40');
   }
   for (let i = 0; i < 16; i++) {
-    setPx(pl, 28 - i, 5 + i, '#2e2017');
-    setPx(pl, 27 - i, 5 + i, '#3d2b1f');
+    setPx(pl, 28 - i, 5 + i, '#131724');
+    setPx(pl, 27 - i, 5 + i, '#262d40');
   }
-  rect(pl, 15, 3, 2, 20, '#2e2017');
+  rect(pl, 15, 3, 2, 20, '#131724');
   save(pl, OUT_TILES, 'house_wall_plaster');
 
-  // Cozy arched leaded cottage window with shutters & warm amber glow
+  // Arched leaded cottage window with dramatic electric-cyan & warm-amber glow contrast
   const win = createPng(32, 32);
   paintTimberPlasterBase(win, 5301);
-  // Shutters
-  rect(win, 6, 8, 4, 11, '#3d2b1f');
-  rect(win, 7, 9, 2, 9, '#573c29');
-  rect(win, 22, 8, 4, 11, '#3d2b1f');
-  rect(win, 23, 9, 2, 9, '#573c29');
-  // Window frame & arch
-  rect(win, 10, 7, 12, 13, '#1f1510');
-  disc(win, 16, 9, 5, 3, '#1f1510');
-  // Warm amber panes
-  rect(win, 11, 9, 10, 9, '#e8a236');
-  disc(win, 16, 9, 4, 2, '#ffd978');
-  rect(win, 12, 10, 8, 6, '#ffd978');
-  rect(win, 14, 11, 4, 3, '#fff3bd');
+  rect(win, 6, 8, 4, 11, '#1a2033');
+  rect(win, 7, 9, 2, 9, '#2c3654');
+  rect(win, 22, 8, 4, 11, '#1a2033');
+  rect(win, 23, 9, 2, 9, '#2c3654');
+  rect(win, 10, 7, 12, 13, '#090c16');
+  disc(win, 16, 9, 5, 3, '#090c16');
+  // Luminous glowing window glass (warm golden hearth with cool cyan leaded top arch!)
+  rect(win, 11, 9, 10, 9, '#e0981b');
+  disc(win, 16, 9, 4, 2, '#38e8ff');
+  rect(win, 12, 10, 8, 6, '#ffd04a');
+  rect(win, 14, 11, 4, 3, '#fff4c2');
+  rect(win, 11, 9, 10, 2, '#5ce8ff', 130);
   // Lead muntin cross
-  rect(win, 15, 7, 2, 12, '#2e2017');
-  rect(win, 11, 13, 10, 1, '#2e2017');
-  // Timber sill
-  rect(win, 8, 19, 16, 2, '#4a3526');
-  rect(win, 8, 21, 16, 1, '#1f1510');
+  rect(win, 15, 7, 2, 12, '#131724');
+  rect(win, 11, 13, 10, 1, '#131724');
+  // Sill
+  rect(win, 8, 19, 16, 2, '#2a334a');
+  rect(win, 8, 21, 16, 1, '#090c16');
   save(win, OUT_TILES, 'house_wall_window');
 
-  // Sturdy arched oak cottage door with iron hinges & stone step
+  // Sturdy arched dark-timber cottage door with cold-steel hinges & electric-cyan spirit sconce
   const dr = createPng(32, 32);
   paintTimberPlasterBase(dr, 5401);
-  rect(dr, 9, 8, 14, 22, '#1f1510');
-  disc(dr, 16, 10, 6.5, 4, '#1f1510');
-  rect(dr, 11, 10, 10, 20, '#4a3020');
-  disc(dr, 16, 11, 4.8, 3, '#573a27');
-  // Plank seams
-  rect(dr, 14, 9, 1, 21, '#2e1d13');
-  rect(dr, 18, 9, 1, 21, '#2e1d13');
-  // Iron hinges & ring handle
-  rect(dr, 11, 14, 4, 1, '#747885');
-  rect(dr, 11, 24, 4, 1, '#747885');
-  setPx(dr, 19, 20, '#d4932a');
-  setPx(dr, 20, 20, '#f5cc53');
-  // Warm sconce lantern beside door
-  rect(dr, 24, 12, 3, 4, '#e8a236');
-  setPx(dr, 25, 13, '#fff3bd');
-  // Stone threshold step
-  rect(dr, 8, 29, 16, 3, '#50525e');
-  rect(dr, 8, 31, 16, 1, '#14121a');
+  rect(dr, 9, 8, 14, 22, '#090c16');
+  disc(dr, 16, 10, 6.5, 4, '#090c16');
+  rect(dr, 11, 10, 10, 20, '#222738');
+  disc(dr, 16, 11, 4.8, 3, '#2f374d');
+  rect(dr, 14, 9, 1, 21, '#131724');
+  rect(dr, 18, 9, 1, 21, '#131724');
+  rect(dr, 11, 14, 4, 1, '#6d7e9e');
+  rect(dr, 11, 24, 4, 1, '#6d7e9e');
+  setPx(dr, 19, 20, '#1cb5e0');
+  setPx(dr, 20, 20, '#5ce8ff');
+  // Spirit sconce beside door
+  rect(dr, 24, 12, 3, 4, '#1cb5e0');
+  setPx(dr, 25, 13, '#d9fbff');
+  // Cold stone threshold step
+  rect(dr, 8, 29, 16, 3, '#445d8a');
+  rect(dr, 8, 31, 16, 1, '#090c16');
   save(dr, OUT_TILES, 'house_wall_door');
 
-  // Legacy aliases
   save(win, OUT_TILES, 'house_wall_face');
   const legacyEave = PNG.sync.read(fs.readFileSync(path.join(OUT_TILES, 'house_roof_eave.png')));
   save(legacyEave, OUT_TILES, 'house_wall_cap');
 }
 
-// ---------- LUSH VILLAGE NATURE & STREET PROPS ----------
-// Dark-medieval oak tree (tree_0, 48x64)
+// ---------- NOCTURNAL MOONLIT VILLAGE NATURE & STREET PROPS ----------
+// Moonlit nocturnal oak tree (tree_0, 48x64)
 {
   const tr = createPng(48, 64);
-  // Gnarled roots & bark trunk
-  disc(tr, 24, 57, 7, 3, '#1f1510');
-  rect(tr, 20, 38, 8, 19, '#38251a');
-  rect(tr, 21, 38, 3, 18, '#523928');
-  rect(tr, 25, 40, 2, 16, '#261811');
-  // Roots flaring
-  rect(tr, 17, 54, 4, 3, '#38251a');
-  rect(tr, 27, 54, 4, 3, '#261811');
+  disc(tr, 24, 57, 7, 3, '#090c16');
+  rect(tr, 20, 38, 8, 19, '#1a1e2e');
+  rect(tr, 21, 38, 3, 18, '#2d354d');
+  rect(tr, 25, 40, 2, 16, '#111521');
+  rect(tr, 17, 54, 4, 3, '#1a1e2e');
+  rect(tr, 27, 54, 4, 3, '#111521');
   // Deep canopy base shadow
-  disc(tr, 24, 32, 19, 15, '#152219');
-  disc(tr, 15, 29, 11, 10, '#152219');
-  disc(tr, 33, 30, 11, 10, '#152219');
-  disc(tr, 24, 19, 14, 12, '#152219');
-  // Layered scalloped foliage clusters
+  disc(tr, 24, 32, 19, 15, '#091418');
+  disc(tr, 15, 29, 11, 10, '#091418');
+  disc(tr, 33, 30, 11, 10, '#091418');
+  disc(tr, 24, 19, 14, 12, '#091418');
   const clusters: Array<[number, number, number, number, string]> = [
-    [24, 31, 16, 12, '#1f3323'],
-    [14, 28, 9, 8, '#1f3323'],
-    [34, 29, 9, 8, '#1f3323'],
-    [24, 18, 12, 10, '#2d4a2e'],
-    [15, 24, 8, 7, '#2d4a2e'],
-    [32, 24, 8, 7, '#2d4a2e'],
-    [21, 20, 9, 7, '#42633a'],
-    [14, 21, 6, 5, '#42633a'],
-    [29, 19, 6, 5, '#42633a'],
-    // Sunlit upper-left highlights
-    [19, 14, 6, 4, '#5f8048'],
-    [13, 19, 4, 3, '#5f8048'],
-    [25, 13, 4, 3, '#5f8048'],
+    [24, 31, 16, 12, '#0d1e24'],
+    [14, 28, 9, 8, '#0d1e24'],
+    [34, 29, 9, 8, '#0d1e24'],
+    [24, 18, 12, 10, '#142e33'],
+    [15, 24, 8, 7, '#142e33'],
+    [32, 24, 8, 7, '#142e33'],
+    [21, 20, 9, 7, '#1f4748'],
+    [14, 21, 6, 5, '#1f4748'],
+    [29, 19, 6, 5, '#1f4748'],
+    // Moonlit rim highlights
+    [19, 14, 6, 4, '#306964'],
+    [13, 19, 4, 3, '#306964'],
+    [25, 13, 4, 3, '#428778'],
   ];
   for (const [cx, cy, rx, ry, col] of clusters) {
     disc(tr, cx, cy, rx, ry, col);
   }
-  applyOutline(tr, '#111612');
+  applyOutline(tr, '#090c16');
   save(tr, OUT_SPRITES, 'tree_0');
 }
 
-// Dark-medieval pine tree (tree_1, 48x64)
+// Moonlit nocturnal pine tree (tree_1, 48x64)
 {
   const pt = createPng(48, 64);
-  rect(pt, 21, 46, 6, 12, '#38251a');
-  rect(pt, 22, 46, 2, 11, '#523928');
-  // 4 tiered boughs (bottom -> top)
+  rect(pt, 21, 46, 6, 12, '#1a1e2e');
+  rect(pt, 22, 46, 2, 11, '#2d354d');
   const tiers = [
     { y: 48, halfW: 18, h: 14 },
     { y: 38, halfW: 15, h: 13 },
@@ -719,95 +737,97 @@ function paintTimberPlasterBase(p: PNG, seed: number) {
       for (let dx = -hw; dx <= hw; dx++) {
         const px = 24 + dx;
         const py = t.y - dy;
-        let col = '#1f3323';
-        if (dy < 2) col = '#152219';
-        else if (dx < -hw * 0.25 && dy > t.h * 0.35) col = '#42633a';
-        else if (dx < 0) col = '#2d4a2e';
-        else if (dx > hw * 0.45) col = '#152219';
-        if (dx < -hw * 0.5 && dy > t.h * 0.55) col = '#5f8048';
+        let col = '#0d1e24';
+        if (dy < 2) col = '#091418';
+        else if (dx < -hw * 0.25 && dy > t.h * 0.35) col = '#1f4748';
+        else if (dx < 0) col = '#142e33';
+        else if (dx > hw * 0.45) col = '#091418';
+        if (dx < -hw * 0.5 && dy > t.h * 0.55) col = '#306964';
         setPx(pt, px, py, col);
       }
     }
   }
-  applyOutline(pt, '#111612');
+  applyOutline(pt, '#090c16');
   save(pt, OUT_SPRITES, 'tree_1');
 }
 
-// Leafy bushes (bush_0, bush_1)
+// Nocturnal blue-teal bushes (bush_0, bush_1 with glowing berries)
 for (let v = 0; v < 2; v++) {
   const b = createPng(32, 32);
-  disc(b, 16, 24, 11, 4, '#141914', 180); // shadow
-  disc(b, 16, 18, 10, 8, '#152219');
-  disc(b, 11, 19, 6, 5, '#1f3323');
-  disc(b, 21, 19, 6, 5, '#1f3323');
-  disc(b, 15, 16, 7, 5, '#2d4a2e');
-  disc(b, 13, 14, 4, 3, '#42633a');
-  setPx(b, 12, 13, '#5f8048');
-  setPx(b, 13, 12, '#5f8048');
+  disc(b, 16, 24, 11, 4, '#090c16', 180);
+  disc(b, 16, 18, 10, 8, '#091418');
+  disc(b, 11, 19, 6, 5, '#0d1e24');
+  disc(b, 21, 19, 6, 5, '#0d1e24');
+  disc(b, 15, 16, 7, 5, '#142e33');
+  disc(b, 13, 14, 4, 3, '#1f4748');
+  setPx(b, 12, 13, '#306964');
+  setPx(b, 13, 12, '#428778');
   if (v === 1) {
-    // Muted red forest berries
-    setPx(b, 10, 18, '#a6333f');
-    setPx(b, 17, 15, '#c44551');
-    setPx(b, 21, 17, '#a6333f');
+    // Vivid crimson/cyan spirit berries
+    setPx(b, 10, 18, '#bd1c45');
+    setPx(b, 17, 15, '#ff2e5f');
+    setPx(b, 21, 17, '#bd1c45');
+    setPx(b, 14, 19, '#5ce8ff', 170);
   }
-  applyOutline(b, '#111612');
+  applyOutline(b, '#090c16');
   save(b, OUT_TILES, `bush_${v}`);
 }
 
-// Weathered timber fences (h, v, post)
+// Dark charcoal-indigo timber fences (h, v, post)
 {
   const fh = createPng(32, 32);
-  // Horizontal rails
-  rect(fh, 0, 11, 32, 4, '#4a3526');
-  rect(fh, 0, 11, 32, 1, '#6e523d');
-  rect(fh, 0, 20, 32, 4, '#4a3526');
-  rect(fh, 0, 20, 32, 1, '#6e523d');
-  // Posts
-  rect(fh, 4, 6, 5, 22, '#3d2b1f');
-  rect(fh, 5, 6, 2, 21, '#5e4532');
-  rect(fh, 23, 6, 5, 22, '#3d2b1f');
-  rect(fh, 24, 6, 2, 21, '#5e4532');
-  applyOutline(fh, '#14121a');
+  rect(fh, 0, 11, 32, 4, '#24293b');
+  rect(fh, 0, 11, 32, 1, '#454f69');
+  rect(fh, 0, 20, 32, 4, '#24293b');
+  rect(fh, 0, 20, 32, 1, '#454f69');
+  rect(fh, 4, 6, 5, 22, '#1a1e2e');
+  rect(fh, 5, 6, 2, 21, '#343c54');
+  rect(fh, 23, 6, 5, 22, '#1a1e2e');
+  rect(fh, 24, 6, 2, 21, '#343c54');
+  applyOutline(fh, '#090c16');
   save(fh, OUT_TILES, 'fence_h');
 
   const fv = createPng(32, 32);
-  rect(fv, 13, 0, 6, 32, '#3d2b1f');
-  rect(fv, 14, 0, 2, 32, '#5e4532');
-  rect(fv, 12, 8, 8, 3, '#4a3526');
-  rect(fv, 12, 22, 8, 3, '#4a3526');
-  applyOutline(fv, '#14121a');
+  rect(fv, 13, 0, 6, 32, '#1a1e2e');
+  rect(fv, 14, 0, 2, 32, '#343c54');
+  rect(fv, 12, 8, 8, 3, '#24293b');
+  rect(fv, 12, 22, 8, 3, '#24293b');
+  applyOutline(fv, '#090c16');
   save(fv, OUT_TILES, 'fence_v');
 
   const fp = createPng(32, 32);
-  rect(fp, 12, 7, 8, 21, '#3d2b1f');
-  rect(fp, 13, 7, 3, 20, '#5e4532');
-  rect(fp, 11, 6, 10, 2, '#6e523d');
-  applyOutline(fp, '#14121a');
+  rect(fp, 12, 7, 8, 21, '#1a1e2e');
+  rect(fp, 13, 7, 3, 20, '#343c54');
+  rect(fp, 11, 6, 10, 2, '#454f69');
+  applyOutline(fp, '#090c16');
   save(fp, OUT_TILES, 'fence_post');
 }
 
-// Ornate wrought-iron village lamp post (lantern_0, lantern_1, 32x48)
+// Sleek wrought-iron spirit lamp post glowing ELECTRIC CYAN (lantern_0, lantern_1, 32x48)
 for (let f = 0; f < 2; f++) {
   const lt = createPng(32, 48);
+  // Subtle ambient cyan halo behind glass
+  disc(lt, 23, 18, 7 + f, 7 + f, '#1cb5e0', f === 0 ? 45 : 65);
   // Base & post
-  rect(lt, 12, 42, 8, 4, '#2a2b33');
-  rect(lt, 14, 10, 4, 34, '#2a2b33');
-  rect(lt, 15, 10, 1, 33, '#585d70');
-  // Curved bracket arm
-  rect(lt, 14, 8, 10, 2, '#2a2b33');
-  rect(lt, 22, 9, 2, 4, '#2a2b33');
-  // Lantern cage & warm flickering glass
-  rect(lt, 19, 13, 8, 2, '#2a2b33');
-  rect(lt, 20, 15, 6, 7, f === 0 ? '#e8a236' : '#f5b847');
-  rect(lt, 21, 16, 4, 5, '#ffd978');
-  setPx(lt, 22 + f, 17, '#fff3bd');
-  setPx(lt, 23 - f, 18, '#fff3bd');
-  rect(lt, 19, 22, 8, 2, '#2a2b33');
-  applyOutline(lt, '#14121a');
+  rect(lt, 12, 42, 8, 4, '#202738');
+  rect(lt, 14, 10, 4, 34, '#202738');
+  rect(lt, 15, 10, 1, 33, '#6d7e9e');
+  // Sleek bracket arm
+  rect(lt, 14, 8, 10, 2, '#202738');
+  rect(lt, 15, 8, 8, 1, '#4f6791');
+  rect(lt, 22, 9, 2, 4, '#202738');
+  // Lantern cage & radiant electric-cyan spirit glass
+  rect(lt, 19, 13, 8, 2, '#202738');
+  rect(lt, 20, 15, 6, 7, f === 0 ? '#1cb5e0' : '#32c8f2');
+  rect(lt, 21, 16, 4, 5, '#5ce8ff');
+  setPx(lt, 22 + f, 17, '#d9fbff');
+  setPx(lt, 23 - f, 18, '#d9fbff');
+  rect(lt, 19, 22, 8, 2, '#202738');
+  applyOutline(lt, '#090c16');
   save(lt, OUT_SPRITES, `lantern_${f}`);
 }
 
-// ---------- LIFE SPRING SAND & LUMINOUS TURQUOISE WATER ----------
+// ---------- LIFE SPRING SILVER-SAND & ELECTRIC-CYAN GLOWING WATER ----------
 for (let v = 0; v < 2; v++) {
   const s = createPng(32, 32);
   for (let y = 0; y < 32; y++) {
@@ -815,10 +835,10 @@ for (let v = 0; v < 2; v++) {
       const n = tileNoise(x, y, 4, 6100 + v * 41);
       const wave = Math.sin((x + y * 0.4) * 0.25 + v * 2.1) * 0.14;
       const val = n + wave;
-      if (val < 0.34) setPx(s, x, y, '#6e573e');
-      else if (val < 0.68) setPx(s, x, y, '#8a6f4e');
-      else if (val < 0.88) setPx(s, x, y, '#a88960');
-      else setPx(s, x, y, '#c4a476');
+      if (val < 0.34) setPx(s, x, y, '#323f54');
+      else if (val < 0.68) setPx(s, x, y, '#4a5d78');
+      else if (val < 0.88) setPx(s, x, y, '#718aa8');
+      else setPx(s, x, y, '#a6c0de');
     }
   }
   save(s, OUT_TILES, `sand_${v}`);
@@ -834,460 +854,470 @@ for (let f = 0; f < 3; f++) {
           Math.cos(y * 0.36 - f * 1.6) * 0.5 +
           (tileNoise(x, y, 4, 6400) - 0.5) * 0.9;
         if (deep) {
-          if (caust > 0.72) setPx(w, x, y, '#32b5b8');
-          else if (caust > 0.3) setPx(w, x, y, '#1b6e78');
-          else if (caust > -0.3) setPx(w, x, y, '#144c59');
-          else setPx(w, x, y, '#0e333d');
+          if (caust > 0.72) setPx(w, x, y, '#1cb5e0');
+          else if (caust > 0.3) setPx(w, x, y, '#106380');
+          else if (caust > -0.3) setPx(w, x, y, '#0c435c');
+          else setPx(w, x, y, '#0a2d42');
         } else {
-          if (caust > 0.82) setPx(w, x, y, '#b2fff5');
-          else if (caust > 0.48) setPx(w, x, y, '#7cf0e4');
-          else if (caust > 0.1) setPx(w, x, y, '#32b5b8');
-          else setPx(w, x, y, '#1b6e78');
+          if (caust > 0.82) setPx(w, x, y, '#d9fbff');
+          else if (caust > 0.48) setPx(w, x, y, '#5ce8ff');
+          else if (caust > 0.1) setPx(w, x, y, '#1cb5e0');
+          else setPx(w, x, y, '#106380');
         }
       }
     }
     if (deep) {
       for (let i = 0; i < 20; i++) {
         const ang = (i / 20) * Math.PI * 2 + f * 0.45;
-        setPx(w, Math.round(16 + Math.cos(ang) * 8), Math.round(16 + Math.sin(ang) * 6), '#7cf0e4');
+        setPx(w, Math.round(16 + Math.cos(ang) * 8), Math.round(16 + Math.sin(ang) * 6), '#5ce8ff');
       }
-      disc(w, 16, 16, 2, 1.5, '#d9fff9');
+      disc(w, 16, 16, 2, 1.5, '#d9fbff');
     }
     save(w, OUT_TILES, `${deep ? 'water_deep' : 'water_shallow'}_${f}`);
   }
 }
 
 // ---------- DOORS, STAIRS, PROPS ----------
-function genDoor(name: string, main: string, trim: string, accent: string) {
+function genDoor(name: string, main: string, trim: string, accent: string, runeGlow?: string) {
   const d = createPng(32, 32);
-  rect(d, 0, 0, 32, 32, '#23252d');
-  // Stone archway
-  rect(d, 2, 1, 28, 31, '#3b3e4a');
-  rect(d, 4, 3, 24, 29, '#14121a');
+  rect(d, 0, 0, 32, 32, '#111829');
+  // Monolith stone archway
+  rect(d, 2, 1, 28, 31, '#2a3a5e');
+  rect(d, 2, 1, 28, 1, '#4f6791');
+  rect(d, 4, 3, 24, 29, '#090c16');
   rect(d, 6, 4, 20, 28, main);
   disc(d, 16, 7, 9, 4, main);
   rect(d, 6, 13, 20, 2, trim);
   rect(d, 6, 24, 20, 2, trim);
-  rect(d, 11, 5, 1, 27, '#14121a');
-  rect(d, 20, 5, 1, 27, '#14121a');
+  rect(d, 11, 5, 1, 27, '#090c16');
+  rect(d, 20, 5, 1, 27, '#090c16');
   rect(d, 21, 16, 3, 3, accent);
+  if (runeGlow) {
+    // Glowing cyan lock rune across center seam
+    rect(d, 14, 16, 4, 4, '#0a2d42');
+    rect(d, 15, 17, 2, 2, runeGlow);
+    setPx(d, 15, 15, runeGlow, 170);
+    setPx(d, 16, 20, runeGlow, 170);
+  }
   save(d, OUT_TILES, name);
 }
-genDoor('door_wood', '#6e4931', '#3d281a', '#d4932a');
-genDoor('door_iron', '#454854', '#6d7280', '#a8b0bd');
-genDoor('door_shortcut', '#4a3222', '#6d7280', '#32b5b8');
+genDoor('door_wood', '#2a2c3b', '#454a61', '#ffd04a');
+genDoor('door_iron', '#24324f', '#6d7e9e', '#5ce8ff', '#5ce8ff');
+genDoor('door_shortcut', '#1a2338', '#4f6791', '#5ce8ff', '#1cb5e0');
 
-// Crimson Boss Door
+// Blazing Neon-Crimson Boss Door
 {
   const bd = createPng(32, 32);
-  rect(bd, 0, 0, 32, 32, '#1a151c');
-  rect(bd, 1, 1, 30, 31, '#47101b');
-  rect(bd, 3, 3, 26, 29, '#731424');
-  rect(bd, 5, 5, 22, 25, '#a31b2d');
-  rect(bd, 15, 3, 2, 29, '#14121a');
-  rect(bd, 3, 11, 26, 2, '#300a12');
-  rect(bd, 3, 22, 26, 2, '#300a12');
-  rect(bd, 8, 14, 3, 5, '#eb3b49');
-  rect(bd, 21, 14, 3, 5, '#eb3b49');
-  setPx(bd, 9, 16, '#ff8578');
-  setPx(bd, 22, 16, '#ff8578');
-  rect(bd, 11, 16, 3, 2, '#d4932a');
-  rect(bd, 18, 16, 3, 2, '#d4932a');
+  rect(bd, 0, 0, 32, 32, '#090c16');
+  rect(bd, 1, 1, 30, 31, '#380a19');
+  rect(bd, 3, 3, 26, 29, '#59162a');
+  rect(bd, 5, 5, 22, 25, '#78122f');
+  rect(bd, 15, 3, 2, 29, '#090c16');
+  rect(bd, 3, 11, 26, 2, '#2e0d1d');
+  rect(bd, 3, 22, 26, 2, '#2e0d1d');
+  // Blazing neon-crimson vertical sigils
+  rect(bd, 8, 13, 3, 7, '#bd1c45');
+  rect(bd, 21, 13, 3, 7, '#bd1c45');
+  rect(bd, 9, 14, 1, 5, '#ff2e5f');
+  rect(bd, 22, 14, 1, 5, '#ff2e5f');
+  setPx(bd, 9, 16, '#ff8fa8');
+  setPx(bd, 22, 16, '#ff8fa8');
+  // Central locked crimson-gold seal
+  rect(bd, 12, 15, 8, 4, '#2e0d1d');
+  rect(bd, 13, 16, 6, 2, '#ff2e5f');
+  setPx(bd, 15, 16, '#ffd04a');
+  setPx(bd, 16, 17, '#ff8fa8');
   save(bd, OUT_TILES, 'door_boss');
 }
 
-// Stairs Down
+// Stairs Down (abyssal monolith descent with faint cyan beckon)
 {
   const st = createPng(32, 32);
-  rect(st, 0, 0, 32, 32, '#0f0e14');
-  rect(st, 2, 2, 28, 28, '#292c35');
+  rect(st, 0, 0, 32, 32, '#060810');
+  rect(st, 2, 2, 28, 28, '#1a2338');
   for (let i = 0; i < 6; i++) {
     const y = 4 + i * 4;
-    const tone = i < 2 ? '#616675' : i < 4 ? '#454954' : '#2d3038';
+    const tone = i < 2 ? '#4f6791' : i < 4 ? '#34466b' : '#24324f';
     rect(st, 4 + i, y, 24 - i * 2, 3, tone);
-    rect(st, 4 + i, y + 3, 24 - i * 2, 1, '#14121a');
+    rect(st, 4 + i, y + 3, 24 - i * 2, 1, '#090c16');
   }
-  rect(st, 10, 25, 12, 5, '#09080c');
-  setPx(st, 16, 27, '#7cf0e4');
+  rect(st, 10, 25, 12, 5, '#060810');
+  setPx(st, 15, 27, '#1cb5e0');
+  setPx(st, 16, 27, '#5ce8ff');
   save(st, OUT_TILES, 'stairs_down');
 }
 
-// Dramatic mossy rocky cave mouth
+// Dramatic blue-steel rocky cave mouth with bioluminescent teal moss & cyan portal glint
 {
   const cm = createPng(32, 32);
-  rect(cm, 0, 0, 32, 32, '#292c35');
-  disc(cm, 16, 18, 15, 14, '#3a3d47');
-  disc(cm, 16, 17, 13, 12, '#4b4e5a');
-  // Moss on arch top
-  disc(cm, 10, 7, 5, 3, '#2d4a2e');
-  disc(cm, 22, 8, 5, 3, '#243829');
-  disc(cm, 14, 5, 4, 2, '#42633a');
-  // Deep cavern arch opening
+  rect(cm, 0, 0, 32, 32, '#1a2338');
+  disc(cm, 16, 18, 15, 14, '#24324f');
+  disc(cm, 16, 17, 13, 12, '#34466b');
+  disc(cm, 10, 7, 5, 3, '#1a3b3b');
+  disc(cm, 22, 8, 5, 3, '#112426');
+  disc(cm, 14, 5, 4, 2, '#29615b');
   for (let y = 8; y < 32; y++) {
     for (let x = 6; x < 26; x++) {
       const dx = (x - 16) / 9.5;
       const dy = (y - 30) / 20;
-      if (dx * dx + dy * dy <= 0.85) setPx(cm, x, y, '#09080c');
-      else if (dx * dx + dy * dy <= 1.05) setPx(cm, x, y, '#17151f');
+      if (dx * dx + dy * dy <= 0.85) setPx(cm, x, y, '#060810');
+      else if (dx * dx + dy * dy <= 1.05) setPx(cm, x, y, '#090c16');
     }
   }
-  setPx(cm, 15, 22, '#32b5b8');
-  setPx(cm, 17, 20, '#7cf0e4');
+  setPx(cm, 15, 22, '#1cb5e0');
+  setPx(cm, 17, 20, '#5ce8ff');
+  setPx(cm, 16, 24, '#106380');
   save(cm, OUT_TILES, 'cave_mouth');
 }
 
-// Detailed medieval stone village well
+// Moonlit blue-slate village well with radiant cyan water
 {
   const wl = createPng(32, 32);
-  // Shadow
-  disc(wl, 16, 28, 12, 4, '#14121a', 150);
-  // Stone masonry ring
-  disc(wl, 16, 22, 10, 6, '#3f424e');
-  rect(wl, 6, 16, 20, 7, '#4e5260');
-  rect(wl, 7, 17, 18, 2, '#626675');
-  rect(wl, 12, 17, 1, 6, '#272933');
-  rect(wl, 20, 17, 1, 6, '#272933');
-  // Water opening
-  disc(wl, 16, 16, 8, 3.5, '#17151f');
-  disc(wl, 16, 16.5, 6.5, 2.5, '#1b6e78');
-  rect(wl, 13, 16, 5, 1, '#7cf0e4');
-  // Timber posts & windlass
-  rect(wl, 6, 6, 2, 12, '#3d2b1f');
-  rect(wl, 24, 6, 2, 12, '#3d2b1f');
-  rect(wl, 8, 11, 16, 1, '#6e523d');
-  // Shingled little pitched roof
-  rect(wl, 3, 4, 26, 5, '#6e3d2d');
-  rect(wl, 4, 2, 24, 3, '#824a36');
-  rect(wl, 6, 1, 20, 1, '#995c42');
-  rect(wl, 3, 8, 26, 1, '#311914');
-  applyOutline(wl, '#14121a');
+  disc(wl, 16, 28, 12, 4, '#090c16', 160);
+  disc(wl, 16, 22, 10, 6, '#2a3a5e');
+  rect(wl, 6, 16, 20, 7, '#34466b');
+  rect(wl, 7, 17, 18, 2, '#4f6791');
+  rect(wl, 12, 17, 1, 6, '#1a2338');
+  rect(wl, 20, 17, 1, 6, '#1a2338');
+  disc(wl, 16, 16, 8, 3.5, '#090c16');
+  disc(wl, 16, 16.5, 6.5, 2.5, '#106380');
+  rect(wl, 13, 16, 5, 1, '#5ce8ff');
+  setPx(wl, 15, 16, '#d9fbff');
+  rect(wl, 6, 6, 2, 12, '#1a1e2e');
+  rect(wl, 24, 6, 2, 12, '#1a1e2e');
+  rect(wl, 8, 11, 16, 1, '#454f69');
+  // Dark slate shingle roof
+  rect(wl, 3, 4, 26, 5, '#222a42');
+  rect(wl, 4, 2, 24, 3, '#2c3654');
+  rect(wl, 6, 1, 20, 1, '#4f6791');
+  rect(wl, 3, 8, 26, 1, '#0f1322');
+  applyOutline(wl, '#090c16');
   save(wl, OUT_TILES, 'well');
 }
 
-// Pillar & Rubble
+// Monolith Pillar & Rubble
 {
   const pl = createPng(32, 32);
-  rect(pl, 8, 23, 16, 7, '#14121a');
-  rect(pl, 9, 4, 14, 24, '#393d4a');
-  rect(pl, 10, 4, 4, 24, '#5a5f70');
-  rect(pl, 19, 4, 4, 24, '#262933');
-  rect(pl, 7, 2, 18, 4, '#505466');
-  rect(pl, 7, 25, 18, 4, '#454958');
-  applyOutline(pl, '#14121a');
+  rect(pl, 8, 23, 16, 7, '#090c16');
+  rect(pl, 9, 4, 14, 24, '#24324f');
+  rect(pl, 10, 4, 4, 24, '#4f6791');
+  rect(pl, 19, 4, 4, 24, '#1a2338');
+  rect(pl, 7, 2, 18, 4, '#34466b');
+  rect(pl, 7, 2, 18, 1, '#738db8');
+  rect(pl, 7, 25, 18, 4, '#34466b');
+  // Subtle vertical cyan rune mark
+  setPx(pl, 15, 12, '#1cb5e0');
+  setPx(pl, 15, 14, '#5ce8ff');
+  setPx(pl, 15, 16, '#1cb5e0');
+  applyOutline(pl, '#090c16');
   save(pl, OUT_TILES, 'pillar');
 
   const rb = createPng(32, 32);
-  disc(rb, 16, 24, 11, 4, '#14121a', 150);
-  rect(rb, 6, 18, 8, 7, '#4e5260');
-  rect(rb, 7, 18, 6, 2, '#6c7080');
-  rect(rb, 16, 20, 9, 6, '#393d4a');
-  rect(rb, 12, 14, 6, 5, '#4e5260');
-  applyOutline(rb, '#14121a');
+  disc(rb, 16, 24, 11, 4, '#090c16', 160);
+  rect(rb, 6, 18, 8, 7, '#34466b');
+  rect(rb, 7, 18, 6, 2, '#738db8');
+  rect(rb, 16, 20, 9, 6, '#24324f');
+  rect(rb, 12, 14, 6, 5, '#34466b');
+  applyOutline(rb, '#090c16');
   save(rb, OUT_TILES, 'rubble');
 }
 
 // Pressure plate & Levers
 {
   const pp = createPng(32, 32);
-  rect(pp, 6, 6, 20, 20, '#14121a');
-  rect(pp, 7, 7, 18, 18, '#454958');
-  rect(pp, 8, 8, 16, 2, '#686d80');
-  rect(pp, 8, 23, 16, 1, '#3b1919');
-  setPx(pp, 8, 8, '#994429');
-  setPx(pp, 23, 8, '#994429');
-  setPx(pp, 8, 23, '#994429');
-  setPx(pp, 23, 23, '#994429');
+  rect(pp, 6, 6, 20, 20, '#090c16');
+  rect(pp, 7, 7, 18, 18, '#34466b');
+  rect(pp, 8, 8, 16, 2, '#738db8');
+  rect(pp, 8, 23, 16, 1, '#1a2338');
+  setPx(pp, 8, 8, '#ff2e5f');
+  setPx(pp, 23, 8, '#ff2e5f');
+  setPx(pp, 8, 23, '#ff2e5f');
+  setPx(pp, 23, 23, '#ff2e5f');
   save(pp, OUT_TILES, 'pressure_plate');
 
   for (const on of [false, true]) {
     const lv = createPng(32, 32);
-    rect(lv, 10, 20, 12, 8, '#14121a');
-    rect(lv, 11, 21, 10, 6, '#474954');
+    rect(lv, 10, 20, 12, 8, '#090c16');
+    rect(lv, 11, 21, 10, 6, '#3a465e');
     if (on) {
-      rect(lv, 18, 10, 3, 12, '#747885');
-      rect(lv, 17, 7, 5, 5, '#32b5b8');
+      rect(lv, 18, 10, 3, 12, '#6d7e9e');
+      rect(lv, 17, 7, 5, 5, '#5ce8ff');
+      setPx(lv, 19, 8, '#d9fbff');
     } else {
-      rect(lv, 11, 10, 3, 12, '#747885');
-      rect(lv, 10, 7, 5, 5, '#eb3b49');
+      rect(lv, 11, 10, 3, 12, '#6d7e9e');
+      rect(lv, 10, 7, 5, 5, '#ff2e5f');
+      setPx(lv, 12, 8, '#ff8fa8');
     }
     save(lv, OUT_TILES, on ? 'lever_on' : 'lever_off');
   }
 }
 
-// Floor Traps (32x32 transparent overlays over dungeon floor tiles)
+// Floor Traps (32x32 crisp manhwa ink outlines & vivid energy accents)
 {
-  // 1. Recessed Spike Trap (unarmed dark iron grate with spike holes & metallic bevels)
+  // 1. Recessed Spike Trap
   const spOff = createPng(32, 32);
-  rect(spOff, 5, 5, 22, 22, '#242730');
-  // Outer bevel frame
-  rect(spOff, 5, 5, 22, 1, '#585d70');
-  rect(spOff, 5, 5, 1, 22, '#4a4e5e');
-  rect(spOff, 5, 26, 22, 1, '#14121a');
-  rect(spOff, 26, 5, 1, 22, '#14121a');
-  // Recessed inner plate
-  rect(spOff, 7, 7, 18, 18, '#303440');
-  rect(spOff, 7, 7, 18, 1, '#171820');
-  rect(spOff, 7, 7, 1, 18, '#171820');
-  // 3x3 dark spike aperture holes with subtle iron rim + recessed tip glints
+  rect(spOff, 5, 5, 22, 22, '#1a2338');
+  rect(spOff, 5, 5, 22, 1, '#4f6791');
+  rect(spOff, 5, 5, 1, 22, '#3a465e');
+  rect(spOff, 5, 26, 22, 1, '#090c16');
+  rect(spOff, 26, 5, 1, 22, '#090c16');
+  rect(spOff, 7, 7, 18, 18, '#202738');
+  rect(spOff, 7, 7, 18, 1, '#090c16');
+  rect(spOff, 7, 7, 1, 18, '#090c16');
   const holes = [10, 16, 22];
   for (const hy of holes) {
     for (const hx of holes) {
-      disc(spOff, hx, hy, 2.0, 2.0, '#0c0b10');
-      setPx(spOff, hx - 1, hy - 1, '#1d1f28');
-      setPx(spOff, hx, hy + 2, '#4e5262');
-      setPx(spOff, hx, hy, '#5e6473');
+      disc(spOff, hx, hy, 2.0, 2.0, '#060810');
+      setPx(spOff, hx - 1, hy - 1, '#1a2338');
+      setPx(spOff, hx, hy + 2, '#4f6791');
+      setPx(spOff, hx, hy, '#6d7e9e');
     }
   }
-  // Corner iron rivets
   for (const [rx, ry] of [[6, 6], [25, 6], [6, 25], [25, 25]] as const) {
-    setPx(spOff, rx, ry, '#747885');
+    setPx(spOff, rx, ry, '#a6b8d6');
   }
-  applyOutline(spOff, '#14121a');
+  applyOutline(spOff, '#090c16');
   save(spOff, OUT_TILES, 'spike_trap');
 
-  // 2. Armed Spike Trap (sharp protruding iron floor spears with steel edges & crimson tips)
+  // 2. Armed Spike Trap (razor-bright cold steel + vivid crimson tips)
   const spOn = createPng(32, 32);
-  // Same base grate slightly darker in shadow under spikes
-  rect(spOn, 5, 6, 22, 21, '#22242d');
-  rect(spOn, 5, 6, 22, 1, '#585d70');
-  rect(spOn, 5, 6, 1, 21, '#4a4e5e');
-  rect(spOn, 5, 26, 22, 1, '#14121a');
-  rect(spOn, 26, 6, 1, 21, '#14121a');
-  rect(spOn, 7, 8, 18, 17, '#2c303b');
-  rect(spOn, 7, 8, 18, 1, '#171820');
-  // Recessed unused corner sockets so grid reads cleanly
+  rect(spOn, 5, 6, 22, 21, '#1a2338');
+  rect(spOn, 5, 6, 22, 1, '#4f6791');
+  rect(spOn, 5, 6, 1, 21, '#3a465e');
+  rect(spOn, 5, 26, 22, 1, '#090c16');
+  rect(spOn, 26, 6, 1, 21, '#090c16');
+  rect(spOn, 7, 8, 18, 17, '#202738');
+  rect(spOn, 7, 8, 18, 1, '#090c16');
   for (const [hx, hy] of [[10, 11], [22, 11], [10, 22], [22, 22], [16, 17]] as const) {
-    disc(spOn, hx, hy, 1.8, 1.5, '#0c0b10');
+    disc(spOn, hx, hy, 1.8, 1.5, '#060810');
   }
-  // Tapered vertical iron spear helper with crisp triangular steel silhouette
   const drawSpike = (bx: number, by: number, h: number) => {
-    rect(spOn, bx - 2, by - 1, 5, 2, '#0c0b10');
+    rect(spOn, bx - 2, by - 1, 5, 2, '#060810');
     for (let i = 0; i < h; i++) {
       const t = i / (h - 1);
       const sy = by - i;
       const halfW = t < 0.25 ? 2 : t < 0.65 ? 1 : 0;
-      setPx(spOn, bx - halfW - 1, sy, '#14121a');
-      setPx(spOn, bx + halfW + 1, sy, '#14121a');
+      setPx(spOn, bx - halfW - 1, sy, '#090c16');
+      setPx(spOn, bx + halfW + 1, sy, '#090c16');
       for (let dx = -halfW; dx <= halfW; dx++) {
-        let col = '#6d7280';
-        if (dx < 0) col = '#dce2ea';
-        else if (dx === 0 && halfW > 0) col = '#a8b0bd';
-        else if (dx > 0) col = '#3c404e';
-        else col = '#c7cdd6';
-        if (i === h - 1) col = '#eb3b49';
-        else if (i === h - 2 && dx <= 0) col = '#9e1c2e';
+        let col = '#6d7e9e';
+        if (dx < 0) col = '#d6e6ff';
+        else if (dx === 0 && halfW > 0) col = '#a6b8d6';
+        else if (dx > 0) col = '#3a465e';
+        else col = '#d6e6ff';
+        if (i === h - 1) col = '#ff2e5f';
+        else if (i === h - 2 && dx <= 0) col = '#bd1c45';
         setPx(spOn, bx + dx, sy, col);
       }
     }
-    setPx(spOn, bx, by - h, '#14121a');
+    setPx(spOn, bx, by - h, '#090c16');
   };
-  // Back row spikes (spaced cleanly across iron plate)
   drawSpike(10, 14, 9);
   drawSpike(16, 13, 10);
   drawSpike(22, 14, 9);
-  // Front row spikes (staggered between back row with clear dark silhouette)
   drawSpike(11, 24, 9);
   drawSpike(21, 24, 9);
   drawSpike(16, 25, 10);
-  applyOutline(spOn, '#14121a');
+  applyOutline(spOn, '#090c16');
   save(spOn, OUT_TILES, 'spike_trap_armed');
 
-  // 3. Poison Vent (corroded bronze/slate vent grate with glowing toxic green fissures)
+  // 3. Poison Vent (dark cold steel grate with vivid toxic green #3fe065 fissures)
   const pv = createPng(32, 32);
-  disc(pv, 16, 16, 11.5, 10.5, '#2b2e33');
-  disc(pv, 16, 16, 10, 9, '#444640');
-  // Corroded bronze rim highlights & verdigris speckles
+  disc(pv, 16, 16, 11.5, 10.5, '#1a2338');
+  disc(pv, 16, 16, 10, 9, '#34466b');
   for (let i = 0; i < 36; i++) {
     const ang = (i / 36) * Math.PI * 2;
     const rx = Math.round(16 + Math.cos(ang) * 9.8);
     const ry = Math.round(16 + Math.sin(ang) * 8.8);
-    setPx(pv, rx, ry, Math.sin(ang) < 0 ? '#6e5e46' : '#262928');
+    setPx(pv, rx, ry, Math.sin(ang) < 0 ? '#6d7e9e' : '#182138');
   }
-  // Dark sunken grate cavity
-  disc(pv, 16, 16, 7.6, 6.8, '#0c120d');
-  // Glowing toxic green fissures underneath the bars
-  disc(pv, 16, 16, 6.2, 5.2, '#2d6b24');
-  disc(pv, 15.5, 16.5, 4.6, 3.8, '#4ea836');
-  disc(pv, 15, 15.5, 2.4, 2.0, '#86e05e');
-  setPx(pv, 19, 17, '#86e05e');
-  setPx(pv, 13, 18, '#86e05e');
-  // Crossed corroded iron grate slats
+  disc(pv, 16, 16, 7.6, 6.8, '#08140d');
+  disc(pv, 16, 16, 6.2, 5.2, '#165229');
+  disc(pv, 15.5, 16.5, 4.6, 3.8, '#28a84b');
+  disc(pv, 15, 15.5, 2.4, 2.0, '#3fe065');
+  setPx(pv, 19, 17, '#3fe065');
+  setPx(pv, 13, 18, '#3fe065');
   for (const gy of [12, 16, 20]) {
-    rect(pv, 9, gy, 14, 2, '#3a3d38');
-    rect(pv, 10, gy, 12, 1, '#5c6157');
+    rect(pv, 9, gy, 14, 2, '#202738');
+    rect(pv, 10, gy, 12, 1, '#4f6791');
   }
-  rect(pv, 15, 10, 2, 12, '#353833');
-  setPx(pv, 15, 11, '#5c6157');
-  // Verdigris patina accents on rim
-  setPx(pv, 8, 12, '#4ea836');
-  setPx(pv, 23, 20, '#4ea836');
-  setPx(pv, 11, 23, '#3c6e46');
-  setPx(pv, 21, 9, '#5e8c56');
-  // Rivets around ring
+  rect(pv, 15, 10, 2, 12, '#202738');
+  setPx(pv, 15, 11, '#4f6791');
+  setPx(pv, 8, 12, '#3fe065');
+  setPx(pv, 23, 20, '#3fe065');
+  setPx(pv, 11, 23, '#29615b');
+  setPx(pv, 21, 9, '#428778');
   for (const [rx, ry] of [[16, 7], [16, 25], [7, 16], [25, 16]] as const) {
-    setPx(pv, rx, ry, '#8c7654');
+    setPx(pv, rx, ry, '#a6b8d6');
   }
-  applyOutline(pv, '#14121a');
+  applyOutline(pv, '#090c16');
   save(pv, OUT_TILES, 'poison_vent');
 
-  // 4. Flame Jet (charred iron circular/slotted nozzle with glowing orange/amber embers)
+  // 4. Flame Jet (obsidian steel nozzle with blazing neon-crimson/amber core)
   const fj = createPng(32, 32);
-  // Subtle scorch halo on stone edge
-  disc(fj, 16, 16, 12.2, 11.2, '#1a1414', 170);
-  // Charred iron casing
-  disc(fj, 16, 16, 10, 9.2, '#232024');
-  disc(fj, 16, 15.5, 8.6, 7.8, '#363238');
-  // Metallic bevel rim
+  disc(fj, 16, 16, 12.2, 11.2, '#090c16', 180);
+  disc(fj, 16, 16, 10, 9.2, '#1a2338');
+  disc(fj, 16, 15.5, 8.6, 7.8, '#2a364f');
   for (let i = 0; i < 32; i++) {
     const ang = (i / 32) * Math.PI * 2;
     const rx = Math.round(16 + Math.cos(ang) * 8.4);
     const ry = Math.round(15.5 + Math.sin(ang) * 7.6);
-    setPx(fj, rx, ry, Math.sin(ang) < -0.1 ? '#5c5863' : '#1b181d');
+    setPx(fj, rx, ry, Math.sin(ang) < -0.1 ? '#6d7e9e' : '#0f1624');
   }
-  // Glowing slotted central nozzle opening
-  disc(fj, 16, 15.5, 5.2, 4.4, '#140c0a');
-  rect(fj, 12, 13, 8, 5, '#4f1810');
-  rect(fj, 13, 14, 6, 3, '#d4622a');
-  rect(fj, 14, 14, 4, 2, '#f5cc53');
-  setPx(fj, 15, 15, '#fff2b2');
-  setPx(fj, 16, 15, '#fff2b2');
-  // Radial heat slots
+  disc(fj, 16, 15.5, 5.2, 4.4, '#14080e');
+  rect(fj, 12, 13, 8, 5, '#59162a');
+  rect(fj, 13, 14, 6, 3, '#ff2e5f');
+  rect(fj, 14, 14, 4, 2, '#ffd04a');
+  setPx(fj, 15, 15, '#fff4c2');
+  setPx(fj, 16, 15, '#fff4c2');
   for (const [sx, sy] of [[16, 9], [16, 22], [9, 15], [22, 15]] as const) {
-    rect(fj, sx - 1, sy, 3, 2, '#2a0f0c');
-    setPx(fj, sx, sy, '#d4622a');
+    rect(fj, sx - 1, sy, 3, 2, '#380a19');
+    setPx(fj, sx, sy, '#ff2e5f');
   }
-  setPx(fj, 11, 11, '#d4622a');
-  setPx(fj, 21, 11, '#f5cc53');
-  setPx(fj, 11, 20, '#994429');
-  setPx(fj, 20, 20, '#d4622a');
-  applyOutline(fj, '#14121a');
+  setPx(fj, 11, 11, '#ff2e5f');
+  setPx(fj, 21, 11, '#ffd04a');
+  setPx(fj, 11, 20, '#bd1c45');
+  setPx(fj, 20, 20, '#ff2e5f');
+  applyOutline(fj, '#090c16');
   save(fj, OUT_TILES, 'flame_jet');
 
-  // 5. Snare Trap (open serrated iron bear-trap jaws + springs + central trigger pan)
+  // 5. Snare Trap (razor cold-steel jaws with subtle crimson warning core)
   const sn = createPng(32, 32);
-  // Flat tension springs extending left and right
-  rect(sn, 2, 14, 6, 4, '#3c404c');
-  rect(sn, 3, 14, 4, 1, '#747885');
-  rect(sn, 24, 14, 6, 4, '#3c404c');
-  rect(sn, 25, 14, 4, 1, '#747885');
-  // Cross brace underneath trigger pan
-  rect(sn, 7, 15, 18, 2, '#3c404c');
-  rect(sn, 15, 8, 2, 16, '#303440');
-  // Circular trigger pan in center
-  disc(sn, 16, 16, 4.2, 3.8, '#2b2d36');
-  disc(sn, 16, 15.8, 3.2, 2.8, '#585d70');
-  setPx(sn, 15, 15, '#8d93a1');
-  setPx(sn, 16, 16, '#303440');
-  // Open circular serrated steel jaws
+  rect(sn, 2, 14, 6, 4, '#34466b');
+  rect(sn, 3, 14, 4, 1, '#a6b8d6');
+  rect(sn, 24, 14, 6, 4, '#34466b');
+  rect(sn, 25, 14, 4, 1, '#a6b8d6');
+  rect(sn, 7, 15, 18, 2, '#34466b');
+  rect(sn, 15, 8, 2, 16, '#202738');
+  disc(sn, 16, 16, 4.2, 3.8, '#1a2338');
+  disc(sn, 16, 15.8, 3.2, 2.8, '#4f6791');
+  setPx(sn, 15, 15, '#ff2e5f');
+  setPx(sn, 16, 16, '#202738');
   for (let i = 0; i < 40; i++) {
     const ang = (i / 40) * Math.PI * 2;
     const rx = Math.round(16 + Math.cos(ang) * 9.5);
     const ry = Math.round(16 + Math.sin(ang) * 8.5);
-    const col = Math.sin(ang) < 0 ? '#747885' : '#4a4e5c';
+    const col = Math.sin(ang) < 0 ? '#6d7e9e' : '#3a465e';
     setPx(sn, rx, ry, col);
-    setPx(sn, Math.round(16 + Math.cos(ang) * 10.3), Math.round(16 + Math.sin(ang) * 9.3), '#303440');
+    setPx(sn, Math.round(16 + Math.cos(ang) * 10.3), Math.round(16 + Math.sin(ang) * 9.3), '#202738');
   }
-  // Sharp inward-facing iron teeth along top & bottom jaw arcs
   const teeth: Array<[number, number, number, number]> = [
     [10, 10, 1, 1], [13, 8, 0, 1], [16, 8, 0, 2], [19, 8, 0, 1], [22, 10, -1, 1],
     [10, 22, 1, -1], [13, 24, 0, -1], [16, 24, 0, -2], [19, 24, 0, -1], [22, 22, -1, -1],
   ];
   for (const [tx, ty, dx, dy] of teeth) {
-    setPx(sn, tx, ty, '#a8b0bd');
-    setPx(sn, tx + dx, ty + dy, '#dce2ea');
-    setPx(sn, tx + dx, ty, '#6d7280');
+    setPx(sn, tx, ty, '#a6b8d6');
+    setPx(sn, tx + dx, ty + dy, '#d6e6ff');
+    setPx(sn, tx + dx, ty, '#6d7e9e');
   }
-  // Jaw pivot hinges at left & right
-  rect(sn, 6, 14, 3, 4, '#5e6473');
-  rect(sn, 23, 14, 3, 4, '#5e6473');
-  setPx(sn, 7, 15, '#c7cdd6');
-  setPx(sn, 24, 15, '#c7cdd6');
-  applyOutline(sn, '#14121a');
+  rect(sn, 6, 14, 3, 4, '#4f6791');
+  rect(sn, 23, 14, 3, 4, '#4f6791');
+  setPx(sn, 7, 15, '#d6e6ff');
+  setPx(sn, 24, 15, '#d6e6ff');
+  applyOutline(sn, '#090c16');
   save(sn, OUT_TILES, 'snare_trap');
 }
 
-// Chests & Crates
+// Chests & Crates (dark steel-bound dungeon relic coffers)
 {
   for (const open of [false, true]) {
     const ch = createPng(32, 32);
-    rect(ch, 6, 12, 20, 16, '#14121a');
-    rect(ch, 7, 16, 18, 11, '#4a3222');
-    rect(ch, 7, 16, 18, 2, '#d4932a');
+    rect(ch, 6, 12, 20, 16, '#090c16');
+    rect(ch, 7, 16, 18, 11, '#24324f');
+    rect(ch, 7, 16, 18, 2, '#ffd04a');
     if (open) {
-      rect(ch, 7, 8, 18, 7, '#291c15');
-      rect(ch, 9, 13, 14, 4, '#f5cc53');
-      rect(ch, 13, 14, 6, 2, '#eb3b49');
+      rect(ch, 7, 8, 18, 7, '#131a2e');
+      rect(ch, 9, 13, 14, 4, '#ffd04a');
+      rect(ch, 13, 14, 6, 2, '#5ce8ff');
     } else {
-      rect(ch, 7, 11, 18, 6, '#78543a');
-      rect(ch, 14, 15, 4, 5, '#d4932a');
-      setPx(ch, 15, 17, '#14121a');
+      rect(ch, 7, 11, 18, 6, '#34466b');
+      rect(ch, 7, 11, 18, 1, '#738db8');
+      rect(ch, 14, 15, 4, 5, '#e0981b');
+      setPx(ch, 15, 17, '#5ce8ff');
     }
     save(ch, OUT_TILES, open ? 'chest_open' : 'chest_closed');
   }
 
   const cr = createPng(32, 32);
-  rect(cr, 6, 8, 20, 20, '#14121a');
-  rect(cr, 7, 9, 18, 18, '#6e4d34');
-  rect(cr, 7, 9, 18, 3, '#8c6548');
-  rect(cr, 9, 12, 14, 12, '#4a3222');
-  for (let i = 0; i < 12; i++) setPx(cr, 9 + i, 12 + i, '#6e4d34');
-  rect(cr, 7, 16, 18, 2, '#291c15');
+  rect(cr, 6, 8, 20, 20, '#090c16');
+  rect(cr, 7, 9, 18, 18, '#2a2c3b');
+  rect(cr, 7, 9, 18, 3, '#454a61');
+  rect(cr, 9, 12, 14, 12, '#181822');
+  for (let i = 0; i < 12; i++) setPx(cr, 9 + i, 12 + i, '#454a61');
+  rect(cr, 7, 16, 18, 2, '#3a465e');
   save(cr, OUT_TILES, 'crate');
 }
 
-// Stele, Community Board Post & Detailed Training Dummy
+// Stele (System Rune Obelisk), Holographic Cyan System Board Post & Training Dummy
 {
   const st = createPng(32, 32);
-  rect(st, 9, 5, 14, 24, '#14121a');
-  rect(st, 10, 6, 12, 22, '#454958');
-  rect(st, 11, 6, 10, 2, '#6c7080');
-  rect(st, 13, 11, 6, 2, '#32b5b8');
-  rect(st, 14, 15, 4, 1, '#7cf0e4');
-  rect(st, 13, 18, 6, 1, '#32b5b8');
+  rect(st, 9, 5, 14, 24, '#090c16');
+  rect(st, 10, 6, 12, 22, '#24324f');
+  rect(st, 11, 6, 10, 2, '#738db8');
+  rect(st, 13, 10, 6, 2, '#1cb5e0');
+  rect(st, 14, 14, 4, 2, '#5ce8ff');
+  setPx(st, 15, 14, '#d9fbff');
+  rect(st, 13, 18, 6, 2, '#1cb5e0');
+  setPx(st, 16, 22, '#6c3ce0');
   save(st, OUT_TILES, 'stele');
 
+  // Sleek holographic CYAN System plinth/monolith with glowing rune screen
   const bp = createPng(32, 32);
-  disc(bp, 16, 29, 8, 2.5, '#14121a', 150);
-  rect(bp, 14, 18, 4, 12, '#3d2b1f');
-  rect(bp, 5, 6, 22, 14, '#2e2017');
-  rect(bp, 6, 7, 20, 12, '#573c29');
-  // Little roof cap
-  rect(bp, 4, 4, 24, 3, '#6e3d2d');
-  rect(bp, 5, 4, 22, 1, '#8c533e');
-  // Parchment notices
-  rect(bp, 8, 9, 6, 7, '#dcc8a2');
-  rect(bp, 16, 9, 7, 6, '#c7b085');
-  rect(bp, 10, 17, 5, 2, '#b89c74');
-  setPx(bp, 10, 10, '#32b5b8');
-  setPx(bp, 19, 10, '#b81d31');
-  applyOutline(bp, '#14121a');
+  disc(bp, 16, 29, 8, 2.5, '#090c16', 170);
+  // Obsidian monolith pedestal
+  rect(bp, 11, 24, 10, 4, '#202738');
+  rect(bp, 12, 24, 8, 1, '#6d7e9e');
+  rect(bp, 13, 19, 6, 6, '#1a2338');
+  // Floating holographic screen frame
+  rect(bp, 4, 4, 24, 16, '#090c16');
+  rect(bp, 5, 5, 22, 14, '#0c1b2e');
+  // Glowing cyan frame border
+  rect(bp, 5, 5, 22, 1, '#1cb5e0');
+  rect(bp, 5, 18, 22, 1, '#1cb5e0');
+  rect(bp, 5, 5, 1, 14, '#1cb5e0');
+  rect(bp, 26, 5, 1, 14, '#1cb5e0');
+  // Corner highlights
+  setPx(bp, 5, 5, '#d9fbff');
+  setPx(bp, 26, 5, '#d9fbff');
+  setPx(bp, 5, 18, '#5ce8ff');
+  setPx(bp, 26, 18, '#5ce8ff');
+  // Holographic System UI text bars & alert glyph
+  rect(bp, 8, 8, 12, 1, '#5ce8ff');
+  rect(bp, 8, 11, 15, 1, '#1cb5e0');
+  rect(bp, 8, 14, 9, 1, '#1cb5e0');
+  rect(bp, 21, 8, 3, 2, '#ff2e5f');
+  rect(bp, 20, 14, 4, 2, '#5ce8ff');
+  // Projection beam at base
+  rect(bp, 13, 20, 6, 1, '#5ce8ff', 170);
+  applyOutline(bp, '#090c16');
   save(bp, OUT_TILES, 'board_post');
 
+  // Training Dummy (charcoal-slate armor stand with crisp crimson target)
   const dm = createPng(32, 48);
-  rect(dm, 14, 34, 4, 12, '#4a3222');
-  rect(dm, 9, 43, 14, 3, '#2e2017');
-  rect(dm, 7, 20, 18, 3, '#6e4d34');
-  rect(dm, 10, 16, 12, 19, '#a6875f');
-  rect(dm, 11, 16, 6, 18, '#c2a478');
-  disc(dm, 16, 12, 5, 5, '#c7b085');
-  disc(dm, 15, 11, 3, 3, '#dcc8a2');
-  // Rope belt
-  rect(dm, 10, 29, 12, 2, '#4a3222');
-  // Painted target ring
-  disc(dm, 16, 23, 3.5, 3.5, '#dcc8a2');
-  disc(dm, 16, 23, 2, 2, '#b81d31');
-  applyOutline(dm, '#14121a');
+  rect(dm, 14, 34, 4, 12, '#2a2c3b');
+  rect(dm, 9, 43, 14, 3, '#181822');
+  rect(dm, 7, 20, 18, 3, '#454a61');
+  rect(dm, 10, 16, 12, 19, '#6d7591');
+  rect(dm, 11, 16, 6, 18, '#9aa5c2');
+  disc(dm, 16, 12, 5, 5, '#9aa5c2');
+  disc(dm, 15, 11, 3, 3, '#d6dcf0');
+  rect(dm, 10, 29, 12, 2, '#2a2c3b');
+  disc(dm, 16, 23, 3.5, 3.5, '#d6dcf0');
+  disc(dm, 16, 23, 2, 2, '#ff2e5f');
+  applyOutline(dm, '#090c16');
   save(dm, OUT_SPRITES, 'dummy');
 }
 
-// ---------- TORCH, BLOOD DECALS, WEAPON OVERLAYS ----------
+// ---------- TORCH (high-contrast warm amber pop against cold obsidian!), BLOOD DECALS ----------
 for (let f = 0; f < 2; f++) {
   const t = createPng(32, 32);
-  rect(t, 14, 15, 4, 11, '#3d2b1f');
-  rect(t, 12, 13, 8, 3, '#474954');
-  disc(t, 16, 10 + f * 0.5, 3.5, 4.5, '#d4622a');
-  disc(t, 16, 9 + (1 - f) * 0.5, 2.5, 3.5, '#f5b847');
-  disc(t, 16, 10, 1.4, 2, '#fff3bd');
+  disc(t, 16, 10, 6 + f, 6 + f, '#e0981b', f === 0 ? 45 : 65);
+  rect(t, 14, 15, 4, 11, '#202738');
+  rect(t, 12, 13, 8, 3, '#3a465e');
+  rect(t, 13, 13, 6, 1, '#6d7e9e');
+  disc(t, 16, 10 + f * 0.5, 3.5, 4.5, '#e0981b');
+  disc(t, 16, 9 + (1 - f) * 0.5, 2.5, 3.5, '#ffd04a');
+  disc(t, 16, 10, 1.4, 2, '#fff4c2');
   save(t, OUT_SPRITES, `torch_${f}`);
 }
 
@@ -1297,14 +1327,22 @@ for (let v = 1; v <= 3; v++) {
   for (let i = 0; i < 12 + v * 5; i++) {
     const x = 16 + Math.round((rnd() - 0.5) * 20);
     const y = 16 + Math.round((rnd() - 0.5) * 16);
-    setPx(b, x, y, rnd() < 0.35 ? '#a31b2d' : '#631120', 200);
-    if (rnd() < 0.5) setPx(b, x + 1, y, '#300a12', 170);
+    setPx(b, x, y, rnd() < 0.35 ? '#bd1c45' : '#59162a', 200);
+    if (rnd() < 0.5) setPx(b, x + 1, y, '#2e0d1d', 175);
   }
   save(b, OUT_SPRITES, `blood_${v}`);
 }
 
-// Hero weapon & shield overlays (crisp 1:1 logical pixel scale matching hero_body 32x48)
-function drawLinePx(png: PNG, x0: number, y0: number, x1: number, y1: number, colorFn: (t: number, x: number, y: number) => string, width = 1) {
+// ---------- HERO WEAPON & SHIELD OVERLAYS (crisp #090c16 ink, cold steel #d6e6ff, vivid accents) ----------
+function drawLinePx(
+  png: PNG,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  colorFn: (t: number, x: number, y: number) => string,
+  width = 1,
+) {
   const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
@@ -1318,273 +1356,240 @@ function drawLinePx(png: PNG, x0: number, y0: number, x1: number, y1: number, co
   }
 }
 
-// Rusty Sword (28x28, grip pivot 7,21)
+// Sword (28x28, grip pivot 7,21)
 {
   const s = createPng(28, 28);
-  // Pommel (connected to grip)
-  rect(s, 3, 24, 3, 2, '#b07b26');
-  rect(s, 4, 23, 2, 2, '#d4932a');
-  setPx(s, 3, 24, '#f5cc53');
-  // Leather grip (5,22 -> 7,20)
-  drawLinePx(s, 5, 22, 8, 19, (t) => (t < 0.5 ? '#4a3222' : '#6b472d'), 2);
-  setPx(s, 6, 21, '#7d5438');
-  setPx(s, 7, 20, '#3a2518');
-  // Angled brass crossguard (perpendicular to blade)
-  drawLinePx(s, 5, 16, 12, 23, (t) => (t > 0.25 && t < 0.75 ? '#f5cc53' : '#c98828'), 1);
-  drawLinePx(s, 6, 16, 12, 22, (t) => (t < 0.3 ? '#d4932a' : '#8f5e16'), 1);
-  // Tapered steel blade (9,19 -> 23,5) with subtle weathered rust
+  rect(s, 3, 24, 3, 2, '#996414');
+  rect(s, 4, 23, 2, 2, '#e0981b');
+  setPx(s, 3, 24, '#ffd04a');
+  drawLinePx(s, 5, 22, 8, 19, (t) => (t < 0.5 ? '#202738' : '#3a465e'), 2);
+  setPx(s, 6, 21, '#4f6791');
+  setPx(s, 7, 20, '#131a2e');
+  drawLinePx(s, 5, 16, 12, 23, (t) => (t > 0.25 && t < 0.75 ? '#ffd04a' : '#e0981b'), 1);
+  drawLinePx(s, 6, 16, 12, 22, (t) => (t < 0.3 ? '#ffd04a' : '#996414'), 1);
   for (let i = 0; i <= 14; i++) {
     const bx = 9 + i;
     const by = 19 - i;
-    // Upper-left bright cutting edge
-    if (i < 13) setPx(s, bx - 1, by - 1, i > 9 ? '#dce2ea' : '#c7cdd6');
-    // Core ridge
-    setPx(s, bx, by, i > 10 ? '#c7cdd6' : '#9aa2b0');
-    // Lower-right shaded bevel
-    if (i < 12) setPx(s, bx + 1, by + 1, '#5e6473');
-    // Fill diagonal gaps for solid blade silhouette
+    if (i < 13) setPx(s, bx - 1, by - 1, i > 9 ? '#d6e6ff' : '#a6b8d6');
+    setPx(s, bx, by, i > 10 ? '#d6e6ff' : '#6d7e9e');
+    if (i < 12) setPx(s, bx + 1, by + 1, '#3a465e');
     if (i < 13) {
-      setPx(s, bx, by - 1, i > 9 ? '#c7cdd6' : '#a8b0bd');
-      setPx(s, bx + 1, by, '#747885');
+      setPx(s, bx, by - 1, i > 9 ? '#d6e6ff' : '#a6b8d6');
+      setPx(s, bx + 1, by, '#4f6791');
     }
   }
-  // Organic weathered rust streaks (instead of uniform dots)
-  setPx(s, 11, 18, '#8c3c24');
-  setPx(s, 12, 17, '#73311e');
-  setPx(s, 12, 18, '#994429');
-  setPx(s, 17, 12, '#8c3c24');
-  setPx(s, 18, 12, '#73311e');
-  setPx(s, 19, 10, '#73311e');
-  // Crisp sharp point
-  setPx(s, 23, 5, '#dce2ea');
-  setPx(s, 24, 4, '#fff4e0');
-  applyOutline(s, '#14121a');
+  // Subtle crimson/cyan rune notches on blade core
+  setPx(s, 11, 17, '#5ce8ff');
+  setPx(s, 12, 16, '#1cb5e0');
+  setPx(s, 16, 12, '#1cb5e0');
+  setPx(s, 23, 5, '#d6e6ff');
+  setPx(s, 24, 4, '#d9fbff');
+  applyOutline(s, '#090c16');
   save(s, OUT_SPRITES, 'weapon_sword');
 }
 
-// Old Dagger (24x24, grip pivot 7,17)
+// Dagger (24x24, grip pivot 7,17)
 {
   const dg = createPng(24, 24);
-  // Compact pommel & leather grip
-  rect(dg, 4, 19, 2, 2, '#6d7280');
-  setPx(dg, 4, 19, '#a8b0bd');
-  drawLinePx(dg, 5, 18, 8, 15, () => '#5c3b25', 2);
-  setPx(dg, 6, 17, '#7d5438');
-  // Slim iron guard
-  drawLinePx(dg, 5, 13, 11, 19, (t) => (t > 0.3 && t < 0.7 ? '#8d93a1' : '#5e6473'), 1);
-  // Short tapered blade (9,15 -> 17,7)
+  rect(dg, 4, 19, 2, 2, '#6d7e9e');
+  setPx(dg, 4, 19, '#d6e6ff');
+  drawLinePx(dg, 5, 18, 8, 15, () => '#2a2c3b', 2);
+  setPx(dg, 6, 17, '#4f6791');
+  drawLinePx(dg, 5, 13, 11, 19, (t) => (t > 0.3 && t < 0.7 ? '#a6b8d6' : '#4f6791'), 1);
   for (let i = 0; i <= 8; i++) {
     const bx = 9 + i;
     const by = 15 - i;
-    if (i < 7) setPx(dg, bx - 1, by - 1, '#c7cdd6');
-    setPx(dg, bx, by, i === 3 ? '#8c3c24' : '#9aa2b0');
-    if (i < 6) setPx(dg, bx + 1, by + 1, '#5e6473');
+    if (i < 7) setPx(dg, bx - 1, by - 1, '#d6e6ff');
+    setPx(dg, bx, by, i === 3 ? '#5ce8ff' : '#6d7e9e');
+    if (i < 6) setPx(dg, bx + 1, by + 1, '#3a465e');
     if (i < 7) {
-      setPx(dg, bx, by - 1, '#a8b0bd');
-      setPx(dg, bx + 1, by, '#747885');
+      setPx(dg, bx, by - 1, '#a6b8d6');
+      setPx(dg, bx + 1, by, '#4f6791');
     }
   }
-  setPx(dg, 17, 7, '#dce2ea');
-  setPx(dg, 18, 6, '#fff4e0');
-  applyOutline(dg, '#14121a');
+  setPx(dg, 17, 7, '#d6e6ff');
+  setPx(dg, 18, 6, '#d9fbff');
+  applyOutline(dg, '#090c16');
   save(dg, OUT_SPRITES, 'weapon_dagger');
 }
 
-// Iron Spear (36x36, grip pivot 14,22)
+// Spear (36x36, grip pivot 14,22)
 {
   const sp = createPng(36, 36);
-  // Smooth continuous wooden shaft from (4,32) to (24,12)
   for (let i = 0; i <= 20; i++) {
     const sx = 4 + i;
     const sy = 32 - i;
     const inGrip = i >= 9 && i <= 12;
-    setPx(sp, sx, sy, inGrip ? '#4a3222' : '#6e4931');
-    setPx(sp, sx, sy - 1, inGrip ? '#7d5438' : '#8c6244');
-    setPx(sp, sx + 1, sy, inGrip ? '#3a2518' : '#593a24');
+    setPx(sp, sx, sy, inGrip ? '#1a2338' : '#2a2c3b');
+    setPx(sp, sx, sy - 1, inGrip ? '#4f6791' : '#6d7591');
+    setPx(sp, sx + 1, sy, inGrip ? '#090c16' : '#181822');
   }
-  // Iron butt ferrule
-  rect(sp, 3, 32, 2, 2, '#5e6473');
-  setPx(sp, 3, 32, '#8d93a1');
-  // Forged iron socket & collar
-  rect(sp, 23, 10, 3, 3, '#5e6473');
-  setPx(sp, 24, 10, '#a8b0bd');
-  setPx(sp, 22, 10, '#8d93a1');
-  setPx(sp, 26, 13, '#474954');
-  // Sleek leaf-shaped steel spearhead (25,11 -> 33,3)
+  rect(sp, 3, 32, 2, 2, '#4f6791');
+  setPx(sp, 3, 32, '#a6b8d6');
+  rect(sp, 23, 10, 3, 3, '#3a465e');
+  setPx(sp, 24, 10, '#a6b8d6');
+  setPx(sp, 22, 10, '#5ce8ff');
+  setPx(sp, 26, 13, '#202738');
   for (let i = 0; i <= 8; i++) {
     const hx = 25 + i;
     const hy = 11 - i;
     if (i <= 1) {
-      setPx(sp, hx - 1, hy - 1, '#c7cdd6');
-      setPx(sp, hx, hy - 1, '#a8b0bd');
-      setPx(sp, hx, hy, '#8d93a1');
-      setPx(sp, hx + 1, hy, '#5e6473');
+      setPx(sp, hx - 1, hy - 1, '#d6e6ff');
+      setPx(sp, hx, hy - 1, '#a6b8d6');
+      setPx(sp, hx, hy, '#6d7e9e');
+      setPx(sp, hx + 1, hy, '#3a465e');
     } else if (i <= 4) {
-      setPx(sp, hx - 1, hy - 2, '#dce2ea');
-      setPx(sp, hx - 1, hy - 1, '#c7cdd6');
-      setPx(sp, hx, hy - 1, '#a8b0bd');
-      setPx(sp, hx, hy, '#8d93a1');
-      setPx(sp, hx + 1, hy, '#747885');
-      setPx(sp, hx + 1, hy + 1, '#5e6473');
+      setPx(sp, hx - 1, hy - 2, '#d6e6ff');
+      setPx(sp, hx - 1, hy - 1, '#d6e6ff');
+      setPx(sp, hx, hy - 1, '#a6b8d6');
+      setPx(sp, hx, hy, '#6d7e9e');
+      setPx(sp, hx + 1, hy, '#4f6791');
+      setPx(sp, hx + 1, hy + 1, '#3a465e');
     } else if (i <= 6) {
-      setPx(sp, hx - 1, hy - 1, '#dce2ea');
-      setPx(sp, hx, hy - 1, '#c7cdd6');
-      setPx(sp, hx, hy, '#a8b0bd');
-      setPx(sp, hx + 1, hy, '#6d7280');
+      setPx(sp, hx - 1, hy - 1, '#d6e6ff');
+      setPx(sp, hx, hy - 1, '#a6b8d6');
+      setPx(sp, hx, hy, '#a6b8d6');
+      setPx(sp, hx + 1, hy, '#4f6791');
     } else if (i === 7) {
-      setPx(sp, hx, hy - 1, '#dce2ea');
-      setPx(sp, hx, hy, '#c7cdd6');
+      setPx(sp, hx, hy - 1, '#d6e6ff');
+      setPx(sp, hx, hy, '#a6b8d6');
     } else {
-      setPx(sp, hx, hy, '#fff4e0');
+      setPx(sp, hx, hy, '#d9fbff');
     }
   }
-  applyOutline(sp, '#14121a');
+  applyOutline(sp, '#090c16');
   save(sp, OUT_SPRITES, 'weapon_spear');
 }
 
-// Crude Bow (24x28, RIGHT-facing! grip pivot 15,14, string on left at x=8)
+// Bow (24x28, RIGHT-facing! grip pivot 15,14, string on left at x=8)
 {
   const bw = createPng(24, 28);
-  // Taut pale bowstring vertically on LEFT (x=8, y=4..23)
   for (let y = 4; y <= 23; y++) {
-    setPx(bw, 8, y, y % 3 === 0 ? '#b89c74' : '#dcc8a2');
+    setPx(bw, 8, y, y % 3 === 0 ? '#5ce8ff' : '#d6dcf0');
   }
-  // Curved wooden limbs bending RIGHT (belly at x=15..16, tips back-left at x=8)
   for (let dy = -10; dy <= 10; dy++) {
     const x = Math.round(15 - (dy * dy) / 14.5);
     const y = 14 + dy;
     const isGrip = Math.abs(dy) <= 2;
-    setPx(bw, x - 1, y, isGrip ? '#3a2518' : '#593a24');
-    setPx(bw, x, y, isGrip ? '#4a3222' : '#78543a');
-    setPx(bw, x + 1, y, isGrip ? '#6e4931' : '#8c6244');
+    setPx(bw, x - 1, y, isGrip ? '#131a2e' : '#2a2c3b');
+    setPx(bw, x, y, isGrip ? '#24324f' : '#454a61');
+    setPx(bw, x + 1, y, isGrip ? '#4f6791' : '#6d7e9e');
   }
-  // Tip horn caps tying string at top/bottom
-  rect(bw, 7, 3, 2, 2, '#b89c74');
-  rect(bw, 7, 23, 2, 2, '#b89c74');
-  // Subtle leather wrap bindings on grip
-  setPx(bw, 15, 12, '#8c6244');
-  setPx(bw, 15, 14, '#dcc8a2');
-  setPx(bw, 15, 16, '#8c6244');
-  applyOutline(bw, '#14121a');
+  rect(bw, 7, 3, 2, 2, '#a6b8d6');
+  rect(bw, 7, 23, 2, 2, '#a6b8d6');
+  setPx(bw, 15, 12, '#6d7e9e');
+  setPx(bw, 15, 14, '#5ce8ff');
+  setPx(bw, 15, 16, '#6d7e9e');
+  applyOutline(bw, '#090c16');
   save(bw, OUT_SPRITES, 'weapon_bow');
 }
 
 // Staff of Flame (28x36, grip pivot 12,21)
 {
   const st = createPng(28, 36);
-  // Gnarled wooden shaft from (8,33) through (12,21) to (17,9)
   for (let i = 0; i <= 24; i++) {
     const t = i / 24;
     const sx = Math.round(8 + t * 9 + Math.sin(t * Math.PI * 1.4) * 0.8);
     const sy = 33 - i;
     const isGrip = i >= 10 && i <= 14;
-    setPx(st, sx - 1, sy, isGrip ? '#3a2518' : '#4a3222');
-    setPx(st, sx, sy, isGrip ? '#5c3b25' : '#6e4931');
-    setPx(st, sx + 1, sy, isGrip ? '#7d5438' : '#8c6244');
+    setPx(st, sx - 1, sy, isGrip ? '#131a2e' : '#202738');
+    setPx(st, sx, sy, isGrip ? '#3a465e' : '#454a61');
+    setPx(st, sx + 1, sy, isGrip ? '#6d7e9e' : '#738db8');
   }
-  // Iron ferrule at bottom
-  rect(st, 7, 32, 3, 2, '#5e6473');
-  setPx(st, 8, 32, '#8d93a1');
-  // Iron prong cradle holding the flame crystal
-  setPx(st, 15, 10, '#5e6473');
-  setPx(st, 14, 8, '#747885');
-  setPx(st, 14, 7, '#a8b0bd');
-  setPx(st, 19, 10, '#5e6473');
-  setPx(st, 21, 8, '#747885');
-  setPx(st, 21, 7, '#a8b0bd');
-  rect(st, 15, 9, 5, 2, '#474954');
-  // Faceted flame crystal gem
-  setPx(st, 18, 2, '#fff2b2');
-  rect(st, 17, 3, 3, 2, '#f5cc53');
-  rect(st, 16, 5, 5, 3, '#eb3b49');
-  setPx(st, 17, 5, '#f5cc53');
-  setPx(st, 18, 4, '#fff2b2');
-  setPx(st, 16, 7, '#a31b2d');
-  setPx(st, 20, 7, '#731424');
-  setPx(st, 17, 8, '#731424');
-  setPx(st, 18, 8, '#a31b2d');
-  setPx(st, 19, 8, '#731424');
-  applyOutline(st, '#14121a');
+  rect(st, 7, 32, 3, 2, '#4f6791');
+  setPx(st, 8, 32, '#a6b8d6');
+  setPx(st, 15, 10, '#4f6791');
+  setPx(st, 14, 8, '#6d7e9e');
+  setPx(st, 14, 7, '#d6e6ff');
+  setPx(st, 19, 10, '#4f6791');
+  setPx(st, 21, 8, '#6d7e9e');
+  setPx(st, 21, 7, '#d6e6ff');
+  rect(st, 15, 9, 5, 2, '#3a465e');
+  // Vivid crimson-amber flame crystal gem
+  setPx(st, 18, 2, '#fff4c2');
+  rect(st, 17, 3, 3, 2, '#ffd04a');
+  rect(st, 16, 5, 5, 3, '#ff2e5f');
+  setPx(st, 17, 5, '#ffd04a');
+  setPx(st, 18, 4, '#fff4c2');
+  setPx(st, 16, 7, '#bd1c45');
+  setPx(st, 20, 7, '#78122f');
+  setPx(st, 17, 8, '#78122f');
+  setPx(st, 18, 8, '#bd1c45');
+  setPx(st, 19, 8, '#78122f');
+  applyOutline(st, '#090c16');
   save(st, OUT_SPRITES, 'weapon_staff');
 }
 
-// Heavy Tower Shield (24x28, grip pivot 12,14) — also saved as weapon_shield fallback
+// Heavy Tower Shield (24x28, grip pivot 12,14)
 {
   const sh = createPng(24, 28);
-  // Dark steel rectangular plate with chamfered bottom corners
-  rect(sh, 4, 2, 16, 22, '#474954');
-  rect(sh, 5, 24, 14, 2, '#3b3e4a');
-  // Inner face shading
-  rect(sh, 6, 4, 12, 19, '#5e6473');
-  rect(sh, 6, 4, 5, 18, '#747885');
-  // Beveled top-left rim highlight
-  rect(sh, 4, 2, 16, 1, '#a8b0bd');
-  rect(sh, 4, 2, 1, 21, '#8d93a1');
-  // Bottom-right rim shadow
-  rect(sh, 19, 3, 1, 21, '#2b2e38');
-  rect(sh, 6, 25, 12, 1, '#252730');
-  // Ornate brass cross
-  rect(sh, 11, 4, 2, 20, '#d4932a');
-  rect(sh, 11, 4, 1, 19, '#f5cc53');
-  rect(sh, 5, 12, 14, 2, '#d4932a');
-  rect(sh, 5, 12, 13, 1, '#f5cc53');
-  // Central boss
-  rect(sh, 10, 11, 4, 4, '#b07b26');
-  rect(sh, 11, 11, 2, 3, '#f5cc53');
-  setPx(sh, 11, 11, '#fff2b2');
-  // Corner iron rivets
-  setPx(sh, 6, 5, '#c7cdd6');
-  setPx(sh, 17, 5, '#a8b0bd');
-  setPx(sh, 6, 22, '#a8b0bd');
-  setPx(sh, 17, 22, '#8d93a1');
-  applyOutline(sh, '#14121a');
+  rect(sh, 4, 2, 16, 22, '#24324f');
+  rect(sh, 5, 24, 14, 2, '#1a2338');
+  rect(sh, 6, 4, 12, 19, '#3a465e');
+  rect(sh, 6, 4, 5, 18, '#6d7e9e');
+  rect(sh, 4, 2, 16, 1, '#d6e6ff');
+  rect(sh, 4, 2, 1, 21, '#a6b8d6');
+  rect(sh, 19, 3, 1, 21, '#1a2338');
+  rect(sh, 6, 25, 12, 1, '#131a2e');
+  // Ornate gold & electric-cyan cross crest
+  rect(sh, 11, 4, 2, 20, '#e0981b');
+  rect(sh, 11, 4, 1, 19, '#ffd04a');
+  rect(sh, 5, 12, 14, 2, '#e0981b');
+  rect(sh, 5, 12, 13, 1, '#ffd04a');
+  rect(sh, 10, 11, 4, 4, '#1cb5e0');
+  rect(sh, 11, 11, 2, 3, '#5ce8ff');
+  setPx(sh, 11, 11, '#d9fbff');
+  setPx(sh, 6, 5, '#d6e6ff');
+  setPx(sh, 17, 5, '#a6b8d6');
+  setPx(sh, 6, 22, '#a6b8d6');
+  setPx(sh, 17, 22, '#6d7e9e');
+  applyOutline(sh, '#090c16');
   save(sh, OUT_SPRITES, 'weapon_shield_tower');
   save(sh, OUT_SPRITES, 'weapon_shield');
 }
 
-// Wooden Shield (22x22, grip pivot 11,11)
+// Round Shield (22x22, grip pivot 11,11)
 {
   const ws = createPng(22, 22);
-  // Round iron outer rim
-  disc(ws, 10.5, 10.5, 8.6, 8.6, '#5e6473');
-  disc(ws, 10, 10, 8.0, 8.0, '#747885');
-  // Vertical oak planks
+  disc(ws, 10.5, 10.5, 8.6, 8.6, '#3a465e');
+  disc(ws, 10, 10, 8.0, 8.0, '#6d7e9e');
   for (let y = 3; y <= 18; y++) {
     for (let x = 3; x <= 18; x++) {
       const dist = Math.hypot(x - 10.5, y - 10.5);
       if (dist <= 6.8) {
         const seam = x === 7 || x === 11 || x === 15;
-        const plankCol = seam ? '#2e1d13' : x < 7 ? '#7d5438' : x < 11 ? '#6e4931' : x < 15 ? '#5c3b25' : '#4a3222';
+        const plankCol = seam ? '#131a2e' : x < 7 ? '#454a61' : x < 11 ? '#34466b' : x < 15 ? '#2a364f' : '#202738';
         setPx(ws, x, y, plankCol);
       } else if (dist <= 7.8) {
-        setPx(ws, x, y, x + y < 20 ? '#8d93a1' : '#474954');
+        setPx(ws, x, y, x + y < 20 ? '#d6e6ff' : '#3a465e');
       }
     }
   }
-  // Central iron boss
-  disc(ws, 10.5, 10.5, 2.5, 2.5, '#5e6473');
-  disc(ws, 10.2, 10.2, 1.8, 1.8, '#a8b0bd');
-  setPx(ws, 10, 9, '#fff4e0');
-  // Rim rivets
-  setPx(ws, 10, 3, '#c7cdd6');
-  setPx(ws, 10, 18, '#8d93a1');
-  setPx(ws, 3, 10, '#c7cdd6');
-  setPx(ws, 18, 10, '#8d93a1');
-  applyOutline(ws, '#14121a');
+  disc(ws, 10.5, 10.5, 2.5, 2.5, '#4f6791');
+  disc(ws, 10.2, 10.2, 1.8, 1.8, '#a6b8d6');
+  setPx(ws, 10, 9, '#d6e6ff');
+  setPx(ws, 10, 3, '#d6e6ff');
+  setPx(ws, 10, 18, '#6d7e9e');
+  setPx(ws, 3, 10, '#d6e6ff');
+  setPx(ws, 18, 10, '#6d7e9e');
+  applyOutline(ws, '#090c16');
   save(ws, OUT_SPRITES, 'weapon_shield_wood');
 }
+
+// Projectiles
 for (const [name, tip] of [
-  ['proj_arrow_reg', '#a8b0bd'],
-  ['proj_arrow_poison', '#5d9e3e'],
-  ['proj_arrow_para', '#f5cc53'],
+  ['proj_arrow_reg', '#d6e6ff'],
+  ['proj_arrow_poison', '#3fe065'],
+  ['proj_arrow_para', '#5ce8ff'],
 ] as const) {
   const a = createPng(16, 16);
-  rect(a, 2, 7, 11, 2, '#b89c74');
+  rect(a, 2, 7, 11, 2, '#9aa5c2');
   rect(a, 11, 6, 4, 4, tip);
   setPx(a, 15, 7, tip);
   setPx(a, 15, 8, tip);
-  rect(a, 1, 5, 3, 2, '#dcc8a2');
-  rect(a, 1, 9, 3, 2, '#dcc8a2');
+  rect(a, 1, 5, 3, 2, '#d6dcf0');
+  rect(a, 1, 9, 3, 2, '#d6dcf0');
+  applyOutline(a, '#090c16');
   save(a, OUT_SPRITES, name);
 }
 {
@@ -1592,13 +1597,13 @@ for (const [name, tip] of [
   for (let y = 0; y < 20; y++) {
     for (let x = 0; x < 20; x++) {
       const d = Math.hypot(x - 10, y - 10);
-      if (d < 3.2) setPx(fb, x, y, '#fff2b2');
-      else if (d < 5.5) setPx(fb, x, y, '#f5cc53');
-      else if (d < 7.8) setPx(fb, x, y, '#eb3b49');
-      else if (d < 9.2) setPx(fb, x, y, '#731424', 200);
+      if (d < 3.2) setPx(fb, x, y, '#fff4c2');
+      else if (d < 5.5) setPx(fb, x, y, '#ffd04a');
+      else if (d < 7.8) setPx(fb, x, y, '#ff2e5f');
+      else if (d < 9.2) setPx(fb, x, y, '#78122f', 210);
     }
   }
   save(fb, OUT_SPRITES, 'proj_fireball');
 }
 
-console.log('Cohesive dark-medieval tileset & sprites generated in public/assets/');
+console.log('Korean Dark-Fantasy Manhwa tileset & sprites generated in public/assets/');

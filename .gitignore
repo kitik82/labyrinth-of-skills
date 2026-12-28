@@ -21,3 +21,6 @@ desktop.ini
 .env
 .env.*
 !.env.example
+
+# Intermediate raw generated art sources
+raw-assets/

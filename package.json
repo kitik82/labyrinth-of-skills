@@ -12,6 +12,8 @@
     "test": "vitest run",
     "assets:tiles": "tsx tools/generate-tileset.ts",
     "assets:refine": "tsx tools/pixel-refinery.ts",
+    "manhwa:process": "tsx tools/process-manhwa-sprites.ts",
+    "manhwa:world": "tsx tools/generate-manhwa-world.ts",
     "validate": "tsx tools/validate-content.ts",
     "sim": "tsx tools/simulate-balance.ts"
   },

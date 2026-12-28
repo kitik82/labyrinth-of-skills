@@ -401,15 +401,49 @@ export function buildFloor1(difficulty: DifficultyId): {
   addTorch(41, 24);
   addTorch(41, 19);
 
-  // Life Spring Safe Zone (square oasis with warm sand & turquoise glowing water)
-  fillRect(35, 6, 49, 18, 'sand', 'life_spring');
-  // Entrance threshold
+  // Life Spring Safe Zone (lush underground grassy oasis glade with trees, bushes, pillars & crystal pond)
+  fillRect(35, 6, 49, 18, 'grass', 'life_spring');
+  // Entrance threshold + ceremonial walkway toward the pond
   fillRect(40, 17, 42, 19, 'stone_floor', 'life_spring');
-  // Turquoise water pool in center (waist-deep + deep-dive center)
+  setTile(41, 16, 'stone_floor', 'life_spring');
+
+  // Oasis trees & bushes framing the 4 perimeter corners of the grassy glade
+  setTile(35, 6, 'tree', 'life_spring');
+  setTile(49, 6, 'tree', 'life_spring');
+  setTile(35, 18, 'tree', 'life_spring');
+  setTile(49, 18, 'tree', 'life_spring');
+  setTile(36, 6, 'bush', 'life_spring');
+  setTile(48, 6, 'bush', 'life_spring');
+  setTile(36, 18, 'bush', 'life_spring');
+  setTile(48, 18, 'bush', 'life_spring');
+
+  // Symmetric carved Sanctuary Pillars framing the pond (Ainshar at 47,10 remains unobstructed)
+  setTile(37, 8, 'pillar', 'life_spring');
+  setTile(47, 8, 'pillar', 'life_spring');
+  setTile(37, 16, 'pillar', 'life_spring');
+  setTile(47, 16, 'pillar', 'life_spring');
+
+  // Rounded aquamarine pond in center with north/south lobes & deep-dive heart
   fillRect(39, 10, 45, 14, 'water_shallow', 'life_spring');
+  setTile(39, 10, 'grass', 'life_spring');
+  setTile(45, 10, 'grass', 'life_spring');
+  setTile(39, 14, 'grass', 'life_spring');
+  setTile(45, 14, 'grass', 'life_spring');
+  setTile(41, 9, 'water_shallow', 'life_spring');
+  setTile(42, 9, 'water_shallow', 'life_spring');
+  setTile(43, 9, 'water_shallow', 'life_spring');
+  setTile(41, 15, 'water_shallow', 'life_spring');
+  setTile(42, 15, 'water_shallow', 'life_spring');
+  setTile(43, 15, 'water_shallow', 'life_spring');
   setTile(42, 12, 'water_deep', 'life_spring', { label: 'Глубина Источника (нырнуть)' });
   setTile(43, 12, 'water_deep', 'life_spring', { label: 'Глубина Источника (нырнуть)' });
-  addTorch(42, 12, 'spring', 10);
+
+  // Flanking glowing sanctuary lanterns at the south entrance threshold
+  setTile(39, 17, 'lantern', 'life_spring');
+  setTile(43, 17, 'lantern', 'life_spring');
+  addTorch(39, 17, 'spring', 5);
+  addTorch(43, 17, 'spring', 5);
+  addTorch(42, 12, 'spring', 11);
   addTorch(37, 8, 'spring', 6);
   addTorch(47, 16, 'spring', 6);
 
