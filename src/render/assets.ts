@@ -1,4 +1,7 @@
+/// <reference types="vite/client" />
 export type VisualStyle = 'dark-fantasy' | 'manhwa' | 'pixel';
+
+const ASSETS_BASE = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
 
 export class AssetBank {
   private themeImages = new Map<VisualStyle, Map<string, HTMLImageElement>>();
@@ -34,11 +37,11 @@ export class AssetBank {
   }
 
   public getPortraitUrl(name: string): string {
-    return `/assets/themes/${this.theme}/portraits/${name}.png`;
+    return `${ASSETS_BASE}assets/themes/${this.theme}/portraits/${name}.png`;
   }
 
   public getTitleBgUrl(): string | null {
-    return this.theme === 'pixel' ? null : `/assets/themes/${this.theme}/title_bg_manhwa.png`;
+    return this.theme === 'pixel' ? null : `${ASSETS_BASE}assets/themes/${this.theme}/title_bg_manhwa.png`;
   }
 
   public async loadTheme(theme: VisualStyle): Promise<void> {
@@ -51,7 +54,7 @@ export class AssetBank {
 
     let pending = this.loadingThemes.get(theme);
     if (!pending) {
-      const base = `/assets/themes/${theme}`;
+      const base = `${ASSETS_BASE}assets/themes/${theme}`;
       const entries: Array<[string, string]> = [];
       for (let i = 0; i < 4; i++) {
         entries.push([`stone_${i}`, `${base}/tiles/stone_${i}.png`]);
