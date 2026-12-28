@@ -126,6 +126,7 @@ export function createNewGame(
       },
       activeWeaponSet: 'main',
       skills: createInitialSkills(),
+      equippedActiveSkills: [null, null, null],
       titles: [],
       telemetry: createInitialTelemetry(),
       dive: {
@@ -176,10 +177,11 @@ export function createNewGame(
       day: 1,
       survivalRate: diff.livingNpcs ? 42 : 70,
       publishedGuideIds: [],
-      unreadCount: 3,
+      unreadCount: 0,
       seenPostIds: [],
       oilTipUnlocked: false,
       levinenofHintUnlocked: false,
+      chatMessages: [],
     },
     turn: 0,
     timeSeconds: 0,
@@ -555,6 +557,19 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
     p.mentalFatigue = Math.min(100, p.mentalFatigue + Math.round(4 * diff.mentalFatigueMult * compMult));
   }
 
+  // Plague Rat venomous & fever-inducing bite!
+  if (mon.defId === 'plague_rat' && dmg > 0) {
+    const resist = isSkillUnlocked(p, 'disease_resistance') ? 0.35 : 0;
+    if (rngChance(state.rngState, Math.max(0.2, 0.65 * (1 - resist)))) {
+      addOrRefreshStatus(p.statuses, 'poison', 5, 1);
+      appendLog(state, 'danger', `${mon.name} впрыскивает яд [Яд]!`);
+    }
+    if (rngChance(state.rngState, Math.max(0.1, 0.3 * (1 - resist)))) {
+      addOrRefreshStatus(p.statuses, 'rat_fever', 28, 1);
+      appendLog(state, 'danger', 'Чумной укус вызывает [Крысиную лихорадку]!');
+    }
+  }
+
   if (p.hp <= 0) {
     killPlayer(state, `Убит монстром: ${mon.name} (${getPlayerSectorLabel(state)})`, events);
   }
@@ -565,53 +580,114 @@ function fireArrowWave(state: GameState, zone: number, events: GameEvent[]): voi
   const cd = state.trapCorridor.zoneCooldowns[zone] ?? 0;
   if (cd > 0) return;
 
-  // Canonical progressive arrow waves: 1 -> 5 -> 9 -> 15!
-  const counts: Record<number, number> = { 1: 1, 2: 5, 3: 9, 4: 15, 99: 1 };
-  const total = counts[zone] ?? 1;
-  state.trapCorridor.zoneCooldowns[zone] = 4;
+  // Canonical progressive arrow waves for secret corridor: 1 -> 5 -> 9 -> 15!
+  const counts: Record<number, number> = {
+    1: 1,
+    2: 5,
+    3: 9,
+    4: 15,
+    96: 2, // Eastern Catacombs poison-dart choke
+    97: 4, // Forgotten Guardhouse arrow crossfire
+    98: 2, // Southern Storeroom poison-dart choke
+    99: 2, // Northern Storeroom arrow choke
+  };
+  const total = counts[zone] ?? 2;
+  state.trapCorridor.zoneCooldowns[zone] = zone <= 4 ? 4 : 3;
   state.trapCorridor.arrowCountFired += total;
 
   appendLog(
     state,
     'danger',
-    `Щёлк! Нажимная плита срабатывает — из бойниц вылетает залп (${total} ${total === 1 ? 'стрела' : 'стрел'})!`
+    `Щёлк! Нажимная плита срабатывает — из бойниц вылетает залп (${total} ${total === 1 ? 'стрела' : total < 5 ? 'стрелы' : 'стрел'})!`
   );
   events.push({ type: 'TRAP_FIRE', x: state.player.x, y: state.player.y, amount: total, sfx: 'trap_click' });
 
-  // Zone 99 is storeroom simple single trap
-  if (zone === 99) {
+  // Side-wing & storeroom dynamic traps (zones >= 90): scan from player for nearby arrow_slit_wall tiles
+  if (zone >= 90) {
+    const px = state.player.x;
+    const py = state.player.y;
+    const slits: Array<{ sx: number; sy: number; dx: number; dy: number }> = [];
+    const dirs: Array<[number, number]> = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ];
+    for (const [ox, oy] of dirs) {
+      for (let dist = 1; dist <= 6; dist++) {
+        const cx = px + ox * dist;
+        const cy = py + oy * dist;
+        const tile = getTile(state, cx, cy);
+        if (!tile) break;
+        if (tile.kind === 'arrow_slit_wall') {
+          slits.push({ sx: cx - ox, sy: cy - oy, dx: -ox, dy: -oy });
+          break;
+        }
+        if (!tile.walkable) break;
+      }
+    }
+
+    const baseKind: ProjectileEntity['kind'] = zone === 96 || zone === 98 ? 'arrow_poison' : 'arrow_regular';
+    const dmg = state.difficulty === 'true' ? (zone === 96 || zone === 97 ? 10 : 8) : 6;
+
+    if (slits.length > 0) {
+      for (let i = 0; i < total; i++) {
+        const sl = slits[i % slits.length]!;
+        const kind: ProjectileEntity['kind'] =
+          zone === 97 && i === total - 1 ? 'arrow_paralysis' : baseKind;
+        state.projectiles.push({
+          id: `pr_${state.nextUid++}`,
+          kind,
+          x: sl.sx,
+          y: sl.sy,
+          dx: sl.dx,
+          dy: sl.dy,
+          owner: 'trap',
+          damage: dmg,
+          stepsPerTurn: 4,
+          rangeLeft: 8,
+          alive: true,
+          targetZone: rngPick(state.rngState, BODY_ZONES),
+        });
+      }
+      return;
+    }
+
+    // Fallback if no arrow_slit_wall adjacent
     state.projectiles.push({
       id: `pr_${state.nextUid++}`,
-      kind: 'arrow_regular',
-      x: 68,
-      y: 44,
+      kind: baseKind,
+      x: px,
+      y: Math.max(0, py - 2),
       dx: 0,
       dy: 1,
       owner: 'trap',
-      damage: 7,
-      stepsPerTurn: 3,
-      rangeLeft: 10,
+      damage: dmg,
+      stepsPerTurn: 4,
+      rangeLeft: 8,
       alive: true,
+      targetZone: rngPick(state.rngState, BODY_ZONES),
     });
     return;
   }
 
+  // Secret corridor (zones 1..4): crossfire across ALL 3 columns (x=79..81) from both slit walls!
   const py = zone === 1 ? 51 : zone === 2 ? 48 : zone === 3 ? 45 : 42;
   for (let i = 0; i < total; i++) {
     const fromLeft = i % 2 === 0;
     const kind: ProjectileEntity['kind'] =
       i > 0 && i % 7 === 0 ? 'arrow_paralysis' : i > 0 && i % 5 === 0 ? 'arrow_poison' : 'arrow_regular';
-    const laneOffset = (i % 3) - 1;
+    const laneOffset = total === 1 ? 0 : (i % 3) - 1;
     state.projectiles.push({
       id: `pr_${state.nextUid++}`,
       kind,
       x: fromLeft ? 79 : 81,
-      y: py + Math.floor(i / 5) * 0 + (total >= 5 && i >= 3 ? laneOffset : 0),
+      y: py + (total >= 5 && i >= 2 ? laneOffset : 0),
       dx: fromLeft ? 1 : -1,
       dy: 0,
       owner: 'trap',
-      damage: state.difficulty === 'true' ? (zone === 4 ? 7 : 6) : 4,
-      stepsPerTurn: 3,
+      damage: state.difficulty === 'true' ? (zone === 4 ? 10 : 8) : 6,
+      stepsPerTurn: 4,
       rangeLeft: 4,
       alive: true,
       targetZone: rngPick(state.rngState, BODY_ZONES),
@@ -663,7 +739,7 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
           isSkillUnlocked(p, 'block') ||
           isSkillUnlocked(p, 'field_of_vision') ||
           hasStatus(p.statuses, 'active_block');
-        const catchChance = Math.min(0.68, 0.22 + (derived.agility - 10) * 0.03 + (hasStatus(p.statuses, 'active_block') ? 0.25 : 0));
+        const catchChance = Math.min(0.45, 0.14 + (derived.agility - 10) * 0.025 + (hasStatus(p.statuses, 'active_block') ? 0.28 : 0));
 
         if (pr.kind !== 'fireball' && canCatch && rngChance(state.rngState, catchChance)) {
           const itemId =
@@ -814,7 +890,7 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
   if (newDay > state.community.day) {
     state.community.day = newDay;
     syncCommunityUnlocks(state);
-    appendLog(state, 'system', `[ Наступил день ${newDay} в Лабиринте. Проверьте Сообщество! ]`);
+    appendLog(state, 'system', `[ Наступил день ${newDay} в Лабиринте. ]`);
   }
 
   // Cooldowns & Trap corridor cooldowns
@@ -993,6 +1069,66 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
       fireArrowWave(state, tile.trapZone, events);
     }
 
+    // Diverse floor traps: spikes, poison vents, flame jets, bear-trap snares!
+    if (!state.trapCorridor.disabled && !hasStatus(p.statuses, 'endurance_invuln')) {
+      const hasSense = isSkillUnlocked(p, 'enhanced_sensation') || isSkillUnlocked(p, 'threshold_of_death');
+      if (tile.kind === 'spike_trap') {
+        tile.trapTriggered = true;
+        let dmg = rngInt(state.rngState, state.difficulty === 'true' ? 12 : 8, state.difficulty === 'true' ? 16 : 11);
+        if (hasStatus(p.statuses, 'active_block')) dmg = Math.max(2, Math.round(dmg * 0.45));
+        dmg = Math.max(1, dmg - Math.round(derived.defense * 0.4));
+        p.hp = Math.max(0, p.hp - dmg);
+        const legZone = rngChance(state.rngState, 0.5) ? 'leftLeg' : 'rightLeg';
+        damageBodyZone(p, legZone, 18, 3, 18);
+        addOrRefreshStatus(p.statuses, 'bleeding', 3, 1);
+        appendLog(state, 'danger', `Из пола с лязгом вырываются копья! (${BODY_ZONE_LABELS[legZone]}: -${dmg} HP, кровотечение!)`);
+        events.push({ type: 'DAMAGE', entityId: 'player', x: p.x, y: p.y, amount: dmg, sfx: 'arrow_hit' });
+        if (p.hp <= 0) {
+          killPlayer(state, 'Пронзён напольными копьями', events);
+          return;
+        }
+      } else if (tile.kind === 'poison_vent') {
+        const resist = isSkillUnlocked(p, 'disease_resistance') ? 0.35 : 0;
+        const dmg = Math.max(1, Math.round((state.difficulty === 'true' ? rngInt(state.rngState, 6, 8) : 5) * (1 - resist)));
+        p.hp = Math.max(0, p.hp - dmg);
+        addOrRefreshStatus(p.statuses, 'poison', 7, 1);
+        if (rngChance(state.rngState, 0.45 * (1 - resist))) {
+          addOrRefreshStatus(p.statuses, 'rat_fever', 30, 1);
+        }
+        appendLog(state, 'danger', `Шипящая струя яда бьёт из решётки! (-${dmg} HP, [Яд] на 7 ход.)`);
+        events.push({ type: 'DAMAGE', entityId: 'player', x: p.x, y: p.y, amount: dmg, sfx: 'splash' });
+        if (p.hp <= 0) {
+          killPlayer(state, 'Отравлен ядовитым клапаном', events);
+          return;
+        }
+      } else if (tile.kind === 'flame_jet') {
+        const dmg = Math.max(2, rngInt(state.rngState, state.difficulty === 'true' ? 11 : 7, state.difficulty === 'true' ? 14 : 10) - (hasSense ? 2 : 0));
+        p.hp = Math.max(0, p.hp - dmg);
+        tile.fireTurns = Math.max(tile.fireTurns, 5);
+        addOrRefreshStatus(p.statuses, 'burn', 5, 1);
+        appendLog(state, 'danger', `Огненное сопло извергает столб пламени! (-${dmg} HP, [Ожог] на 5 ход.)`);
+        events.push({ type: 'DAMAGE', entityId: 'player', x: p.x, y: p.y, amount: dmg, sfx: 'fire' });
+        if (p.hp <= 0) {
+          killPlayer(state, 'Сгорел в пламени ловушки', events);
+          return;
+        }
+      } else if (tile.kind === 'snare_trap') {
+        tile.trapTriggered = true;
+        const dmg = Math.max(2, rngInt(state.rngState, state.difficulty === 'true' ? 9 : 6, state.difficulty === 'true' ? 12 : 9) - Math.round(derived.defense * 0.3));
+        p.hp = Math.max(0, p.hp - dmg);
+        const legZone = rngChance(state.rngState, 0.5) ? 'leftLeg' : 'rightLeg';
+        damageBodyZone(p, legZone, 24, 4, 22);
+        addOrRefreshStatus(p.statuses, 'bleeding', 4, 1);
+        addOrRefreshStatus(p.statuses, 'snared', 2, 1);
+        appendLog(state, 'danger', `ЩЁЛК! Железный капкан смыкается на ноге! (-${dmg} HP, [Капкан] — вы обездвижены!)`);
+        events.push({ type: 'DAMAGE', entityId: 'player', x: p.x, y: p.y, amount: dmg, sfx: 'trap_click' });
+        if (p.hp <= 0) {
+          killPlayer(state, 'Истёк кровью в железном капкане', events);
+          return;
+        }
+      }
+    }
+
     // Long Corridor 3-Rat Ambush!
     const amb = FLOOR1_LANDMARKS.ambushTriggerRect;
     if (
@@ -1128,6 +1264,8 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
   else if (wKind === 'dagger' || derived.agility > derived.strength) p.telemetry.agiActions += 1;
   else p.telemetry.strActions += 2;
 
+  events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: mon.x, targetY: mon.y });
+
   const hitRoll = rngInt(state.rngState, 1, 100);
   if (hitRoll > derived.accuracy && !hasStatus(mon.statuses, 'paralysis') && !hasStatus(mon.statuses, 'off_balance')) {
     appendLog(state, 'combat', `Вы промахиваетесь по ${mon.name}!`);
@@ -1157,7 +1295,6 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
     }
   }
 
-  events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: mon.x, targetY: mon.y });
   applyDamageToMonster(state, mon, dmg, {
     events,
     isClean,
@@ -1643,6 +1780,24 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       state.community.unreadCount = 0;
       return { state, events };
 
+    case 'SEND_CHAT': {
+      const clean = cmd.text.trim().slice(0, 220);
+      if (!clean) return { state, events };
+      if (!state.community.chatMessages) state.community.chatMessages = [];
+      state.community.chatMessages.push({
+        id: state.nextUid++,
+        author: p.name,
+        text: clean,
+        turn: state.turn,
+        day: state.community.day,
+      });
+      if (state.community.chatMessages.length > 80) {
+        state.community.chatMessages = state.community.chatMessages.slice(-80);
+      }
+      events.push({ type: 'SFX', sfx: 'chat_send' });
+      return { state, events };
+    }
+
     case 'PUBLISH_GUIDE': {
       const g = COMMUNITY_GUIDES.find((x) => x.id === cmd.guideId);
       if (g && !state.community.publishedGuideIds.includes(g.id)) {
@@ -2057,6 +2212,10 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         const tx = cmd.targetX ?? p.x + p.facingX * 5;
         const ty = cmd.targetY ?? p.y + p.facingY * 5;
         const dir = normalizeDir(tx - p.x, ty - p.y);
+        if (dir.dx !== 0 || dir.dy !== 0) {
+          p.facingX = dir.dx;
+          p.facingY = dir.dy;
+        }
         state.projectiles.push({
           id: `pr_${state.nextUid++}`,
           kind: 'fireball',
@@ -2073,6 +2232,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         p.telemetry.intActions += 2;
         addMastery(state, 'fireball', 4, events);
         appendLog(state, 'skill', '[ Огненный шар ] Сгусток пламени срывается с посоха!');
+        events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: tx, targetY: ty, text: 'cast' });
         events.push({ type: 'SFX', sfx: 'fire' });
         advanceWorldTurn(state, 100, events);
         return { state, events };
@@ -2125,8 +2285,11 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         sk.cooldown = def.cooldownTurns;
         const adj = state.monsters.find((m) => m.alive && manhattan(m.x, m.y, p.x, p.y) === 1);
         if (adj) {
+          p.facingX = Math.sign(adj.x - p.x);
+          p.facingY = Math.sign(adj.y - p.y);
           const dmg = Math.round(derived.attackPower * 2.5);
           appendLog(state, 'skill', `[ Контрудар! ] Мгновенное уклонение и сокрушительный ответ в ${adj.name}!`);
+          events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: adj.x, targetY: adj.y, crit: true });
           events.push({ type: 'COUNTER', x: adj.x, y: adj.y, amount: dmg, sfx: 'shield_clang' });
           applyDamageToMonster(state, adj, dmg, { events, isClean: true, isCrit: true, label: 'Контрудар' });
           advanceWorldTurn(state, 100, events);
@@ -2136,6 +2299,72 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         return { state, events };
       }
 
+      // Hybrid active abilities
+      if (cmd.skillId === 'block') {
+        p.mp -= def.manaCost;
+        sk.cooldown = def.cooldownTurns;
+        p.stamina = Math.min(derived.maxStamina, p.stamina + 10);
+        addOrRefreshStatus(p.statuses, 'active_block', 2, 1);
+        appendLog(state, 'skill', '[ Блок (акт.) ] Мгновенная усиленная стойка блока (+10 СТ)!');
+        events.push({ type: 'SFX', sfx: 'shield_clang' });
+        return { state, events };
+      }
+
+      if (cmd.skillId === 'field_of_vision') {
+        p.mp -= def.manaCost;
+        sk.cooldown = def.cooldownTurns;
+        let trapsFound = 0;
+        for (let y = 0; y < state.height; y++) {
+          for (let x = 0; x < state.width; x++) {
+            const t = state.tiles[y]![x]!;
+            if (t.fog === 2 && (t.kind === 'pressure_plate' || t.kind === 'spike_trap' || t.kind === 'poison_vent' || t.kind === 'flame_jet' || t.kind === 'snare_trap')) {
+              t.inspected = true;
+              trapsFound++;
+            }
+          }
+        }
+        const seen = state.monsters.filter((m) => m.alive && state.tiles[m.y]?.[m.x]?.fog === 2);
+        for (const m of seen) {
+          m.patternRead = Math.min(100, m.patternRead + 45);
+        }
+        appendLog(state, 'skill', `[ Орлиный взор ] Вскрыто ловушек: ${trapsFound}, изучено врагов: ${seen.length} (+45%)!`);
+        events.push({ type: 'OBSERVE', x: p.x, y: p.y, sfx: 'skill' });
+        return { state, events };
+      }
+
+      if (cmd.skillId === 'pain_reduction') {
+        p.mp -= def.manaCost;
+        sk.cooldown = def.cooldownTurns;
+        p.pain = Math.max(0, p.pain - 35);
+        appendLog(state, 'skill', `[ Стиснуть зубы ] Боль отступает (-35 ед., осталось: ${Math.round(p.pain)}%).`);
+        events.push({ type: 'HEAL', x: p.x, y: p.y, text: '-35 БОЛЬ', sfx: 'skill' });
+        return { state, events };
+      }
+
+      return { state, events };
+    }
+
+    case 'SET_ACTIVE_SKILL_SLOT': {
+      if (!p.equippedActiveSkills) p.equippedActiveSkills = [null, null, null];
+      const idx = cmd.slotIndex;
+      if (idx < 0 || idx > 2) return { state, events };
+      if (cmd.skillId === null) {
+        p.equippedActiveSkills[idx] = null;
+        events.push({ type: 'SFX', sfx: 'ui_click' });
+        return { state, events };
+      }
+      const def = SKILLS[cmd.skillId];
+      const prog = p.skills[cmd.skillId];
+      if (!def || def.skillMode === 'passive' || prog?.status !== 'unlocked') {
+        appendLog(state, 'info', 'Этот навык нельзя назначить в активный слот.');
+        return { state, events };
+      }
+      // Deduplicate across the 3 slots
+      for (let i = 0; i < 3; i++) {
+        if (p.equippedActiveSkills[i] === cmd.skillId) p.equippedActiveSkills[i] = null;
+      }
+      p.equippedActiveSkills[idx] = cmd.skillId;
+      events.push({ type: 'SFX', sfx: 'ui_click' });
       return { state, events };
     }
 
@@ -2264,7 +2493,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       // Check bow auto-shoot if moving with bow active toward visible line? Better via click/ranged command!
       const t = state.tiles[ny]![nx]!;
       if (t.kind === 'board_post') {
-        appendLog(state, 'info', 'Откройте [N] Сообщество, чтобы прочитать посты и опубликовать гайд.');
+        appendLog(state, 'info', 'Откройте [N] Чат, чтобы оставить запись в пустом канале.');
         return { state, events };
       }
       if (
@@ -2287,6 +2516,15 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       }
 
       if (!t.walkable) return { state, events };
+
+      // Snared in bear-trap: spend a turn wrenching free instead of moving!
+      if (hasStatus(p.statuses, 'snared')) {
+        removeStatus(p.statuses, 'snared');
+        appendLog(state, 'combat', 'Вы с усилием разжимаете зубья капкана и освобождаете ногу!');
+        events.push({ type: 'SFX', sfx: 'equip' });
+        advanceWorldTurn(state, 100, events);
+        return { state, events };
+      }
 
       // Opportunity back-bite if running away from adjacent Big Rat!
       const adjRat = state.monsters.find((m) => m.alive && !m.isDummy && !m.isNpcSpar && manhattan(m.x, m.y, p.x, p.y) === 1);
@@ -2340,6 +2578,10 @@ export function fireBowAt(state: GameState, targetX: number, targetY: number): {
   const line = traceLine(p.x, p.y, targetX, targetY);
   if (line.length < 2) return { state, events };
   const dir = normalizeDir(targetX - p.x, targetY - p.y);
+  if (dir.dx !== 0 || dir.dy !== 0) {
+    p.facingX = dir.dx;
+    p.facingY = dir.dy;
+  }
   const arrowItem = ITEMS[arrowSlot.item.itemId]!;
   consumeItemFromInventory(p, arrowSlot.index, 1);
   advanceSkillProgress(state, 'archery', 1, events);
@@ -2366,6 +2608,7 @@ export function fireBowAt(state: GameState, targetX: number, targetY: number): {
     alive: true,
   });
   appendLog(state, 'combat', `Вы выпускаете ${arrowItem.name}!`);
+  events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX, targetY, text: 'bow' });
   events.push({ type: 'SFX', sfx: 'bow_twang' });
   advanceWorldTurn(state, 100, events);
   return { state, events };
@@ -2385,6 +2628,10 @@ export function fireBowSpecificArrow(
   }
   consumeItemById(p, arrowItemId, 1);
   const dir = normalizeDir(targetX - p.x, targetY - p.y);
+  if (dir.dx !== 0 || dir.dy !== 0) {
+    p.facingX = dir.dx;
+    p.facingY = dir.dy;
+  }
   advanceSkillProgress(state, 'archery', 1, events);
   const kind: ProjectileEntity['kind'] =
     arrowItemId === 'arrow_poison'
@@ -2405,6 +2652,7 @@ export function fireBowSpecificArrow(
     rangeLeft: 8,
     alive: true,
   });
+  events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX, targetY, text: 'bow' });
   events.push({ type: 'SFX', sfx: 'bow_twang' });
   advanceWorldTurn(state, 100, events);
   return { state, events };

@@ -69,8 +69,122 @@ for (const [label, pt] of targets) {
   }
 }
 
+// Validate door framing (every door MUST be enclosed N&S or W&E by solid non-walkable tiles or paired doors)
+const isDoorFrameSolid = (tile: (typeof state.tiles)[number][number] | undefined): boolean =>
+  !tile || !tile.walkable || tile.kind.startsWith('door_');
+
+let doorCount = 0;
+for (let y = 0; y < state.height; y++) {
+  for (let x = 0; x < state.width; x++) {
+    const t = state.tiles[y]![x]!;
+    if (!t.kind.startsWith('door_')) continue;
+    doorCount++;
+    const n = state.tiles[y - 1]?.[x];
+    const s = state.tiles[y + 1]?.[x];
+    const w = state.tiles[y]?.[x - 1];
+    const e = state.tiles[y]?.[x + 1];
+    const nsFramed = isDoorFrameSolid(n) && isDoorFrameSolid(s);
+    const weFramed = isDoorFrameSolid(w) && isDoorFrameSolid(e);
+    if (!nsFramed && !weFramed) {
+      console.error(`FLOATING/BYPASSABLE door: ${t.kind} at (${x}, ${y}) — not framed by solid walls on N&S or W&E`);
+      errors++;
+    } else {
+      console.log(`OK door framed: ${t.kind} at (${x}, ${y}) [${nsFramed ? 'N/S' : 'W/E'}]`);
+    }
+  }
+}
+
+// Validate full-width pressure plate lines in secret_corridor
+const secretPlateRows = [51, 48, 45, 42];
+for (const ry of secretPlateRows) {
+  for (let rx = 79; rx <= 81; rx++) {
+    const t = state.tiles[ry]?.[rx];
+    if (!t || t.kind !== 'pressure_plate') {
+      console.error(`MISSING secret_corridor pressure_plate at (${rx}, ${ry}) (got ${t?.kind ?? 'OOB'})`);
+      errors++;
+    }
+  }
+}
+console.log(`OK secret_corridor full-width pressure plates on rows ${secretPlateRows.join(', ')} (x=79..81).`);
+
+// Validate new Wing A & Wing B reachability
+const wingTargets: Array<[string, { x: number; y: number }]> = [
+  ['Wing A: West Guard Post', { x: 39, y: 65 }],
+  ['Wing A: Guard Armory', { x: 39, y: 76 }],
+  ['Wing A: Arrow-Trap Hallway', { x: 51, y: 65 }],
+  ['Wing A: East Guard Chamber', { x: 63, y: 65 }],
+  ['Wing B: Lower Catacombs', { x: 101, y: 50 }],
+  ['Wing B: Poison-Dart Choke', { x: 101, y: 42 }],
+  ['Wing B: Upper Catacombs Crypt', { x: 101, y: 34 }],
+  ['Wing B: Reliquary', { x: 101, y: 25 }],
+];
+for (const [label, pt] of wingTargets) {
+  const ok = isReachable(state, start.x, start.y, pt.x, pt.y);
+  if (!ok) {
+    console.error(`UNREACHABLE wing area: ${label} (${pt.x}, ${pt.y})`);
+    errors++;
+  } else {
+    console.log(`OK reachable: ${label} (${pt.x}, ${pt.y})`);
+  }
+}
+
+// Validate all 4 new trap types exist on Floor 1
+const requiredTraps = ['spike_trap', 'poison_vent', 'flame_jet', 'snare_trap'] as const;
+const trapCounts: Record<string, number> = {
+  spike_trap: 0,
+  poison_vent: 0,
+  flame_jet: 0,
+  snare_trap: 0,
+};
+for (let y = 0; y < state.height; y++) {
+  for (let x = 0; x < state.width; x++) {
+    const k = state.tiles[y]![x]!.kind;
+    if (k in trapCounts) trapCounts[k] = (trapCounts[k] ?? 0) + 1;
+  }
+}
+for (const trap of requiredTraps) {
+  if ((trapCounts[trap] ?? 0) <= 0) {
+    console.error(`MISSING trap type on Floor 1: ${trap}`);
+    errors++;
+  } else {
+    console.log(`OK trap present: ${trap} (${trapCounts[trap]} tiles)`);
+  }
+}
+
+// Validate all 3 new rat archetypes are spawned on Floor 1
+const requiredRats = ['plague_rat', 'armored_rat', 'alpha_rat'] as const;
+const ratCounts: Record<string, number> = {
+  plague_rat: 0,
+  armored_rat: 0,
+  alpha_rat: 0,
+};
+for (const mon of state.monsters) {
+  if (mon.defId in ratCounts) ratCounts[mon.defId] = (ratCounts[mon.defId] ?? 0) + 1;
+  const spawnTile = state.tiles[mon.y]?.[mon.x];
+  if (!spawnTile || !spawnTile.walkable) {
+    console.error(`INVALID monster spawn: ${mon.id} (${mon.defId}) at (${mon.x}, ${mon.y}) — tile is ${spawnTile?.kind ?? 'OOB'}`);
+    errors++;
+  }
+  for (const pt of mon.patrolPoints) {
+    const pTile = state.tiles[pt.y]?.[pt.x];
+    if (!pTile || !pTile.walkable) {
+      console.error(`INVALID patrol point: ${mon.id} (${mon.defId}) -> (${pt.x}, ${pt.y}) — tile is ${pTile?.kind ?? 'OOB'}`);
+      errors++;
+    }
+  }
+}
+for (const rat of requiredRats) {
+  if ((ratCounts[rat] ?? 0) <= 0) {
+    console.error(`MISSING rat archetype spawned on Floor 1: ${rat}`);
+    errors++;
+  } else {
+    console.log(`OK rat archetype spawned: ${rat} (${ratCounts[rat]}x)`);
+  }
+}
+console.log(`OK validated ${state.monsters.length} monster spawns & patrol points are walkable.`);
+
 console.log(
-  `Validated ${Object.keys(ITEMS).length} items, ${Object.keys(SKILLS).length} skills, ${Object.keys(MONSTERS).length} monsters, ${targets.length} landmarks.`
+  `Validated ${Object.keys(ITEMS).length} items, ${Object.keys(SKILLS).length} skills, ${Object.keys(MONSTERS).length} monsters, ${targets.length} landmarks, ${doorCount} doors, ${wingTargets.length} wing zones.`
 );
 
 if (errors > 0) {

@@ -1014,6 +1014,198 @@ genDoor('door_shortcut', '#4a3222', '#6d7280', '#32b5b8');
   }
 }
 
+// Floor Traps (32x32 transparent overlays over dungeon floor tiles)
+{
+  // 1. Recessed Spike Trap (unarmed dark iron grate with spike holes & metallic bevels)
+  const spOff = createPng(32, 32);
+  rect(spOff, 5, 5, 22, 22, '#242730');
+  // Outer bevel frame
+  rect(spOff, 5, 5, 22, 1, '#585d70');
+  rect(spOff, 5, 5, 1, 22, '#4a4e5e');
+  rect(spOff, 5, 26, 22, 1, '#14121a');
+  rect(spOff, 26, 5, 1, 22, '#14121a');
+  // Recessed inner plate
+  rect(spOff, 7, 7, 18, 18, '#303440');
+  rect(spOff, 7, 7, 18, 1, '#171820');
+  rect(spOff, 7, 7, 1, 18, '#171820');
+  // 3x3 dark spike aperture holes with subtle iron rim + recessed tip glints
+  const holes = [10, 16, 22];
+  for (const hy of holes) {
+    for (const hx of holes) {
+      disc(spOff, hx, hy, 2.0, 2.0, '#0c0b10');
+      setPx(spOff, hx - 1, hy - 1, '#1d1f28');
+      setPx(spOff, hx, hy + 2, '#4e5262');
+      setPx(spOff, hx, hy, '#5e6473');
+    }
+  }
+  // Corner iron rivets
+  for (const [rx, ry] of [[6, 6], [25, 6], [6, 25], [25, 25]] as const) {
+    setPx(spOff, rx, ry, '#747885');
+  }
+  applyOutline(spOff, '#14121a');
+  save(spOff, OUT_TILES, 'spike_trap');
+
+  // 2. Armed Spike Trap (sharp protruding iron floor spears with steel edges & crimson tips)
+  const spOn = createPng(32, 32);
+  // Same base grate slightly darker in shadow under spikes
+  rect(spOn, 5, 6, 22, 21, '#22242d');
+  rect(spOn, 5, 6, 22, 1, '#585d70');
+  rect(spOn, 5, 6, 1, 21, '#4a4e5e');
+  rect(spOn, 5, 26, 22, 1, '#14121a');
+  rect(spOn, 26, 6, 1, 21, '#14121a');
+  rect(spOn, 7, 8, 18, 17, '#2c303b');
+  rect(spOn, 7, 8, 18, 1, '#171820');
+  // Recessed unused corner sockets so grid reads cleanly
+  for (const [hx, hy] of [[10, 11], [22, 11], [10, 22], [22, 22], [16, 17]] as const) {
+    disc(spOn, hx, hy, 1.8, 1.5, '#0c0b10');
+  }
+  // Tapered vertical iron spear helper with crisp triangular steel silhouette
+  const drawSpike = (bx: number, by: number, h: number) => {
+    rect(spOn, bx - 2, by - 1, 5, 2, '#0c0b10');
+    for (let i = 0; i < h; i++) {
+      const t = i / (h - 1);
+      const sy = by - i;
+      const halfW = t < 0.25 ? 2 : t < 0.65 ? 1 : 0;
+      setPx(spOn, bx - halfW - 1, sy, '#14121a');
+      setPx(spOn, bx + halfW + 1, sy, '#14121a');
+      for (let dx = -halfW; dx <= halfW; dx++) {
+        let col = '#6d7280';
+        if (dx < 0) col = '#dce2ea';
+        else if (dx === 0 && halfW > 0) col = '#a8b0bd';
+        else if (dx > 0) col = '#3c404e';
+        else col = '#c7cdd6';
+        if (i === h - 1) col = '#eb3b49';
+        else if (i === h - 2 && dx <= 0) col = '#9e1c2e';
+        setPx(spOn, bx + dx, sy, col);
+      }
+    }
+    setPx(spOn, bx, by - h, '#14121a');
+  };
+  // Back row spikes (spaced cleanly across iron plate)
+  drawSpike(10, 14, 9);
+  drawSpike(16, 13, 10);
+  drawSpike(22, 14, 9);
+  // Front row spikes (staggered between back row with clear dark silhouette)
+  drawSpike(11, 24, 9);
+  drawSpike(21, 24, 9);
+  drawSpike(16, 25, 10);
+  applyOutline(spOn, '#14121a');
+  save(spOn, OUT_TILES, 'spike_trap_armed');
+
+  // 3. Poison Vent (corroded bronze/slate vent grate with glowing toxic green fissures)
+  const pv = createPng(32, 32);
+  disc(pv, 16, 16, 11.5, 10.5, '#2b2e33');
+  disc(pv, 16, 16, 10, 9, '#444640');
+  // Corroded bronze rim highlights & verdigris speckles
+  for (let i = 0; i < 36; i++) {
+    const ang = (i / 36) * Math.PI * 2;
+    const rx = Math.round(16 + Math.cos(ang) * 9.8);
+    const ry = Math.round(16 + Math.sin(ang) * 8.8);
+    setPx(pv, rx, ry, Math.sin(ang) < 0 ? '#6e5e46' : '#262928');
+  }
+  // Dark sunken grate cavity
+  disc(pv, 16, 16, 7.6, 6.8, '#0c120d');
+  // Glowing toxic green fissures underneath the bars
+  disc(pv, 16, 16, 6.2, 5.2, '#2d6b24');
+  disc(pv, 15.5, 16.5, 4.6, 3.8, '#4ea836');
+  disc(pv, 15, 15.5, 2.4, 2.0, '#86e05e');
+  setPx(pv, 19, 17, '#86e05e');
+  setPx(pv, 13, 18, '#86e05e');
+  // Crossed corroded iron grate slats
+  for (const gy of [12, 16, 20]) {
+    rect(pv, 9, gy, 14, 2, '#3a3d38');
+    rect(pv, 10, gy, 12, 1, '#5c6157');
+  }
+  rect(pv, 15, 10, 2, 12, '#353833');
+  setPx(pv, 15, 11, '#5c6157');
+  // Verdigris patina accents on rim
+  setPx(pv, 8, 12, '#4ea836');
+  setPx(pv, 23, 20, '#4ea836');
+  setPx(pv, 11, 23, '#3c6e46');
+  setPx(pv, 21, 9, '#5e8c56');
+  // Rivets around ring
+  for (const [rx, ry] of [[16, 7], [16, 25], [7, 16], [25, 16]] as const) {
+    setPx(pv, rx, ry, '#8c7654');
+  }
+  applyOutline(pv, '#14121a');
+  save(pv, OUT_TILES, 'poison_vent');
+
+  // 4. Flame Jet (charred iron circular/slotted nozzle with glowing orange/amber embers)
+  const fj = createPng(32, 32);
+  // Subtle scorch halo on stone edge
+  disc(fj, 16, 16, 12.2, 11.2, '#1a1414', 170);
+  // Charred iron casing
+  disc(fj, 16, 16, 10, 9.2, '#232024');
+  disc(fj, 16, 15.5, 8.6, 7.8, '#363238');
+  // Metallic bevel rim
+  for (let i = 0; i < 32; i++) {
+    const ang = (i / 32) * Math.PI * 2;
+    const rx = Math.round(16 + Math.cos(ang) * 8.4);
+    const ry = Math.round(15.5 + Math.sin(ang) * 7.6);
+    setPx(fj, rx, ry, Math.sin(ang) < -0.1 ? '#5c5863' : '#1b181d');
+  }
+  // Glowing slotted central nozzle opening
+  disc(fj, 16, 15.5, 5.2, 4.4, '#140c0a');
+  rect(fj, 12, 13, 8, 5, '#4f1810');
+  rect(fj, 13, 14, 6, 3, '#d4622a');
+  rect(fj, 14, 14, 4, 2, '#f5cc53');
+  setPx(fj, 15, 15, '#fff2b2');
+  setPx(fj, 16, 15, '#fff2b2');
+  // Radial heat slots
+  for (const [sx, sy] of [[16, 9], [16, 22], [9, 15], [22, 15]] as const) {
+    rect(fj, sx - 1, sy, 3, 2, '#2a0f0c');
+    setPx(fj, sx, sy, '#d4622a');
+  }
+  setPx(fj, 11, 11, '#d4622a');
+  setPx(fj, 21, 11, '#f5cc53');
+  setPx(fj, 11, 20, '#994429');
+  setPx(fj, 20, 20, '#d4622a');
+  applyOutline(fj, '#14121a');
+  save(fj, OUT_TILES, 'flame_jet');
+
+  // 5. Snare Trap (open serrated iron bear-trap jaws + springs + central trigger pan)
+  const sn = createPng(32, 32);
+  // Flat tension springs extending left and right
+  rect(sn, 2, 14, 6, 4, '#3c404c');
+  rect(sn, 3, 14, 4, 1, '#747885');
+  rect(sn, 24, 14, 6, 4, '#3c404c');
+  rect(sn, 25, 14, 4, 1, '#747885');
+  // Cross brace underneath trigger pan
+  rect(sn, 7, 15, 18, 2, '#3c404c');
+  rect(sn, 15, 8, 2, 16, '#303440');
+  // Circular trigger pan in center
+  disc(sn, 16, 16, 4.2, 3.8, '#2b2d36');
+  disc(sn, 16, 15.8, 3.2, 2.8, '#585d70');
+  setPx(sn, 15, 15, '#8d93a1');
+  setPx(sn, 16, 16, '#303440');
+  // Open circular serrated steel jaws
+  for (let i = 0; i < 40; i++) {
+    const ang = (i / 40) * Math.PI * 2;
+    const rx = Math.round(16 + Math.cos(ang) * 9.5);
+    const ry = Math.round(16 + Math.sin(ang) * 8.5);
+    const col = Math.sin(ang) < 0 ? '#747885' : '#4a4e5c';
+    setPx(sn, rx, ry, col);
+    setPx(sn, Math.round(16 + Math.cos(ang) * 10.3), Math.round(16 + Math.sin(ang) * 9.3), '#303440');
+  }
+  // Sharp inward-facing iron teeth along top & bottom jaw arcs
+  const teeth: Array<[number, number, number, number]> = [
+    [10, 10, 1, 1], [13, 8, 0, 1], [16, 8, 0, 2], [19, 8, 0, 1], [22, 10, -1, 1],
+    [10, 22, 1, -1], [13, 24, 0, -1], [16, 24, 0, -2], [19, 24, 0, -1], [22, 22, -1, -1],
+  ];
+  for (const [tx, ty, dx, dy] of teeth) {
+    setPx(sn, tx, ty, '#a8b0bd');
+    setPx(sn, tx + dx, ty + dy, '#dce2ea');
+    setPx(sn, tx + dx, ty, '#6d7280');
+  }
+  // Jaw pivot hinges at left & right
+  rect(sn, 6, 14, 3, 4, '#5e6473');
+  rect(sn, 23, 14, 3, 4, '#5e6473');
+  setPx(sn, 7, 15, '#c7cdd6');
+  setPx(sn, 24, 15, '#c7cdd6');
+  applyOutline(sn, '#14121a');
+  save(sn, OUT_TILES, 'snare_trap');
+}
+
 // Chests & Crates
 {
   for (const open of [false, true]) {
@@ -1111,48 +1303,275 @@ for (let v = 1; v <= 3; v++) {
   save(b, OUT_SPRITES, `blood_${v}`);
 }
 
-// Hero weapon overlays
-{
-  const s = createPng(24, 24);
-  for (let i = 0; i < 12; i++) {
-    setPx(s, 7 + i, 16 - i, '#a8b0bd');
-    setPx(s, 8 + i, 16 - i, i % 3 === 0 ? '#994429' : '#747885');
-    setPx(s, 7 + i, 15 - i, '#14121a');
+// Hero weapon & shield overlays (crisp 1:1 logical pixel scale matching hero_body 32x48)
+function drawLinePx(png: PNG, x0: number, y0: number, x1: number, y1: number, colorFn: (t: number, x: number, y: number) => string, width = 1) {
+  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = Math.round(x0 + (x1 - x0) * t);
+    const y = Math.round(y0 + (y1 - y0) * t);
+    for (let dy = 0; dy < width; dy++) {
+      for (let dx = 0; dx < width; dx++) {
+        setPx(png, x + dx, y + dy, colorFn(t, x + dx, y + dy));
+      }
+    }
   }
-  rect(s, 4, 15, 6, 2, '#d4932a');
-  rect(s, 3, 18, 4, 3, '#4a3222');
+}
+
+// Rusty Sword (28x28, grip pivot 7,21)
+{
+  const s = createPng(28, 28);
+  // Pommel (connected to grip)
+  rect(s, 3, 24, 3, 2, '#b07b26');
+  rect(s, 4, 23, 2, 2, '#d4932a');
+  setPx(s, 3, 24, '#f5cc53');
+  // Leather grip (5,22 -> 7,20)
+  drawLinePx(s, 5, 22, 8, 19, (t) => (t < 0.5 ? '#4a3222' : '#6b472d'), 2);
+  setPx(s, 6, 21, '#7d5438');
+  setPx(s, 7, 20, '#3a2518');
+  // Angled brass crossguard (perpendicular to blade)
+  drawLinePx(s, 5, 16, 12, 23, (t) => (t > 0.25 && t < 0.75 ? '#f5cc53' : '#c98828'), 1);
+  drawLinePx(s, 6, 16, 12, 22, (t) => (t < 0.3 ? '#d4932a' : '#8f5e16'), 1);
+  // Tapered steel blade (9,19 -> 23,5) with subtle weathered rust
+  for (let i = 0; i <= 14; i++) {
+    const bx = 9 + i;
+    const by = 19 - i;
+    // Upper-left bright cutting edge
+    if (i < 13) setPx(s, bx - 1, by - 1, i > 9 ? '#dce2ea' : '#c7cdd6');
+    // Core ridge
+    setPx(s, bx, by, i > 10 ? '#c7cdd6' : '#9aa2b0');
+    // Lower-right shaded bevel
+    if (i < 12) setPx(s, bx + 1, by + 1, '#5e6473');
+    // Fill diagonal gaps for solid blade silhouette
+    if (i < 13) {
+      setPx(s, bx, by - 1, i > 9 ? '#c7cdd6' : '#a8b0bd');
+      setPx(s, bx + 1, by, '#747885');
+    }
+  }
+  // Organic weathered rust streaks (instead of uniform dots)
+  setPx(s, 11, 18, '#8c3c24');
+  setPx(s, 12, 17, '#73311e');
+  setPx(s, 12, 18, '#994429');
+  setPx(s, 17, 12, '#8c3c24');
+  setPx(s, 18, 12, '#73311e');
+  setPx(s, 19, 10, '#73311e');
+  // Crisp sharp point
+  setPx(s, 23, 5, '#dce2ea');
+  setPx(s, 24, 4, '#fff4e0');
+  applyOutline(s, '#14121a');
   save(s, OUT_SPRITES, 'weapon_sword');
 }
+
+// Old Dagger (24x24, grip pivot 7,17)
 {
-  const sh = createPng(24, 24);
-  rect(sh, 5, 3, 14, 18, '#14121a');
-  rect(sh, 6, 4, 12, 16, '#474954');
-  rect(sh, 7, 5, 10, 14, '#747885');
-  rect(sh, 11, 4, 2, 16, '#d4932a');
-  rect(sh, 6, 10, 12, 2, '#d4932a');
-  rect(sh, 10, 9, 4, 4, '#f5cc53');
-  save(sh, OUT_SPRITES, 'weapon_shield');
-}
-{
-  const bw = createPng(24, 24);
-  for (let i = -7; i <= 7; i++) {
-    const x = 14 - Math.round((i * i) / 8);
-    setPx(bw, x, 12 + i, '#78543a');
-    setPx(bw, x - 1, 12 + i, '#14121a');
-    setPx(bw, 14, 12 + i, '#dcc8a2');
+  const dg = createPng(24, 24);
+  // Compact pommel & leather grip
+  rect(dg, 4, 19, 2, 2, '#6d7280');
+  setPx(dg, 4, 19, '#a8b0bd');
+  drawLinePx(dg, 5, 18, 8, 15, () => '#5c3b25', 2);
+  setPx(dg, 6, 17, '#7d5438');
+  // Slim iron guard
+  drawLinePx(dg, 5, 13, 11, 19, (t) => (t > 0.3 && t < 0.7 ? '#8d93a1' : '#5e6473'), 1);
+  // Short tapered blade (9,15 -> 17,7)
+  for (let i = 0; i <= 8; i++) {
+    const bx = 9 + i;
+    const by = 15 - i;
+    if (i < 7) setPx(dg, bx - 1, by - 1, '#c7cdd6');
+    setPx(dg, bx, by, i === 3 ? '#8c3c24' : '#9aa2b0');
+    if (i < 6) setPx(dg, bx + 1, by + 1, '#5e6473');
+    if (i < 7) {
+      setPx(dg, bx, by - 1, '#a8b0bd');
+      setPx(dg, bx + 1, by, '#747885');
+    }
   }
+  setPx(dg, 17, 7, '#dce2ea');
+  setPx(dg, 18, 6, '#fff4e0');
+  applyOutline(dg, '#14121a');
+  save(dg, OUT_SPRITES, 'weapon_dagger');
+}
+
+// Iron Spear (36x36, grip pivot 14,22)
+{
+  const sp = createPng(36, 36);
+  // Smooth continuous wooden shaft from (4,32) to (24,12)
+  for (let i = 0; i <= 20; i++) {
+    const sx = 4 + i;
+    const sy = 32 - i;
+    const inGrip = i >= 9 && i <= 12;
+    setPx(sp, sx, sy, inGrip ? '#4a3222' : '#6e4931');
+    setPx(sp, sx, sy - 1, inGrip ? '#7d5438' : '#8c6244');
+    setPx(sp, sx + 1, sy, inGrip ? '#3a2518' : '#593a24');
+  }
+  // Iron butt ferrule
+  rect(sp, 3, 32, 2, 2, '#5e6473');
+  setPx(sp, 3, 32, '#8d93a1');
+  // Forged iron socket & collar
+  rect(sp, 23, 10, 3, 3, '#5e6473');
+  setPx(sp, 24, 10, '#a8b0bd');
+  setPx(sp, 22, 10, '#8d93a1');
+  setPx(sp, 26, 13, '#474954');
+  // Sleek leaf-shaped steel spearhead (25,11 -> 33,3)
+  for (let i = 0; i <= 8; i++) {
+    const hx = 25 + i;
+    const hy = 11 - i;
+    if (i <= 1) {
+      setPx(sp, hx - 1, hy - 1, '#c7cdd6');
+      setPx(sp, hx, hy - 1, '#a8b0bd');
+      setPx(sp, hx, hy, '#8d93a1');
+      setPx(sp, hx + 1, hy, '#5e6473');
+    } else if (i <= 4) {
+      setPx(sp, hx - 1, hy - 2, '#dce2ea');
+      setPx(sp, hx - 1, hy - 1, '#c7cdd6');
+      setPx(sp, hx, hy - 1, '#a8b0bd');
+      setPx(sp, hx, hy, '#8d93a1');
+      setPx(sp, hx + 1, hy, '#747885');
+      setPx(sp, hx + 1, hy + 1, '#5e6473');
+    } else if (i <= 6) {
+      setPx(sp, hx - 1, hy - 1, '#dce2ea');
+      setPx(sp, hx, hy - 1, '#c7cdd6');
+      setPx(sp, hx, hy, '#a8b0bd');
+      setPx(sp, hx + 1, hy, '#6d7280');
+    } else if (i === 7) {
+      setPx(sp, hx, hy - 1, '#dce2ea');
+      setPx(sp, hx, hy, '#c7cdd6');
+    } else {
+      setPx(sp, hx, hy, '#fff4e0');
+    }
+  }
+  applyOutline(sp, '#14121a');
+  save(sp, OUT_SPRITES, 'weapon_spear');
+}
+
+// Crude Bow (24x28, RIGHT-facing! grip pivot 15,14, string on left at x=8)
+{
+  const bw = createPng(24, 28);
+  // Taut pale bowstring vertically on LEFT (x=8, y=4..23)
+  for (let y = 4; y <= 23; y++) {
+    setPx(bw, 8, y, y % 3 === 0 ? '#b89c74' : '#dcc8a2');
+  }
+  // Curved wooden limbs bending RIGHT (belly at x=15..16, tips back-left at x=8)
+  for (let dy = -10; dy <= 10; dy++) {
+    const x = Math.round(15 - (dy * dy) / 14.5);
+    const y = 14 + dy;
+    const isGrip = Math.abs(dy) <= 2;
+    setPx(bw, x - 1, y, isGrip ? '#3a2518' : '#593a24');
+    setPx(bw, x, y, isGrip ? '#4a3222' : '#78543a');
+    setPx(bw, x + 1, y, isGrip ? '#6e4931' : '#8c6244');
+  }
+  // Tip horn caps tying string at top/bottom
+  rect(bw, 7, 3, 2, 2, '#b89c74');
+  rect(bw, 7, 23, 2, 2, '#b89c74');
+  // Subtle leather wrap bindings on grip
+  setPx(bw, 15, 12, '#8c6244');
+  setPx(bw, 15, 14, '#dcc8a2');
+  setPx(bw, 15, 16, '#8c6244');
+  applyOutline(bw, '#14121a');
   save(bw, OUT_SPRITES, 'weapon_bow');
 }
+
+// Staff of Flame (28x36, grip pivot 12,21)
 {
-  const st = createPng(24, 24);
-  for (let i = 0; i < 16; i++) {
-    setPx(st, 6 + Math.round(i * 0.6), 20 - i, '#4a3222');
-    setPx(st, 7 + Math.round(i * 0.6), 20 - i, '#78543a');
+  const st = createPng(28, 36);
+  // Gnarled wooden shaft from (8,33) through (12,21) to (17,9)
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const sx = Math.round(8 + t * 9 + Math.sin(t * Math.PI * 1.4) * 0.8);
+    const sy = 33 - i;
+    const isGrip = i >= 10 && i <= 14;
+    setPx(st, sx - 1, sy, isGrip ? '#3a2518' : '#4a3222');
+    setPx(st, sx, sy, isGrip ? '#5c3b25' : '#6e4931');
+    setPx(st, sx + 1, sy, isGrip ? '#7d5438' : '#8c6244');
   }
-  rect(st, 14, 2, 6, 6, '#eb3b49');
-  rect(st, 15, 3, 4, 4, '#f5cc53');
-  setPx(st, 16, 4, '#fff2b2');
+  // Iron ferrule at bottom
+  rect(st, 7, 32, 3, 2, '#5e6473');
+  setPx(st, 8, 32, '#8d93a1');
+  // Iron prong cradle holding the flame crystal
+  setPx(st, 15, 10, '#5e6473');
+  setPx(st, 14, 8, '#747885');
+  setPx(st, 14, 7, '#a8b0bd');
+  setPx(st, 19, 10, '#5e6473');
+  setPx(st, 21, 8, '#747885');
+  setPx(st, 21, 7, '#a8b0bd');
+  rect(st, 15, 9, 5, 2, '#474954');
+  // Faceted flame crystal gem
+  setPx(st, 18, 2, '#fff2b2');
+  rect(st, 17, 3, 3, 2, '#f5cc53');
+  rect(st, 16, 5, 5, 3, '#eb3b49');
+  setPx(st, 17, 5, '#f5cc53');
+  setPx(st, 18, 4, '#fff2b2');
+  setPx(st, 16, 7, '#a31b2d');
+  setPx(st, 20, 7, '#731424');
+  setPx(st, 17, 8, '#731424');
+  setPx(st, 18, 8, '#a31b2d');
+  setPx(st, 19, 8, '#731424');
+  applyOutline(st, '#14121a');
   save(st, OUT_SPRITES, 'weapon_staff');
+}
+
+// Heavy Tower Shield (24x28, grip pivot 12,14) — also saved as weapon_shield fallback
+{
+  const sh = createPng(24, 28);
+  // Dark steel rectangular plate with chamfered bottom corners
+  rect(sh, 4, 2, 16, 22, '#474954');
+  rect(sh, 5, 24, 14, 2, '#3b3e4a');
+  // Inner face shading
+  rect(sh, 6, 4, 12, 19, '#5e6473');
+  rect(sh, 6, 4, 5, 18, '#747885');
+  // Beveled top-left rim highlight
+  rect(sh, 4, 2, 16, 1, '#a8b0bd');
+  rect(sh, 4, 2, 1, 21, '#8d93a1');
+  // Bottom-right rim shadow
+  rect(sh, 19, 3, 1, 21, '#2b2e38');
+  rect(sh, 6, 25, 12, 1, '#252730');
+  // Ornate brass cross
+  rect(sh, 11, 4, 2, 20, '#d4932a');
+  rect(sh, 11, 4, 1, 19, '#f5cc53');
+  rect(sh, 5, 12, 14, 2, '#d4932a');
+  rect(sh, 5, 12, 13, 1, '#f5cc53');
+  // Central boss
+  rect(sh, 10, 11, 4, 4, '#b07b26');
+  rect(sh, 11, 11, 2, 3, '#f5cc53');
+  setPx(sh, 11, 11, '#fff2b2');
+  // Corner iron rivets
+  setPx(sh, 6, 5, '#c7cdd6');
+  setPx(sh, 17, 5, '#a8b0bd');
+  setPx(sh, 6, 22, '#a8b0bd');
+  setPx(sh, 17, 22, '#8d93a1');
+  applyOutline(sh, '#14121a');
+  save(sh, OUT_SPRITES, 'weapon_shield_tower');
+  save(sh, OUT_SPRITES, 'weapon_shield');
+}
+
+// Wooden Shield (22x22, grip pivot 11,11)
+{
+  const ws = createPng(22, 22);
+  // Round iron outer rim
+  disc(ws, 10.5, 10.5, 8.6, 8.6, '#5e6473');
+  disc(ws, 10, 10, 8.0, 8.0, '#747885');
+  // Vertical oak planks
+  for (let y = 3; y <= 18; y++) {
+    for (let x = 3; x <= 18; x++) {
+      const dist = Math.hypot(x - 10.5, y - 10.5);
+      if (dist <= 6.8) {
+        const seam = x === 7 || x === 11 || x === 15;
+        const plankCol = seam ? '#2e1d13' : x < 7 ? '#7d5438' : x < 11 ? '#6e4931' : x < 15 ? '#5c3b25' : '#4a3222';
+        setPx(ws, x, y, plankCol);
+      } else if (dist <= 7.8) {
+        setPx(ws, x, y, x + y < 20 ? '#8d93a1' : '#474954');
+      }
+    }
+  }
+  // Central iron boss
+  disc(ws, 10.5, 10.5, 2.5, 2.5, '#5e6473');
+  disc(ws, 10.2, 10.2, 1.8, 1.8, '#a8b0bd');
+  setPx(ws, 10, 9, '#fff4e0');
+  // Rim rivets
+  setPx(ws, 10, 3, '#c7cdd6');
+  setPx(ws, 10, 18, '#8d93a1');
+  setPx(ws, 3, 10, '#c7cdd6');
+  setPx(ws, 18, 10, '#8d93a1');
+  applyOutline(ws, '#14121a');
+  save(ws, OUT_SPRITES, 'weapon_shield_wood');
 }
 for (const [name, tip] of [
   ['proj_arrow_reg', '#a8b0bd'],

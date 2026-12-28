@@ -119,11 +119,14 @@ export interface DerivedStats {
 }
 
 export type SkillCategory = 'basic' | 'supreme' | 'passive' | 'active' | 'magic';
+export type SkillMode = 'passive' | 'active' | 'hybrid';
 
 export interface SkillDef {
   id: string;
   name: string;
   category: SkillCategory;
+  skillMode: SkillMode;
+  activeDescription?: string;
   description: string;
   buddingHint: string; // shown when state === 'budding' as "Зачаток: ???"
   buddingLabel: string;
@@ -184,6 +187,10 @@ export type TileKind =
   | 'water_deep'
   | 'warren_floor'
   | 'pressure_plate'
+  | 'spike_trap'
+  | 'poison_vent'
+  | 'flame_jet'
+  | 'snare_trap'
   | 'lever_off'
   | 'lever_on'
   | 'chest_closed'
@@ -269,6 +276,7 @@ export type StatusEffectId =
   | 'endurance_invuln'
   | 'fear'
   | 'confusion'
+  | 'snared'
   | 'dying';
 
 export interface ActiveStatus {
@@ -435,6 +443,7 @@ export interface PlayerState {
   equipment: Record<EquipmentSlot, ItemInstance | null>;
   activeWeaponSet: 'main' | 'belt';
   skills: Record<string, SkillProgress>;
+  equippedActiveSkills: Array<string | null>; // max 3 quick-bar active/hybrid slots
   titles: string[];
   telemetry: ActionTelemetry;
   dive: DiveState;
@@ -482,6 +491,14 @@ export interface CommunityGuideDef {
   requiredFlag: string;
 }
 
+export interface ChatMessage {
+  id: number;
+  author: string;
+  text: string;
+  turn: number;
+  day: number;
+}
+
 export interface CommunityState {
   day: number;
   survivalRate: number; // % of Solo players alive
@@ -490,6 +507,7 @@ export interface CommunityState {
   seenPostIds: string[];
   oilTipUnlocked: boolean;
   levinenofHintUnlocked: boolean;
+  chatMessages: ChatMessage[];
 }
 
 export interface LogEntry {
@@ -622,6 +640,7 @@ export type PlayerCommand =
   | { type: 'INTERACT'; x?: number; y?: number }
   | { type: 'SWAP_WEAPON' }
   | { type: 'USE_SKILL'; skillId: string; targetX?: number; targetY?: number }
+  | { type: 'SET_ACTIVE_SKILL_SLOT'; slotIndex: 0 | 1 | 2; skillId: string | null }
   | { type: 'USE_ITEM'; slotIndex: number; targetZone?: BodyZone; targetX?: number; targetY?: number }
   | { type: 'EQUIP_ITEM'; slotIndex: number; targetSlot?: EquipmentSlot }
   | { type: 'UNEQUIP_ITEM'; slot: EquipmentSlot }
@@ -637,6 +656,7 @@ export type PlayerCommand =
   | { type: 'CLOSE_SHOP' }
   | { type: 'PUBLISH_GUIDE'; guideId: string }
   | { type: 'MARK_COMMUNITY_READ' }
+  | { type: 'SEND_CHAT'; text: string }
   | { type: 'SPAR_CONTINUE' }
   | { type: 'DISMISS_TOAST'; id: number };
 

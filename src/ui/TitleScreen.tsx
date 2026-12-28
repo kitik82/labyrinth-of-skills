@@ -106,9 +106,9 @@ export function TitleScreen() {
             className="btn-stone font-ui"
             data-testid="btn-character"
             onClick={() => setModal('character')}
-            style={{ padding: '9px 18px', fontSize: 13.5, fontWeight: 600, cursor: 'pointer', borderColor: '#d4932a' }}
+            style={{ padding: '10px 18px', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', borderColor: '#d4932a', color: '#f7d469' }}
           >
-            ПЕРСОНАЖ
+            СОЗДАТЬ / НАСТРОИТЬ ПЕРСОНАЖА
           </button>
         </div>
 
@@ -238,7 +238,7 @@ export function TitleScreen() {
             <div style={{ color: '#84f0e6', fontSize: 20, fontWeight: 700 }} className="font-ui">
               {dormant.found}/{dormant.total}
             </div>
-            <div style={{ color: '#b8ab95' }}>«Спящих» навыков</div>
+            <div style={{ color: '#b8ab95' }}>Особых навыков</div>
           </div>
         </div>
       </div>

@@ -50,6 +50,20 @@ export function grantTitle(state: GameState, titleId: string, events: GameEvent[
   return true;
 }
 
+export function autoSlotActiveSkill(state: GameState, skillId: string): void {
+  const def = SKILLS[skillId];
+  if (!def || def.skillMode === 'passive') return;
+  if (!state.player.equippedActiveSkills) {
+    state.player.equippedActiveSkills = [null, null, null];
+  }
+  const slots = state.player.equippedActiveSkills;
+  if (slots.includes(skillId)) return;
+  const emptyIdx = slots.findIndex((s) => !s);
+  if (emptyIdx >= 0 && emptyIdx < 3) {
+    slots[emptyIdx] = skillId;
+  }
+}
+
 export function unlockSkill(
   state: GameState,
   skillId: string,
@@ -94,6 +108,9 @@ export function unlockSkill(
   appendLog(state, 'skill', msg);
   pushToast(state, msg, def.category === 'supreme' ? 'gold' : 'cyan');
   events.push({ type: 'SKILL_UNLOCK', text: def.name, sfx: 'skill' });
+
+  // Auto-slot newly unlocked active/hybrid skills into first empty quick slot (max 3)
+  autoSlotActiveSkill(state, skillId);
 
   // When unlocking Iyrak Weapons Technique, absorb basic weapon skills!
   if (skillId === 'iyrak_weapons_technique') {
@@ -194,5 +211,6 @@ export function syncStaffSkill(state: GameState): void {
     state.player.equipment.offHand?.itemId === 'staff_of_flame';
   if (hasStaff && state.player.skills.fireball?.status !== 'unlocked') {
     state.player.skills.fireball = { status: 'unlocked', progress: 1, mastery: 1, cooldown: 0 };
+    autoSlotActiveSkill(state, 'fireball');
   }
 }

@@ -43,13 +43,12 @@ export function getVisibleCommunityPosts(state: GameState): CommunityPostDef[] {
 
 export function syncCommunityUnlocks(state: GameState): void {
   const visible = getVisibleCommunityPosts(state);
-  let unread = 0;
   for (const post of visible) {
-    if (!state.community.seenPostIds.includes(post.id)) unread++;
     if (post.unlocksOilTip) state.community.oilTipUnlocked = true;
     if (post.unlocksLevinenofHint) {
       state.community.levinenofHintUnlocked = true;
     }
   }
-  state.community.unreadCount = unread;
+  // Chat is completely silent and empty — never show fake unread counts
+  state.community.unreadCount = 0;
 }

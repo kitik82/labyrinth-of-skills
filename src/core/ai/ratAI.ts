@@ -147,7 +147,28 @@ export function pickNextRatTarget(
     if (!mon.alerted) {
       mon.alerted = true;
       mon.inCombat = true;
-      events.push({ type: 'SFX', sfx: 'rat_squeak', x: mon.x, y: mon.y });
+      events.push({ type: 'SFX', sfx: mon.defId === 'alpha_rat' ? 'boss_roar' : 'rat_squeak', x: mon.x, y: mon.y });
+      // Alpha Rat Pack-Leader howl alerts all nearby rats within 7 tiles!
+      if (mon.defId === 'alpha_rat') {
+        let rallied = 0;
+        for (const ally of state.monsters) {
+          if (!ally.alive || ally.id === mon.id || ally.isDummy || ally.isNpcSpar || ally.isBoss) continue;
+          if (manhattan(ally.x, ally.y, mon.x, mon.y) <= 7) {
+            if (!ally.alerted) rallied++;
+            ally.alerted = true;
+            ally.inCombat = true;
+            ally.lastKnownPlayerX = p.x;
+            ally.lastKnownPlayerY = p.y;
+          }
+        }
+        appendLog(
+          state,
+          'danger',
+          rallied > 0
+            ? `${mon.name} издаёт пронзительный вой — стая (${rallied} крыс) бросается к вам!`
+            : `${mon.name} скалит зубы и готовится к схватке!`
+        );
+      }
     }
     mon.lastKnownPlayerX = p.x;
     mon.lastKnownPlayerY = p.y;
@@ -177,6 +198,17 @@ export function pickNextRatTarget(
           'danger',
           `${mon.name} ${isCleave ? 'замахивается широким ударом когтей!' : 'приседает перед ударом когтей!'}`
         );
+      } else if (mon.defId === 'armored_rat') {
+        // Armored Rat stands its ground and delivers a heavy torso/arm claw swipe
+        const dmg = Math.round(def.attack * diff.ratDmgMult * 1.25);
+        mon.telegraph = {
+          kind: 'claw_swipe',
+          targetX: p.x,
+          targetY: p.y,
+          expectedDamage: dmg,
+          targetZone: rngChance(state.rngState, 0.55) ? 'torso' : 'leftArm',
+        };
+        appendLog(state, 'danger', `${mon.name} упирается лапами и готовит тяжёлый таран когтями!`);
       } else {
         const dmg = Math.round(def.attack * diff.ratDmgMult);
         const legZone = rngChance(state.rngState, 0.5) ? 'leftLeg' : 'rightLeg';

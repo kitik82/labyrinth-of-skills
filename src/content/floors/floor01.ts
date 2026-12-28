@@ -11,8 +11,8 @@ import type {
 } from '../../core/types/index.ts';
 import { tileDefaults } from '../../core/world/grid.ts';
 
-export const FLOOR1_WIDTH = 96;
-export const FLOOR1_HEIGHT = 76;
+export const FLOOR1_WIDTH = 112;
+export const FLOOR1_HEIGHT = 86;
 
 export interface Floor1Landmarks {
   villageSpawn: { x: number; y: number };
@@ -259,9 +259,9 @@ export function buildFloor1(difficulty: DifficultyId): {
   fillRect(14, 48, 21, 53, 'stone_floor', 'outer_corridors', true);
   addTorch(17, 50);
 
-  // Dwarf Shop Safe Zone (studio-sized alcove connected by short corridor)
-  fillRect(22, 55, 29, 60, 'stone_floor', 'shop');
-  fillRect(21, 52, 23, 54, 'stone_floor', 'outer_corridors'); // corridor to shop
+  // Dwarf Shop Safe Zone (studio-sized alcove connected by single-wide walled corridor)
+  fillRect(22, 56, 29, 60, 'stone_floor', 'shop');
+  fillRect(23, 52, 23, 54, 'stone_floor', 'outer_corridors'); // corridor to shop (W/E walled)
   setTile(23, 55, 'door_wood', 'shop', { label: 'Дверь лавки' });
   addTorch(25, 57, 'torch', 6);
   addTorch(28, 56, 'torch', 5);
@@ -283,9 +283,11 @@ export function buildFloor1(difficulty: DifficultyId): {
 
   // Passage East from Hall -> Storerooms
   fillRect(45, 45, 58, 47, 'stone_floor', 'outer_corridors', true);
-  // Shortcut door from Storerooms back to Sector I (initially closed iron shortcut)
+  // Shortcut door from Storerooms back to Sector I (initially closed iron shortcut, N/S walled)
   fillRect(45, 49, 58, 51, 'stone_floor', 'outer_corridors', true);
+  setTile(54, 49, 'wall', 'outer_corridors');
   setTile(54, 50, 'door_shortcut', 'outer_corridors', { label: 'Короткий путь (кладовые)' });
+  setTile(54, 51, 'wall', 'outer_corridors');
 
   // =========================================================================
   // SECTOR II: EASTERN STOREROOMS & SECRET ARROW CORRIDOR (x 58..92, y 35..60)
@@ -298,9 +300,52 @@ export function buildFloor1(difficulty: DifficultyId): {
   setTile(69, 42, 'crate', 'storerooms', { lootSeed: 103, label: 'Складской ящик' });
   setTile(69, 54, 'crate', 'storerooms', { lootSeed: 104, label: 'Деревянный ящик' });
   setTile(60, 54, 'crate', 'storerooms', { lootSeed: 105, label: 'Разбитый ящик' });
-  setTile(68, 48, 'pressure_plate', 'storerooms', { trapZone: 99, label: 'Старая плита' });
+
+  // Northern supply vault choke (trapZone 99, arrow crossfire — unavoidable on BOTH approaches)
+  setTile(64, 40, 'arrow_slit_wall', 'storerooms');
+  setTile(64, 44, 'arrow_slit_wall', 'storerooms');
+  setTile(63, 40, 'arrow_slit_wall', 'storerooms');
+  setTile(65, 40, 'arrow_slit_wall', 'storerooms');
+  setTile(63, 44, 'arrow_slit_wall', 'storerooms');
+  setTile(65, 44, 'arrow_slit_wall', 'storerooms');
+  for (let y = 41; y <= 43; y++) {
+    setTile(64, y, 'pressure_plate', 'storerooms', { trapZone: 99, label: 'Нажимная плита склада (стрелы)' });
+  }
+  setTile(67, 44, 'arrow_slit_wall', 'storerooms');
+  setTile(67, 45, 'arrow_slit_wall', 'storerooms');
+  setTile(67, 46, 'arrow_slit_wall', 'storerooms');
+  setTile(71, 44, 'arrow_slit_wall', 'storerooms');
+  setTile(71, 45, 'arrow_slit_wall', 'storerooms');
+  setTile(71, 46, 'arrow_slit_wall', 'storerooms');
+  for (let x = 68; x <= 70; x++) {
+    setTile(x, 45, 'pressure_plate', 'storerooms', { trapZone: 99, label: 'Нажимная плита склада (стрелы)' });
+  }
+  setTile(62, 42, 'poison_vent', 'storerooms', { label: 'Ядовитая отдушина склада' });
+  setTile(66, 42, 'poison_vent', 'storerooms', { label: 'Ядовитая отдушина склада' });
+  setTile(69, 46, 'snare_trap', 'storerooms', { label: 'Капкан склада' });
+
+  // Southern supply vault choke (trapZone 98, poison darts — keeps middle aisle to secretBrick open)
+  setTile(65, 52, 'arrow_slit_wall', 'storerooms');
+  setTile(66, 52, 'arrow_slit_wall', 'storerooms');
+  setTile(67, 52, 'arrow_slit_wall', 'storerooms');
+  setTile(65, 56, 'arrow_slit_wall', 'storerooms');
+  setTile(66, 56, 'arrow_slit_wall', 'storerooms');
+  setTile(67, 56, 'arrow_slit_wall', 'storerooms');
+  for (let y = 53; y <= 55; y++) {
+    setTile(66, y, 'pressure_plate', 'storerooms', { trapZone: 98, label: 'Нажимная плита (ядовитые дротики)' });
+  }
+  setTile(67, 53, 'wall', 'storerooms');
+  setTile(72, 53, 'arrow_slit_wall', 'storerooms');
+  for (let x = 68; x <= 71; x++) {
+    setTile(x, 53, 'pressure_plate', 'storerooms', { trapZone: 98, label: 'Нажимная плита (ядовитые дротики)' });
+  }
+  setTile(64, 54, 'poison_vent', 'storerooms', { label: 'Ядовитая отдушина склада' });
+  setTile(69, 55, 'snare_trap', 'storerooms', { label: 'Капкан склада' });
+  setTile(70, 52, 'snare_trap', 'storerooms', { label: 'Капкан склада' });
   addTorch(64, 48);
   addTorch(60, 44);
+  addTorch(69, 43);
+  addTorch(69, 54);
 
   // Empty dead-end room hiding the Secret Brick!
   fillRect(72, 50, 74, 52, 'stone_floor', 'storerooms');
@@ -314,18 +359,33 @@ export function buildFloor1(difficulty: DifficultyId): {
   // SECRET ROOM: 3×14 Vertical Arrow Trap Corridor (x 79..81, y 39..54) -> Treasure alcove (x 82..90, y 39..42)
   fillRect(79, 53, 81, 55, 'stone_floor', 'secret_corridor');
   fillRect(79, 39, 81, 52, 'stone_floor', 'secret_corridor');
-  // Arrow slit walls lining left side of secret corridor
+  // Arrow slit walls lining left & right sides of secret corridor
   for (let y = 41; y <= 52; y++) {
     setTile(78, y, 'arrow_slit_wall', 'secret_corridor');
     setTile(82, y, 'arrow_slit_wall', 'secret_corridor');
   }
-  // 4 progressive pressure plate zones (1 -> 5 -> 9 -> 15 arrows!)
-  setTile(80, 51, 'pressure_plate', 'secret_corridor', { trapZone: 1, label: 'Нажимная плита (1 стрела)' });
-  setTile(80, 48, 'pressure_plate', 'secret_corridor', { trapZone: 2, label: 'Нажимная плита (5 стрел)' });
-  setTile(80, 45, 'pressure_plate', 'secret_corridor', { trapZone: 3, label: 'Нажимная плита (9 стрел)' });
-  setTile(80, 42, 'pressure_plate', 'secret_corridor', { trapZone: 4, label: 'Нажимная плита (15 стрел)' });
+  // 4 progressive full-width pressure plate lines (1 -> 5 -> 9 -> 15 arrows!)
+  const secretTrapRows: Array<[number, number, string]> = [
+    [51, 1, 'Нажимная плита (1 стрела)'],
+    [48, 2, 'Нажимная плита (5 стрел)'],
+    [45, 3, 'Нажимная плита (9 стрел)'],
+    [42, 4, 'Нажимная плита (15 стрел)'],
+  ];
+  for (const [ry, zone, label] of secretTrapRows) {
+    for (let x = 79; x <= 81; x++) {
+      setTile(x, ry, 'pressure_plate', 'secret_corridor', { trapZone: zone, label });
+    }
+  }
+  // Full-width spike trap rows interleaved between arrow waves
+  for (const sy of [49, 46, 43]) {
+    for (let x = 79; x <= 81; x++) {
+      setTile(x, sy, 'spike_trap', 'secret_corridor', { label: 'Шипы тайного коридора' });
+    }
+  }
   // Treasure room at north end
   fillRect(82, 39, 90, 42, 'stone_floor', 'secret_corridor');
+  setTile(83, 40, 'snare_trap', 'secret_corridor', { label: 'Капкан сокровищницы' });
+  setTile(83, 41, 'snare_trap', 'secret_corridor', { label: 'Капкан сокровищницы' });
   setTile(89, 40, 'chest_closed', 'secret_corridor', { label: 'Сундук тайной комнаты' });
   setTile(87, 40, 'lever_off', 'secret_corridor', { label: 'Рычаг ловушки' });
   addTorch(86, 40, 'torch', 6);
@@ -367,6 +427,10 @@ export function buildFloor1(difficulty: DifficultyId): {
 
   // Winding dark passage North
   fillRect(11, 18, 15, 29, 'warren_floor', 'deep_warrens');
+  for (let x = 11; x <= 15; x++) {
+    setTile(x, 25, 'snare_trap', 'deep_warrens', { label: 'Капкан крысиных нор' });
+    setTile(x, 22, 'poison_vent', 'deep_warrens', { label: 'Ядовитая отдушина нор' });
+  }
   // Upper Nest & Ancient Mural Room (Levinenof Clue!)
   fillRect(6, 9, 22, 18, 'warren_floor', 'deep_warrens');
   setTile(9, 12, 'mural_wall', 'deep_warrens', { label: 'Древняя фреска (осмотреть)' });
@@ -385,6 +449,10 @@ export function buildFloor1(difficulty: DifficultyId): {
   // Route East from Crossroads / North corridor to Boss Antechamber
   fillRect(45, 34, 57, 36, 'stone_floor', 'outer_corridors', true);
   fillRect(55, 19, 57, 36, 'stone_floor', 'outer_corridors', true);
+  for (let x = 55; x <= 57; x++) {
+    setTile(x, 28, 'spike_trap', 'outer_corridors', { label: 'Шипы (путь к боссу)' });
+  }
+  setTile(56, 24, 'snare_trap', 'outer_corridors', { label: 'Капкан (путь к боссу)' });
   // Pre-boss alcove
   fillRect(58, 18, 64, 23, 'stone_floor', 'boss_antechamber');
   setTile(60, 19, 'crate', 'boss_antechamber', { lootSeed: 301, label: 'Забытый ранец' });
@@ -420,6 +488,135 @@ export function buildFloor1(difficulty: DifficultyId): {
   addTorch(91, 17, 'spring', 5);
 
   // =========================================================================
+  // WING A: «Забытая караулка» (South-Central/East: x 33..70, y 53..78)
+  // =========================================================================
+  // Walled north entrance corridor from Pillared Tactics Hall (y = 52 -> 59)
+  fillRect(37, 53, 37, 59, 'stone_floor', 'outer_corridors', true);
+  setTile(37, 55, 'door_iron', 'outer_corridors', { label: 'Железная дверь (Забытая караулка)' });
+  addTorch(37, 54, 'torch', 5);
+  addTorch(37, 58, 'torch', 5);
+
+  // West Guard Post Chamber
+  fillRect(33, 60, 45, 70, 'stone_floor', 'outer_corridors', true);
+  setTile(36, 63, 'pillar', 'outer_corridors');
+  setTile(42, 63, 'pillar', 'outer_corridors');
+  setTile(36, 67, 'pillar', 'outer_corridors');
+  setTile(42, 67, 'pillar', 'outer_corridors');
+  setTile(34, 61, 'crate', 'outer_corridors', { lootSeed: 401, label: 'Старый ящик караула' });
+  setTile(34, 69, 'crate', 'outer_corridors', { lootSeed: 402, label: 'Сундук дозорного' });
+  setTile(40, 61, 'rubble', 'outer_corridors');
+  setTile(38, 69, 'rubble', 'outer_corridors');
+  addTorch(39, 65, 'torch', 6);
+  addTorch(34, 62, 'torch', 4);
+  addTorch(44, 68, 'torch', 4);
+
+  // Guard Armory Alcove (south of West Guard Post, framed wooden door)
+  setTile(39, 71, 'door_wood', 'outer_corridors', { label: 'Дверь оружейной' });
+  setTile(39, 72, 'spike_trap', 'outer_corridors', { label: 'Шипы оружейной' });
+  fillRect(35, 73, 44, 78, 'stone_floor', 'outer_corridors', true);
+  setTile(38, 75, 'pillar', 'outer_corridors');
+  setTile(41, 75, 'pillar', 'outer_corridors');
+  setTile(36, 77, 'crate', 'outer_corridors', { lootSeed: 403, label: 'Ящик арсенала' });
+  setTile(43, 77, 'crate', 'outer_corridors', { lootSeed: 404, label: 'Оружейный ларь' });
+  addTorch(39, 76, 'torch', 5);
+  addTorch(36, 74, 'torch', 4);
+
+  // Full-width Arrow-Trap Hallway connecting West & East Guard Chambers (trapZone 97)
+  fillRect(46, 64, 56, 66, 'stone_floor', 'outer_corridors', true);
+  for (let x = 48; x <= 54; x++) {
+    setTile(x, 63, 'arrow_slit_wall', 'outer_corridors');
+    setTile(x, 67, 'arrow_slit_wall', 'outer_corridors');
+  }
+  for (let y = 64; y <= 66; y++) {
+    setTile(49, y, 'pressure_plate', 'outer_corridors', { trapZone: 97, label: 'Нажимная плита караулки (стрелы)' });
+    setTile(51, y, 'flame_jet', 'outer_corridors', { label: 'Огнемётное сопло караулки' });
+    setTile(53, y, 'pressure_plate', 'outer_corridors', { trapZone: 97, label: 'Нажимная плита караулки (стрелы)' });
+  }
+  addTorch(47, 65, 'torch', 4);
+  addTorch(51, 65, 'torch', 5);
+  addTorch(55, 65, 'torch', 4);
+
+  // East Guard Chamber (loops back north into Southern Storerooms!)
+  fillRect(57, 59, 70, 70, 'stone_floor', 'storerooms', true);
+  setTile(60, 62, 'pillar', 'storerooms');
+  setTile(67, 62, 'pillar', 'storerooms');
+  setTile(60, 68, 'pillar', 'storerooms');
+  setTile(67, 68, 'pillar', 'storerooms');
+  setTile(64, 65, 'rubble', 'storerooms');
+  addTorch(63, 61, 'torch', 5);
+  addTorch(63, 68, 'torch', 5);
+  addTorch(69, 65, 'torch', 5);
+
+  // Walled loop passage up into Southern Storerooms (x = 62, y = 56..58)
+  fillRect(62, 56, 62, 58, 'stone_floor', 'storerooms', true);
+  setTile(62, 57, 'door_iron', 'storerooms', { label: 'Железная дверь (в кладовые)' });
+  addTorch(62, 58, 'torch', 4);
+
+  // =========================================================================
+  // WING B: «Восточные катакомбы» (East: x 95..108, y 23..66)
+  // =========================================================================
+  // Deep tunnel under secret room from East Guard Chamber (y = 64..66)
+  fillRect(71, 65, 75, 65, 'warren_floor', 'deep_warrens');
+  setTile(73, 65, 'door_iron', 'deep_warrens', { label: 'Дверь в катакомбы' });
+  fillRect(76, 64, 102, 66, 'warren_floor', 'deep_warrens');
+  addTorch(79, 65, 'torch', 5);
+  addTorch(86, 65, 'torch', 5);
+  addTorch(93, 65, 'torch', 5);
+  addTorch(100, 65, 'torch', 5);
+
+  // Vertical rise into Lower Catacombs
+  fillRect(100, 57, 102, 64, 'warren_floor', 'deep_warrens');
+
+  // Lower Catacombs Hall
+  fillRect(95, 46, 107, 56, 'warren_floor', 'deep_warrens');
+  setTile(98, 49, 'pillar', 'deep_warrens');
+  setTile(104, 49, 'pillar', 'deep_warrens');
+  setTile(98, 53, 'pillar', 'deep_warrens');
+  setTile(104, 53, 'pillar', 'deep_warrens');
+  setTile(101, 51, 'rubble', 'deep_warrens');
+  setTile(96, 54, 'rubble', 'deep_warrens');
+  setTile(96, 47, 'crate', 'deep_warrens', { lootSeed: 501, label: 'Ящик катакомб' });
+  addTorch(101, 47, 'torch', 5);
+  addTorch(101, 55, 'torch', 5);
+  addTorch(96, 51, 'torch', 4);
+  addTorch(106, 51, 'torch', 4);
+
+  // Full-width Poison-Dart Choke (trapZone 96)
+  fillRect(100, 39, 102, 45, 'warren_floor', 'deep_warrens');
+  for (let y = 40; y <= 44; y++) {
+    setTile(99, y, 'arrow_slit_wall', 'deep_warrens');
+    setTile(103, y, 'arrow_slit_wall', 'deep_warrens');
+  }
+  for (let x = 100; x <= 102; x++) {
+    setTile(x, 40, 'spike_trap', 'deep_warrens', { label: 'Шипы катакомб' });
+    setTile(x, 41, 'pressure_plate', 'deep_warrens', { trapZone: 96, label: 'Плита катакомб (ядовитые дротики)' });
+    setTile(x, 42, 'poison_vent', 'deep_warrens', { label: 'Ядовитая отдушина катакомб' });
+    setTile(x, 43, 'pressure_plate', 'deep_warrens', { trapZone: 96, label: 'Плита катакомб (ядовитые дротики)' });
+  }
+  addTorch(101, 42, 'torch', 4);
+
+  // Upper Catacombs Burial Crypt
+  fillRect(95, 28, 108, 38, 'warren_floor', 'deep_warrens');
+  setTile(98, 31, 'pillar', 'deep_warrens');
+  setTile(105, 31, 'pillar', 'deep_warrens');
+  setTile(98, 35, 'pillar', 'deep_warrens');
+  setTile(105, 35, 'pillar', 'deep_warrens');
+  setTile(101, 33, 'rubble', 'deep_warrens');
+  setTile(106, 36, 'rubble', 'deep_warrens');
+  setTile(96, 29, 'crate', 'deep_warrens', { lootSeed: 502, label: 'Древний саркофаг' });
+  setTile(107, 29, 'crate', 'deep_warrens', { lootSeed: 503, label: 'Забытый тайник' });
+  addTorch(96, 33, 'torch', 5);
+  addTorch(107, 33, 'torch', 5);
+  addTorch(101, 29, 'torch', 5);
+  addTorch(101, 37, 'torch', 4);
+
+  // Reliquary chamber north of Upper Crypt (framed wooden door)
+  setTile(101, 27, 'door_wood', 'deep_warrens', { label: 'Дверь усыпальницы' });
+  fillRect(99, 23, 104, 26, 'warren_floor', 'deep_warrens');
+  setTile(102, 24, 'crate', 'deep_warrens', { lootSeed: 504, label: 'Реликварий катакомб' });
+  addTorch(101, 25, 'mural', 5);
+
+  // =========================================================================
   // LIVING PATROLLING MONSTERS
   // =========================================================================
   const monsters: MonsterEntity[] = [
@@ -449,13 +646,13 @@ export function buildFloor1(difficulty: DifficultyId): {
       { x: 60, y: 48 },
       { x: 69, y: 48 },
     ]),
-    makeMonster('rat_store_2', 'big_rat', 67, 43, 'storerooms', difficulty, [
-      { x: 61, y: 43 },
-      { x: 69, y: 43 },
+    makeMonster('rat_store_2', 'big_rat', 60, 43, 'storerooms', difficulty, [
+      { x: 60, y: 43 },
+      { x: 63, y: 43 },
     ]),
-    makeMonster('rat_store_3', 'big_rat', 66, 53, 'storerooms', difficulty, [
-      { x: 61, y: 53 },
-      { x: 69, y: 53 },
+    makeMonster('rat_store_3', 'big_rat', 61, 54, 'storerooms', difficulty, [
+      { x: 61, y: 54 },
+      { x: 65, y: 54 },
     ]),
 
     // Sector IV Deep Warrens / Nest (tougher packs + Mature Rats!)
@@ -471,19 +668,90 @@ export function buildFloor1(difficulty: DifficultyId): {
       { x: 13, y: 19 },
       { x: 13, y: 27 },
     ]),
-    makeMonster('rat_warren_4', 'mature_rat', 16, 13, 'deep_warrens', difficulty, [
+    // Rat Den Cluster #2: Upper Nest near Ancient Mural (alpha + plague + 2× mature)
+    makeMonster('rat_warren_4', 'alpha_rat', 16, 13, 'deep_warrens', difficulty, [
       { x: 11, y: 14 },
       { x: 20, y: 12 },
     ]),
-    makeMonster('rat_warren_5', 'big_rat', 14, 15, 'deep_warrens', difficulty, [
+    makeMonster('rat_warren_5', 'plague_rat', 14, 15, 'deep_warrens', difficulty, [
       { x: 11, y: 11 },
       { x: 19, y: 16 },
     ]),
+    makeMonster('rat_warren_6', 'mature_rat', 19, 13, 'deep_warrens', difficulty, [
+      { x: 15, y: 11 },
+      { x: 21, y: 14 },
+    ]),
+    makeMonster('rat_warren_7', 'mature_rat', 12, 16, 'deep_warrens', difficulty, [
+      { x: 7, y: 16 },
+      { x: 17, y: 17 },
+    ]),
 
     // Boss Hall guard rat
-    makeMonster('rat_boss_path', 'mature_rat', 56, 26, 'outer_corridors', difficulty, [
+    makeMonster('rat_boss_path', 'armored_rat', 56, 26, 'outer_corridors', difficulty, [
       { x: 56, y: 21 },
       { x: 56, y: 32 },
+    ]),
+
+    // Wing A: «Забытая караулка» patrolling rats
+    makeMonster('rat_guard_1', 'big_rat', 39, 62, 'outer_corridors', difficulty, [
+      { x: 35, y: 62 },
+      { x: 43, y: 62 },
+    ]),
+    makeMonster('rat_guard_2', 'big_rat', 39, 68, 'outer_corridors', difficulty, [
+      { x: 35, y: 68 },
+      { x: 43, y: 68 },
+    ]),
+    makeMonster('rat_armory', 'mature_rat', 40, 76, 'outer_corridors', difficulty, [
+      { x: 36, y: 76 },
+      { x: 43, y: 74 },
+    ]),
+    // Rat Den Cluster #1: East Guard Chamber (armored + plague + 2× big_rat)
+    makeMonster('rat_guard_east_1', 'armored_rat', 63, 63, 'storerooms', difficulty, [
+      { x: 58, y: 63 },
+      { x: 69, y: 63 },
+    ]),
+    makeMonster('rat_guard_east_2', 'plague_rat', 63, 67, 'storerooms', difficulty, [
+      { x: 58, y: 67 },
+      { x: 69, y: 67 },
+    ]),
+    makeMonster('rat_guard_east_3', 'big_rat', 61, 60, 'storerooms', difficulty, [
+      { x: 58, y: 60 },
+      { x: 68, y: 60 },
+    ]),
+    makeMonster('rat_guard_east_4', 'big_rat', 65, 69, 'storerooms', difficulty, [
+      { x: 59, y: 69 },
+      { x: 69, y: 69 },
+    ]),
+
+    // Wing B: «Восточные катакомбы» patrolling rats
+    makeMonster('rat_tunnel', 'big_rat', 84, 65, 'deep_warrens', difficulty, [
+      { x: 77, y: 65 },
+      { x: 94, y: 65 },
+    ]),
+    makeMonster('rat_cata_low_1', 'big_rat', 101, 50, 'deep_warrens', difficulty, [
+      { x: 96, y: 50 },
+      { x: 106, y: 50 },
+    ]),
+    makeMonster('rat_cata_low_2', 'mature_rat', 101, 54, 'deep_warrens', difficulty, [
+      { x: 97, y: 54 },
+      { x: 106, y: 54 },
+    ]),
+    // Rat Den Cluster #3: Upper Catacombs guarding the Reliquary (alpha + armored + plague + mature)
+    makeMonster('rat_cata_up_1', 'armored_rat', 101, 35, 'deep_warrens', difficulty, [
+      { x: 96, y: 34 },
+      { x: 106, y: 34 },
+    ]),
+    makeMonster('rat_cata_up_2', 'alpha_rat', 101, 29, 'deep_warrens', difficulty, [
+      { x: 98, y: 29 },
+      { x: 104, y: 29 },
+    ]),
+    makeMonster('rat_cata_up_3', 'plague_rat', 102, 32, 'deep_warrens', difficulty, [
+      { x: 96, y: 32 },
+      { x: 107, y: 32 },
+    ]),
+    makeMonster('rat_cata_up_4', 'mature_rat', 100, 37, 'deep_warrens', difficulty, [
+      { x: 96, y: 37 },
+      { x: 105, y: 37 },
     ]),
 
     // Sector V: GIANT RAT BOSS!

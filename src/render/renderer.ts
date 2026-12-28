@@ -47,7 +47,7 @@ interface AmbientParticle {
   vy: number;
   life: number;
   maxLife: number;
-  kind: 'ember' | 'firefly' | 'sparkle' | 'smoke';
+  kind: 'ember' | 'firefly' | 'sparkle' | 'smoke' | 'poison_wisp';
   phase: number;
 }
 
@@ -70,6 +70,94 @@ interface LungeAnim {
   maxLife: number;
 }
 
+type WeaponVisualKind = 'sword' | 'dagger' | 'spear' | 'bow' | 'staff';
+
+interface WeaponAnim {
+  kind: 'slash' | 'stab' | 'thrust' | 'shoot' | 'cast' | 'swap' | 'melee_pending';
+  dirX: number;
+  dirY: number;
+  elapsed: number;
+  duration: number;
+  crit: boolean;
+  comboFlip: boolean;
+}
+
+interface ShieldAnim {
+  elapsed: number;
+  duration: number;
+}
+
+interface WeaponSpec {
+  assetKey: string;
+  gripX: number;
+  gripY: number;
+  restAngle: number;
+  handOffsetX: number;
+  handOffsetY: number;
+}
+
+const WEAPON_SPECS: Record<WeaponVisualKind, WeaponSpec> = {
+  sword: {
+    assetKey: 'weapon_sword',
+    gripX: 6.5,
+    gripY: 21.5,
+    restAngle: 0.22,
+    handOffsetX: 0,
+    handOffsetY: 0,
+  },
+  dagger: {
+    assetKey: 'weapon_dagger',
+    gripX: 6.5,
+    gripY: 17.5,
+    restAngle: 0.34,
+    handOffsetX: 0.5,
+    handOffsetY: 0.5,
+  },
+  spear: {
+    assetKey: 'weapon_spear',
+    gripX: 14,
+    gripY: 22,
+    restAngle: 0.42,
+    handOffsetX: -0.5,
+    handOffsetY: 0.5,
+  },
+  bow: {
+    assetKey: 'weapon_bow',
+    gripX: 15,
+    gripY: 14,
+    restAngle: 0,
+    handOffsetX: 1.0,
+    handOffsetY: -0.5,
+  },
+  staff: {
+    assetKey: 'weapon_staff',
+    gripX: 12,
+    gripY: 21,
+    restAngle: 0.1,
+    handOffsetX: 0.5,
+    handOffsetY: 0,
+  },
+};
+
+function resolveWeaponVisual(itemId: string): WeaponVisualKind {
+  if (itemId === 'iron_spear') return 'spear';
+  const kind = ITEMS[itemId]?.weaponKind;
+  if (kind === 'dagger') return 'dagger';
+  if (kind === 'bow') return 'bow';
+  if (kind === 'staff') return 'staff';
+  return 'sword';
+}
+
+function easeOutCubic(t: number): number {
+  const k = 1 - Math.max(0, Math.min(1, t));
+  return 1 - k * k * k;
+}
+
+function easeInOutQuad(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+}
+
 function isDungeonWall(kind: TileKind): boolean {
   return kind === 'wall' || kind === 'secret_wall' || kind === 'mural_wall' || kind === 'arrow_slit_wall';
 }
@@ -90,6 +178,16 @@ export class GameRenderer {
   private ambient: AmbientParticle[] = [];
   private visualPos = new Map<string, StepAnim>();
   private lunges = new Map<string, LungeAnim>();
+  private heroFacingDir: 1 | -1 = 1;
+  private heroWalkPhase = 0;
+  private stepParity: 1 | -1 = 1;
+  private lastActiveWeaponId: string | null | undefined = undefined;
+  private weaponAnim: WeaponAnim | null = null;
+  private shieldAnim: ShieldAnim | null = null;
+  private blockBlend = 0;
+  private comboToggle = false;
+  private lastAttackDir = { dx: 1, dy: 0 };
+  private bowNoStringCanvas: HTMLCanvasElement | null = null;
 
   private lightCanvas: HTMLCanvasElement;
   private lightCtx: CanvasRenderingContext2D | null;
@@ -126,11 +224,69 @@ export class GameRenderer {
 
   public consumeEvents(events: GameEvent[]) {
     for (const ev of events) {
-      if (ev.type === 'ATTACK' && ev.x !== undefined && ev.y !== undefined && ev.targetX !== undefined && ev.targetY !== undefined) {
-        const dx = Math.sign(ev.targetX - ev.x);
-        const dy = Math.sign(ev.targetY - ev.y);
-        if (dx !== 0 || dy !== 0) {
-          this.lunges.set('player', { dx, dy, life: 0.16, maxLife: 0.16 });
+      if (ev.type === 'MOVE') {
+        this.stepParity = this.stepParity === 1 ? -1 : 1;
+      } else if (ev.type === 'ATTACK' && ev.x !== undefined && ev.y !== undefined && ev.targetX !== undefined && ev.targetY !== undefined) {
+        const rawDx = ev.targetX - ev.x;
+        const rawDy = ev.targetY - ev.y;
+        const len = Math.hypot(rawDx, rawDy) || 1;
+        const dirX = rawDx / len;
+        const dirY = rawDy / len;
+        this.lastAttackDir = { dx: dirX, dy: dirY };
+        if (Math.sign(rawDx) !== 0) this.heroFacingDir = rawDx < 0 ? -1 : 1;
+
+        if (ev.text === 'bow') {
+          this.weaponAnim = {
+            kind: 'shoot',
+            dirX,
+            dirY,
+            elapsed: 0,
+            duration: 0.28,
+            crit: !!ev.crit,
+            comboFlip: false,
+          };
+          this.lunges.set('player', { dx: -dirX * 0.35, dy: -dirY * 0.35, life: 0.14, maxLife: 0.14 });
+        } else if (ev.text === 'cast') {
+          this.weaponAnim = {
+            kind: 'cast',
+            dirX,
+            dirY,
+            elapsed: 0,
+            duration: 0.3,
+            crit: !!ev.crit,
+            comboFlip: false,
+          };
+          this.lunges.set('player', { dx: dirX * 0.45, dy: dirY * 0.45, life: 0.16, maxLife: 0.16 });
+          for (let i = 0; i < 6; i++) {
+            const ang = Math.atan2(dirY, dirX) + (Math.random() - 0.5) * 0.9;
+            const spd = 1.1 + Math.random() * 1.8;
+            this.sparks.push({
+              x: ev.x + 0.5 + dirX * 0.35,
+              y: ev.y + 0.25 + dirY * 0.2,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 0.4,
+              color: i % 2 === 0 ? '#fff2b2' : '#eb3b49',
+              size: 2,
+              life: 0.22 + Math.random() * 0.16,
+              maxLife: 0.38,
+            });
+          }
+        } else {
+          const dx = Math.sign(rawDx);
+          const dy = Math.sign(rawDy);
+          if (dx !== 0 || dy !== 0) {
+            this.lunges.set('player', { dx, dy, life: 0.18, maxLife: 0.18 });
+          }
+          this.comboToggle = !this.comboToggle;
+          this.weaponAnim = {
+            kind: 'melee_pending',
+            dirX,
+            dirY,
+            elapsed: 0,
+            duration: 0.26,
+            crit: !!ev.crit,
+            comboFlip: this.comboToggle,
+          };
         }
       } else if (ev.type === 'DAMAGE' && ev.x !== undefined && ev.y !== undefined) {
         this.floats.push({
@@ -143,10 +299,14 @@ export class GameRenderer {
         });
         if (ev.entityId) this.flashes.push({ entityId: ev.entityId, timer: 0.14 });
         if ((ev.amount ?? 0) > 0) {
+          const baseAng =
+            ev.entityId === 'player'
+              ? (Math.random() - 0.5) * 1.4 - 0.5
+              : Math.atan2(this.lastAttackDir.dy, this.lastAttackDir.dx) + (this.comboToggle ? 0.28 : -0.28);
           this.slashes.push({
             x: ev.x,
             y: ev.y,
-            angle: (Math.random() - 0.5) * 1.4 - 0.5,
+            angle: baseAng,
             life: 0.18,
             maxLife: 0.18,
             crit: !!ev.crit,
@@ -190,6 +350,23 @@ export class GameRenderer {
             maxLife: 1.0,
           });
         }
+        if ((ev.type === 'BLOCK' || ev.type === 'DEFLECT') && ev.x !== undefined && ev.y !== undefined) {
+          this.shieldAnim = { elapsed: 0, duration: 0.24 };
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.random() - 0.5) * 2.2 - Math.PI * 0.5;
+            const spd = 1.0 + Math.random() * 1.9;
+            this.sparks.push({
+              x: ev.x + 0.5,
+              y: ev.y + 0.38,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 0.3,
+              color: i % 2 === 0 ? '#fff2b2' : '#a8b0bd',
+              size: 2,
+              life: 0.2 + Math.random() * 0.16,
+              maxLife: 0.36,
+            });
+          }
+        }
         if (ev.type === 'ENDURANCE') {
           this.shakeTime = 0.25;
           this.shakeIntensity = 5;
@@ -222,7 +399,36 @@ export class GameRenderer {
     return { x: tx, y: ty };
   }
 
-  private updateEntityVisual(id: string, tx: number, ty: number, dt: number, duration: number): StepAnim {
+  private spawnFootstepPuffs(x: number, y: number, tileKind?: TileKind) {
+    const isGrassOrDirt = tileKind === 'grass' || tileKind === 'dirt_path';
+    const isWater = tileKind === 'water_shallow' || tileKind === 'water_deep';
+    const c1 = isWater ? '#7cf0e4' : isGrassOrDirt ? '#8c7a62' : '#8d93a1';
+    const c2 = isWater ? '#b2fff5' : isGrassOrDirt ? '#6e5f4d' : '#686e7d';
+    const count = 3 + (Math.random() < 0.5 ? 1 : 0);
+    for (let i = 0; i < count; i++) {
+      const ang = Math.PI + (Math.random() - 0.5) * 1.8;
+      const spd = 0.25 + Math.random() * 0.55;
+      this.sparks.push({
+        x: x + 0.35 + Math.random() * 0.3,
+        y: y + 0.8 + (Math.random() - 0.5) * 0.08,
+        vx: Math.cos(ang) * spd * this.heroFacingDir,
+        vy: isWater ? -0.8 - Math.random() * 0.6 : -0.35 - Math.random() * 0.35,
+        color: i % 2 === 0 ? c1 : c2,
+        size: isWater ? 1.5 : 2,
+        life: 0.22 + Math.random() * 0.16,
+        maxLife: 0.38,
+      });
+    }
+  }
+
+  private updateEntityVisual(
+    id: string,
+    tx: number,
+    ty: number,
+    dt: number,
+    duration: number,
+    stepTileKind?: TileKind
+  ): StepAnim {
     let anim = this.visualPos.get(id);
     if (!anim || Math.hypot(tx - anim.toX, ty - anim.toY) > 2.2) {
       anim = { fromX: tx, fromY: ty, toX: tx, toY: ty, x: tx, y: ty, hop: 0, elapsed: duration, duration };
@@ -230,6 +436,9 @@ export class GameRenderer {
       return anim;
     }
     if (anim.toX !== tx || anim.toY !== ty) {
+      if (id === 'player') {
+        this.spawnFootstepPuffs(anim.toX, anim.toY, stepTileKind);
+      }
       anim.fromX = anim.x;
       anim.fromY = anim.y;
       anim.toX = tx;
@@ -263,7 +472,7 @@ export class GameRenderer {
         if (p.kind === 'firefly') {
           p.x += Math.sin(this.animTime * 1.4 + p.phase) * 0.25 * dt;
           p.y += Math.cos(this.animTime * 1.1 + p.phase) * 0.18 * dt;
-        } else if (p.kind === 'ember' || p.kind === 'smoke') {
+        } else if (p.kind === 'ember' || p.kind === 'smoke' || p.kind === 'poison_wisp') {
           p.x += Math.sin(this.animTime * 3.2 + p.phase) * 0.28 * dt;
         }
         if (p.life <= 0) p.active = false;
@@ -285,6 +494,22 @@ export class GameRenderer {
         p.vx = (Math.random() - 0.5) * 0.3;
         p.vy = -0.6 - Math.random() * 0.5;
         p.life = p.maxLife = 0.8 + Math.random() * 0.7;
+      } else if (t.kind === 'poison_vent') {
+        p.active = true;
+        p.kind = 'poison_wisp';
+        p.x = sx + 0.28 + Math.random() * 0.44;
+        p.y = sy + 0.42;
+        p.vx = (Math.random() - 0.5) * 0.14;
+        p.vy = -0.35 - Math.random() * 0.28;
+        p.life = p.maxLife = 0.9 + Math.random() * 0.7;
+      } else if (t.kind === 'flame_jet') {
+        p.active = true;
+        p.kind = 'ember';
+        p.x = sx + 0.32 + Math.random() * 0.36;
+        p.y = sy + 0.45;
+        p.vx = (Math.random() - 0.5) * 0.18;
+        p.vy = -0.5 - Math.random() * 0.42;
+        p.life = p.maxLife = 0.65 + Math.random() * 0.55;
       } else if (t.kind === 'water_shallow' || t.kind === 'water_deep') {
         p.active = true;
         p.kind = 'sparkle';
@@ -360,6 +585,59 @@ export class GameRenderer {
         l.life -= dt;
         if (l.life <= 0) this.lunges.delete(id);
       }
+      if (this.weaponAnim) {
+        this.weaponAnim.elapsed += dt;
+        if (this.weaponAnim.elapsed >= this.weaponAnim.duration) this.weaponAnim = null;
+      }
+      if (this.shieldAnim) {
+        this.shieldAnim.elapsed += dt;
+        if (this.shieldAnim.elapsed >= this.shieldAnim.duration) this.shieldAnim = null;
+      }
+    }
+
+    // Update hero horizontal facing & smooth block stance transition
+    if (state.player.facingX > 0) this.heroFacingDir = 1;
+    else if (state.player.facingX < 0) this.heroFacingDir = -1;
+    const blockingNow =
+      hasStatus(state.player.statuses, 'active_block') || hasStatus(state.player.statuses, 'deflection_ready');
+    this.blockBlend += ((blockingNow ? 1 : 0) - this.blockBlend) * Math.min(1, dt * 14);
+
+    // Detect active weapon swap/equip for draw animation
+    const curActive = getActiveWeapon(state.player);
+    const curWeaponId = curActive?.itemId ?? null;
+    if (this.lastActiveWeaponId === undefined) {
+      this.lastActiveWeaponId = curWeaponId;
+    } else if (curWeaponId !== this.lastActiveWeaponId) {
+      this.lastActiveWeaponId = curWeaponId;
+      if (curWeaponId) {
+        this.weaponAnim = {
+          kind: 'swap',
+          dirX: this.heroFacingDir,
+          dirY: 0,
+          elapsed: 0,
+          duration: 0.18,
+          crit: false,
+          comboFlip: false,
+        };
+      }
+    }
+
+    // Resolve melee_pending into the exact equipped weapon animation
+    if (this.weaponAnim && this.weaponAnim.kind === 'melee_pending') {
+      const vKind = curWeaponId ? resolveWeaponVisual(curWeaponId) : 'sword';
+      if (vKind === 'dagger') {
+        this.weaponAnim.kind = 'stab';
+        this.weaponAnim.duration = 0.19;
+      } else if (vKind === 'spear') {
+        this.weaponAnim.kind = 'thrust';
+        this.weaponAnim.duration = 0.24;
+      } else if (vKind === 'staff') {
+        this.weaponAnim.kind = 'cast';
+        this.weaponAnim.duration = 0.26;
+      } else {
+        this.weaponAnim.kind = 'slash';
+        this.weaponAnim.duration = 0.26;
+      }
     }
 
     const w = ctx.canvas.width;
@@ -371,7 +649,16 @@ export class GameRenderer {
     ctx.fillStyle = '#0c0b10';
     ctx.fillRect(0, 0, w, h);
 
-    const pVis = this.updateEntityVisual('player', state.player.x, state.player.y, dt, 0.21);
+    const pTileKind = state.tiles[state.player.y]?.[state.player.x]?.kind;
+    const pVis = this.updateEntityVisual('player', state.player.x, state.player.y, dt, 0.21, pTileKind);
+    if (pVis.hop > 0.02) {
+      this.heroWalkPhase = (this.heroWalkPhase + dt * 5.2) % 1;
+    } else if (this.heroWalkPhase > 0.001) {
+      this.heroWalkPhase = this.heroWalkPhase < 0.5
+        ? Math.max(0, this.heroWalkPhase - dt * 4.5)
+        : (this.heroWalkPhase + dt * 4.5) % 1;
+      if (this.heroWalkPhase > 0.99 || this.heroWalkPhase < 0.01) this.heroWalkPhase = 0;
+    }
     const targetCamX = pVis.x * step + step * 0.5 - w / 2;
     const targetCamY = pVis.y * step + step * 0.5 - h / 2;
     if (!this.camInit) {
@@ -526,7 +813,9 @@ export class GameRenderer {
           }
           // Y-sorted tall props drawn in Pass 4; flat/low props drawn right here
           if (t.kind !== 'tree' && t.kind !== 'lantern' && t.kind !== 'fence') {
-            propKey = t.kind === 'bush' ? `bush_${t.variant % 2}` : t.kind;
+            if (t.kind === 'bush') propKey = `bush_${t.variant % 2}`;
+            else if (t.kind === 'spike_trap') propKey = t.trapTriggered ? 'spike_trap_armed' : 'spike_trap';
+            else propKey = t.kind;
           }
         }
 
@@ -832,11 +1121,36 @@ export class GameRenderer {
           const shadowScale = 1 - mVis.hop * 0.18;
           const flashing = this.flashes.some((f) => f.entityId === mon.id);
 
+          const isPlagueRat = mon.defId === 'plague_rat';
+          const isArmoredRat = mon.defId === 'armored_rat';
+          const isAlphaRat = mon.defId === 'alpha_rat';
+          const monScale = isAlphaRat ? 1.28 : isArmoredRat ? 1.16 : isPlagueRat ? 1.06 : 1;
+
           if (mon.isBoss && mon.phase === 2) {
             ctx.strokeStyle = `rgba(235, 59, 73, ${0.55 + Math.sin(this.animTime * 10) * 0.3})`;
             ctx.lineWidth = 3;
             ctx.beginPath();
             ctx.ellipse(px + step / 2, py + step - 2 * this.scale, 24 * this.scale, 10 * this.scale, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (isPlagueRat) {
+            const pPulse = 0.38 + Math.sin(this.animTime * 5.2) * 0.18;
+            ctx.strokeStyle = `rgba(93, 184, 70, ${pPulse.toFixed(2)})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(px + step / 2, py + step - 3 * this.scale, 13 * this.scale, 5.5 * this.scale, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (isArmoredRat) {
+            ctx.strokeStyle = 'rgba(168, 176, 189, 0.45)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(px + step / 2, py + step - 3 * this.scale, 14 * this.scale, 5.8 * this.scale, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (isAlphaRat) {
+            const aPulse = 0.55 + Math.sin(this.animTime * 6.8) * 0.22;
+            ctx.strokeStyle = `rgba(235, 59, 73, ${aPulse.toFixed(2)})`;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(px + step / 2, py + step - 2.5 * this.scale, 16.5 * this.scale, 6.8 * this.scale, 0, 0, Math.PI * 2);
             ctx.stroke();
           }
 
@@ -845,8 +1159,8 @@ export class GameRenderer {
           ctx.ellipse(
             px + step / 2,
             py + step - 3 * this.scale,
-            (mon.isBoss ? 18 : 10) * this.scale * shadowScale,
-            (mon.isBoss ? 6 : 4) * this.scale * shadowScale,
+            (mon.isBoss ? 18 : 10 * monScale) * this.scale * shadowScale,
+            (mon.isBoss ? 6 : 4 * monScale) * this.scale * shadowScale,
             0,
             0,
             Math.PI * 2
@@ -856,8 +1170,12 @@ export class GameRenderer {
           const sprKey = flashing ? `${mon.spriteKey}_flash` : mon.spriteKey;
           const img = assets.get(sprKey) ?? assets.get(mon.spriteKey);
           const crouch = mon.telegraph ? 2 * this.scale : 0;
-          const dw = mon.isBoss ? 64 * this.scale : step;
-          const dh = mon.isBoss ? 64 * this.scale : mon.isDummy || mon.isNpcSpar ? 48 * this.scale : step;
+          const dw = mon.isBoss ? 64 * this.scale : Math.round(step * monScale);
+          const dh = mon.isBoss
+            ? 64 * this.scale
+            : mon.isDummy || mon.isNpcSpar
+              ? 48 * this.scale
+              : Math.round(step * monScale);
           if (img) {
             ctx.drawImage(img, px - (dw - step) / 2, py + step - dh + crouch - hopPx - (mon.telegraph ? 0 : idleBob), dw, dh);
           }
@@ -905,74 +1223,11 @@ export class GameRenderer {
       });
     }
 
-    // Hero Player (real recolored Stoneshard pixel hero with footstep hop & melee lunge!)
+    // Hero Player (real recolored pixel hero with facing mirror, hand-anchored weapon & combat animations!)
     items.push({
       sortY: pVis.y + 0.55,
       draw: () => {
-        const lunge = this.getLungeOffset('player');
-        const px = pVis.x * step + offX + lunge.ox;
-        const py = pVis.y * step + offY + lunge.oy;
-        const hopPx = Math.round(pVis.hop * 3.5 * this.scale);
-        const idleBob = pVis.hop > 0.02 ? 0 : breathe;
-        const shadowScale = 1 - pVis.hop * 0.2;
-        const flashing = this.flashes.some((f) => f.entityId === 'player');
-
-        ctx.fillStyle = 'rgba(11, 10, 14, 0.55)';
-        ctx.beginPath();
-        ctx.ellipse(
-          px + step / 2,
-          py + step - 4 * this.scale,
-          10 * this.scale * shadowScale,
-          4 * this.scale * shadowScale,
-          0,
-          0,
-          Math.PI * 2
-        );
-        ctx.fill();
-
-        const spriteTop = py + step - 48 * this.scale - hopPx - idleBob;
-        if (state.player.appearance) {
-          drawHeroMapSprite(
-            ctx,
-            state.player.appearance,
-            px,
-            spriteTop,
-            step,
-            48 * this.scale,
-            flashing
-          );
-        } else {
-          const img = assets.get(flashing ? 'hero_body_flash' : 'hero_body');
-          if (img) ctx.drawImage(img, px, spriteTop, step, 48 * this.scale);
-        }
-
-        if (state.player.equipment.offHand?.itemId === 'heavy_tower_shield' || state.player.equipment.offHand?.itemId === 'wooden_shield') {
-          const sh = assets.get('weapon_shield');
-          if (sh) ctx.drawImage(sh, px - 5 * this.scale, py - 4 * this.scale - hopPx - idleBob, 20 * this.scale, 20 * this.scale);
-        }
-
-        const active = getActiveWeapon(state.player);
-        if (active) {
-          const kind = ITEMS[active.itemId]?.weaponKind;
-          const wKey = kind === 'bow' ? 'weapon_bow' : kind === 'staff' ? 'weapon_staff' : 'weapon_sword';
-          const wImg = assets.get(wKey);
-          if (wImg) ctx.drawImage(wImg, px + 14 * this.scale, py - 6 * this.scale - hopPx - idleBob, 20 * this.scale, 20 * this.scale);
-        }
-
-        if (hasStatus(state.player.statuses, 'active_block')) {
-          ctx.strokeStyle = '#a8b0bd';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(px + 2, py + 2, step - 4, step - 4);
-        } else if (hasStatus(state.player.statuses, 'endurance_invuln')) {
-          ctx.strokeStyle = '#fff2b2';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(px + 1, py + 1, step - 2, step - 2);
-        } else if (state.player.dive.active) {
-          ctx.fillStyle = 'rgba(50, 181, 184, 0.45)';
-          ctx.beginPath();
-          ctx.arc(px + step / 2, py + step / 2, 16 * this.scale, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        this.drawHeroWithGear(ctx, state, pVis, offX, offY, step, breathe);
       },
     });
 
@@ -1188,6 +1443,9 @@ export class GameRenderer {
       } else if (p.kind === 'smoke') {
         ctx.fillStyle = `rgba(165, 158, 172, ${(alpha * 0.24).toFixed(2)})`;
         ctx.fillRect(px, py, 3 * this.scale, 3 * this.scale);
+      } else if (p.kind === 'poison_wisp') {
+        ctx.fillStyle = `rgba(118, 224, 94, ${(alpha * 0.62).toFixed(2)})`;
+        ctx.fillRect(px, py, 2 * this.scale, 2 * this.scale);
       }
     }
 
@@ -1229,6 +1487,339 @@ export class GameRenderer {
       grad.addColorStop(1, 'rgba(8, 7, 14, 0.34)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
+    }
+  }
+
+  private getBowNoStringCanvas(img: HTMLImageElement): HTMLCanvasElement {
+    if (this.bowNoStringCanvas) return this.bowNoStringCanvas;
+    const off = document.createElement('canvas');
+    off.width = img.width;
+    off.height = img.height;
+    const g = off.getContext('2d');
+    if (g) {
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img, 0, 0);
+      // Clear the straight taut string column (x <= 9, y = 6..21) without touching curved wooden limbs
+      g.clearRect(0, 6, 10, 16);
+    }
+    this.bowNoStringCanvas = off;
+    return off;
+  }
+
+  private drawHeroWithGear(
+    ctx: CanvasRenderingContext2D,
+    state: GameState,
+    pVis: StepAnim,
+    offX: number,
+    offY: number,
+    step: number,
+    breathe: number
+  ) {
+    const s = this.scale;
+    const lunge = this.getLungeOffset('player');
+    const px = pVis.x * step + offX + lunge.ox;
+    const py = pVis.y * step + offY + lunge.oy;
+    const hopPx = Math.round(pVis.hop * 2.2 * s);
+    const idleBob = pVis.hop > 0.02 ? 0 : breathe;
+    const shadowScale = 1 - pVis.hop * 0.2;
+    const flashing = this.flashes.some((f) => f.entityId === 'player');
+    const walking = pVis.hop > 0.02;
+
+    // Grounded contact shadow
+    ctx.fillStyle = 'rgba(11, 10, 14, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(
+      px + step / 2,
+      py + step - 4 * s,
+      10 * s * shadowScale,
+      4 * s * shadowScale,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    const spriteTop = py + step - 48 * s - hopPx - idleBob;
+    const strideTilt = walking ? this.stepParity * pVis.hop * 0.055 : 0;
+
+    ctx.save();
+    // Pivot around hero feet, apply gentle stride tilt and horizontal facing mirror
+    ctx.translate(px + 16 * s, spriteTop + 46 * s);
+    ctx.rotate(strideTilt);
+    ctx.scale(this.heroFacingDir, 1);
+    ctx.translate(0, -46 * s);
+    ctx.imageSmoothingEnabled = false;
+
+    // Hero body drawn centered at local x = -16..+16
+    if (state.player.appearance) {
+      drawHeroMapSprite(ctx, state.player.appearance, -16 * s, 0, 32 * s, 48 * s, flashing, this.heroWalkPhase, walking);
+    } else {
+      const img = assets.get(flashing ? 'hero_body_flash' : 'hero_body');
+      if (img) ctx.drawImage(img, -16 * s, 0, 32 * s, 48 * s);
+    }
+
+    // Active weapon anchored to front hand (pixel 25, 27.5 in 32x48 hero_body -> local 9, 27.5)
+    const active = getActiveWeapon(state.player);
+    if (active) {
+      const vKind = resolveWeaponVisual(active.itemId);
+      const spec = WEAPON_SPECS[vKind];
+      const wImg = assets.get(spec.assetKey);
+      if (wImg) {
+        const swayAmp = walking ? 0.12 : 0.05;
+        const sway = Math.sin(this.animTime * (walking ? 9.5 : 2.6)) * swayAmp;
+        const bobY = walking ? -pVis.hop * 0.8 * s : Math.sin(this.animTime * 2.6 - 0.6) * 0.6 * s;
+
+        let handX = (9 + spec.handOffsetX) * s;
+        let handY = (27.5 + spec.handOffsetY) * s + bobY;
+        let angle = spec.restAngle + sway;
+        let drawBowAmt = 0;
+        let staffFlare = 0;
+        let trailSlash: { t: number; crit: boolean; flip: boolean; dirY: number } | null = null;
+        let thrustStreak = 0;
+
+        const anim = this.weaponAnim;
+        if (anim) {
+          const t = Math.min(1, anim.elapsed / Math.max(0.01, anim.duration));
+          const localDirX = anim.dirX * this.heroFacingDir;
+          const localDirY = anim.dirY;
+          const aimAng = Math.atan2(localDirY, Math.abs(localDirX) < 0.01 && Math.abs(localDirY) < 0.01 ? 1 : localDirX);
+
+          if (anim.kind === 'slash' && vKind === 'sword') {
+            const flip = anim.comboFlip ? -1 : 1;
+            const aimTilt = Math.max(-0.55, Math.min(0.55, localDirY * 0.55));
+            if (t < 0.24) {
+              const p = easeOutCubic(t / 0.24);
+              angle = spec.restAngle + aimTilt - p * 1.15 * flip;
+              handX -= p * 2.2 * s;
+              handY -= p * 2.8 * s * flip;
+            } else if (t < 0.56) {
+              const p = easeOutCubic((t - 0.24) / 0.32);
+              angle = spec.restAngle + aimTilt + (-1.15 + p * 2.75) * flip;
+              handX += Math.sin(p * Math.PI) * 4.2 * s;
+              handY += (localDirY * 2.2 + (p - 0.3) * 1.5 * flip) * s;
+            } else {
+              const p = easeInOutQuad((t - 0.56) / 0.44);
+              angle = spec.restAngle + aimTilt * (1 - p) + 1.6 * flip * (1 - p);
+              handX += (1 - p) * 1.2 * s;
+            }
+            if (t >= 0.2 && t <= 0.68) {
+              trailSlash = { t: (t - 0.2) / 0.48, crit: anim.crit, flip: anim.comboFlip, dirY: aimTilt };
+            }
+          } else if (anim.kind === 'stab' && vKind === 'dagger') {
+            const aim = aimAng + Math.PI / 4;
+            if (t < 0.28) {
+              const p = easeOutCubic(t / 0.28);
+              angle = spec.restAngle + (aim - spec.restAngle) * p - p * 0.2;
+              handX -= p * 2.0 * s;
+            } else if (t < 0.58) {
+              const p = easeOutCubic((t - 0.28) / 0.3);
+              angle = aim;
+              handX += (-2 + p * 9.5) * s;
+              handY += localDirY * p * 4.5 * s;
+              thrustStreak = 1 - p * 0.6;
+            } else {
+              const p = easeInOutQuad((t - 0.58) / 0.42);
+              angle = aim + (spec.restAngle - aim) * p;
+              handX += (1 - p) * 7.5 * s;
+              handY += localDirY * (1 - p) * 4.5 * s;
+            }
+          } else if (anim.kind === 'thrust' && vKind === 'spear') {
+            const aim = aimAng + Math.PI / 4;
+            const c = Math.cos(aimAng);
+            const sn = Math.sin(aimAng);
+            if (t < 0.25) {
+              const p = easeOutCubic(t / 0.25);
+              angle = spec.restAngle + (aim - spec.restAngle) * p;
+              handX -= c * p * 4.0 * s;
+              handY -= sn * p * 2.5 * s;
+            } else if (t < 0.55) {
+              const p = easeOutCubic((t - 0.25) / 0.3);
+              angle = aim;
+              const ext = -4 + p * 14.5;
+              handX += c * ext * s;
+              handY += sn * ext * s;
+              thrustStreak = 1 - Math.abs(p - 0.5) * 1.4;
+            } else {
+              const p = easeInOutQuad((t - 0.55) / 0.45);
+              angle = aim + (spec.restAngle - aim) * p;
+              const ext = (1 - p) * 10.5;
+              handX += c * ext * s;
+              handY += sn * ext * s;
+            }
+          } else if (anim.kind === 'shoot' && vKind === 'bow') {
+            angle = Math.max(-1.0, Math.min(1.0, aimAng));
+            if (t < 0.42) {
+              drawBowAmt = easeOutCubic(t / 0.42);
+              handX += drawBowAmt * 2.5 * s;
+            } else if (t < 0.65) {
+              const p = (t - 0.42) / 0.23;
+              drawBowAmt = (1 - p) * 0.2;
+              handX += (2.5 - Math.sin(p * Math.PI) * 2.4) * s;
+            } else {
+              const p = easeInOutQuad((t - 0.65) / 0.35);
+              angle = angle * (1 - p);
+              handX += (1 - p) * 1.2 * s;
+            }
+          } else if (anim.kind === 'cast' && vKind === 'staff') {
+            if (t < 0.35) {
+              const p = easeOutCubic(t / 0.35);
+              angle = spec.restAngle + p * 0.38;
+              handX += p * 3.0 * s;
+              handY -= p * 3.5 * s;
+              staffFlare = p;
+            } else {
+              const p = easeInOutQuad((t - 0.35) / 0.65);
+              angle = spec.restAngle + 0.38 * (1 - p);
+              handX += 3.0 * (1 - p) * s;
+              handY -= 3.5 * (1 - p) * s;
+              staffFlare = 1 - p;
+            }
+          } else if (anim.kind === 'swap') {
+            const p = easeOutCubic(t);
+            angle = spec.restAngle - (1 - p) * 0.7;
+            handY -= (1 - p) * 4.5 * s;
+          }
+        }
+
+        // Sword smear arc behind the blade during strike
+        if (trailSlash) {
+          ctx.save();
+          ctx.translate(handX, handY);
+          ctx.rotate(spec.restAngle + trailSlash.dirY);
+          const alpha = Math.sin(trailSlash.t * Math.PI) * 0.75;
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = trailSlash.crit ? '#fff2b2' : '#dce2ea';
+          ctx.lineWidth = (trailSlash.crit ? 4.5 : 3) * s;
+          ctx.beginPath();
+          if (!trailSlash.flip) {
+            ctx.arc(0, 0, 17 * s, -1.65 + trailSlash.t * 0.85, 0.35 + trailSlash.t * 0.75);
+          } else {
+            ctx.arc(0, 0, 17 * s, -0.4 - trailSlash.t * 0.75, 1.5 - trailSlash.t * 0.85);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Draw weapon sprite pivoted cleanly at its grip pixel
+        ctx.save();
+        ctx.translate(handX, handY);
+        ctx.rotate(angle);
+
+        if (vKind === 'bow' && drawBowAmt > 0.04) {
+          const bowNoStr = this.getBowNoStringCanvas(wImg);
+          ctx.drawImage(bowNoStr, -spec.gripX * s, -spec.gripY * s, wImg.width * s, wImg.height * s);
+          // Dynamic pulled bowstring + nocked arrow
+          const strTopX = (8 - spec.gripX) * s;
+          const strTopY = (4 - spec.gripY) * s;
+          const strBotY = (24 - spec.gripY) * s;
+          const pullX = strTopX - drawBowAmt * 7 * s;
+          const midY = (14 - spec.gripY) * s;
+
+          ctx.strokeStyle = '#dcc8a2';
+          ctx.lineWidth = Math.max(1, s * 0.8);
+          ctx.beginPath();
+          ctx.moveTo(strTopX, strTopY);
+          ctx.lineTo(pullX, midY);
+          ctx.lineTo(strTopX, strBotY);
+          ctx.stroke();
+
+          // Nocked arrow shaft & tip
+          ctx.fillStyle = '#b89c74';
+          ctx.fillRect(pullX, midY - 0.5 * s, (14 - drawBowAmt * 2.5) * s, s);
+          ctx.fillStyle = '#dce2ea';
+          ctx.fillRect(pullX + (13 - drawBowAmt * 2.5) * s, midY - 1 * s, 2 * s, 2 * s);
+        } else {
+          ctx.drawImage(wImg, -spec.gripX * s, -spec.gripY * s, wImg.width * s, wImg.height * s);
+        }
+
+        // Subtle animated ember glow on Staff of Flame crystal tip
+        if (vKind === 'staff') {
+          const tipX = (18 - spec.gripX) * s;
+          const tipY = (5 - spec.gripY) * s;
+          const pulse = 0.28 + Math.sin(this.animTime * 6.5) * 0.1 + staffFlare * 0.55;
+          const rad = (7 + staffFlare * 11) * s;
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          const grad = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, rad);
+          grad.addColorStop(0, `rgba(255, 242, 178, ${Math.min(0.95, pulse + 0.25)})`);
+          grad.addColorStop(0.45, `rgba(235, 90, 55, ${pulse * 0.7})`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, rad, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Sharp thrust flash streak at spear/dagger tip
+        if (thrustStreak > 0.05) {
+          const isSpear = vKind === 'spear';
+          const tipX = (isSpear ? 33 - spec.gripX : 18 - spec.gripX) * s;
+          const tipY = (isSpear ? 3 - spec.gripY : 6 - spec.gripY) * s;
+          ctx.save();
+          ctx.globalAlpha = thrustStreak * 0.85;
+          ctx.strokeStyle = '#fff4e0';
+          ctx.lineWidth = 2 * s;
+          ctx.beginPath();
+          ctx.moveTo(tipX - 8 * s, tipY + 8 * s);
+          ctx.lineTo(tipX + 4 * s, tipY - 4 * s);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        // Crisp 2x2 clenched fist / glove wrap directly over the grip so the hand truly holds the weapon
+        const hasGloves = !!state.player.equipment.gloves;
+        const fistColor = hasGloves ? '#5c3e2b' : state.player.appearance?.skinTone ?? '#c99672';
+        ctx.fillStyle = '#14121a';
+        ctx.fillRect(handX - 2 * s, handY - 2 * s, 4 * s, 4 * s);
+        ctx.fillStyle = fistColor;
+        ctx.fillRect(handX - 1 * s, handY - 1 * s, 2 * s, 2 * s);
+      }
+    }
+
+    // Off-hand shield anchored to near forearm (local -6.5, 26.5) with smooth block raise & impact recoil
+    const offItem = state.player.equipment.offHand?.itemId;
+    if (offItem === 'heavy_tower_shield' || offItem === 'wooden_shield') {
+      const shKey = offItem === 'heavy_tower_shield' ? 'weapon_shield_tower' : 'weapon_shield_wood';
+      const sh = assets.get(shKey) ?? assets.get('weapon_shield');
+      if (sh) {
+        let recoil = 0;
+        if (this.shieldAnim) {
+          const st = Math.min(1, this.shieldAnim.elapsed / this.shieldAnim.duration);
+          recoil = Math.sin(st * Math.PI) * 3.2 * s;
+        }
+        const shX = (-6.5 + this.blockBlend * 8.0) * s - recoil;
+        const shY = (26.5 - this.blockBlend * 2.0) * s - (walking ? pVis.hop * 0.6 * s : 0);
+        const shRot = -0.06 + this.blockBlend * 0.08 + (recoil > 0 ? -0.14 : 0);
+        const shScale = 1 + this.blockBlend * 0.08;
+
+        ctx.save();
+        ctx.translate(shX, shY);
+        ctx.rotate(shRot);
+        ctx.scale(shScale, shScale);
+        ctx.drawImage(sh, (-sh.width / 2) * s, (-sh.height / 2) * s, sh.width * s, sh.height * s);
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+
+    // Status aura overlays (unflipped world coords)
+    if (hasStatus(state.player.statuses, 'active_block')) {
+      ctx.strokeStyle = 'rgba(200, 210, 224, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + 2, py + 2, step - 4, step - 4);
+    } else if (hasStatus(state.player.statuses, 'endurance_invuln')) {
+      ctx.strokeStyle = '#fff2b2';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(px + 1, py + 1, step - 2, step - 2);
+    } else if (state.player.dive.active) {
+      ctx.fillStyle = 'rgba(50, 181, 184, 0.45)';
+      ctx.beginPath();
+      ctx.arc(px + step / 2, py + step / 2, 16 * s, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 }

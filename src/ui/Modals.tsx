@@ -1,11 +1,12 @@
+import { useEffect, useRef, useState } from 'react';
 import { ITEMS } from '../content/items.ts';
 import { DORMANT_FLOOR1_SKILL_IDS, SKILLS, TITLES } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
 import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL } from '../core/combat/stats.ts';
-import { getAvailableGuides, getVisibleCommunityPosts } from '../core/narrative/community.ts';
 import { getDialogueNodeFiltered } from '../core/engine/engine.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { HeroPortraitCanvas } from './CharacterCreationModal.tsx';
+import { SkillIcon } from './SkillIcon.tsx';
 import type { GameState } from '../core/types/index.ts';
 
 function ModalBackdrop({ children, onClose }: { children: React.ReactNode; onClose?: () => void }) {
@@ -209,10 +210,42 @@ export function InventoryModal({ game }: { game: GameState }) {
 }
 
 export function SkillsModal({ game }: { game: GameState }) {
-  const { setModal } = useGameStore();
+  const { setModal, sendCommand } = useGameStore();
   const entries = Object.entries(game.player.skills);
   const unlocked = entries.filter(([, s]) => s.status === 'unlocked' || s.status === 'absorbed');
   const budding = entries.filter(([, s]) => s.status === 'budding');
+
+  const rawSlots = game.player.equippedActiveSkills ?? [null, null, null];
+  const equippedSlots: [string | null, string | null, string | null] = [
+    rawSlots[0] ?? null,
+    rawSlots[1] ?? null,
+    rawSlots[2] ?? null,
+  ];
+
+  const getModeMeta = (mode: 'passive' | 'active' | 'hybrid') => {
+    if (mode === 'active') {
+      return {
+        label: 'Активный',
+        color: '#7cf0e4',
+        border: '#3c9aa0',
+        bg: 'rgba(27, 110, 120, 0.28)',
+      };
+    }
+    if (mode === 'hybrid') {
+      return {
+        label: 'Пассивный + Активный',
+        color: '#f7d469',
+        border: '#d4932a',
+        bg: 'rgba(212, 147, 42, 0.16)',
+      };
+    }
+    return {
+      label: 'Пассивный',
+      color: '#93c9a7',
+      border: '#4f7a62',
+      bg: 'rgba(62, 102, 79, 0.22)',
+    };
+  };
 
   return (
     <ModalBackdrop onClose={() => setModal('none')}>
@@ -226,6 +259,107 @@ export function SkillsModal({ game }: { game: GameState }) {
           </button>
         </div>
 
+        {/* Equipped Active Bar Strip */}
+        <div
+          style={{
+            marginBottom: 14,
+            padding: '10px 12px',
+            background: 'linear-gradient(180deg, rgba(16, 22, 32, 0.92) 0%, rgba(12, 11, 18, 0.95) 100%)',
+            border: '1px solid rgba(212, 147, 42, 0.45)',
+            borderRadius: 3,
+          }}
+        >
+          <div
+            className="font-ui"
+            style={{
+              fontSize: 11.5,
+              fontWeight: 700,
+              letterSpacing: '0.07em',
+              color: '#f7d469',
+              marginBottom: 8,
+            }}
+          >
+            АКТИВНАЯ ПАНЕЛЬ (макс. 3 слота)
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+            {([0, 1, 2] as const).map((slotIndex) => {
+              const slotSkillId = equippedSlots[slotIndex];
+              const slotDef = slotSkillId ? SKILLS[slotSkillId] : null;
+              return (
+                <div
+                  key={slotIndex}
+                  style={{
+                    minHeight: 54,
+                    padding: '7px 9px',
+                    borderRadius: 3,
+                    background: slotDef ? '#14121a' : 'rgba(14, 13, 20, 0.55)',
+                    border: slotDef ? '1px solid #b88d42' : '1px dashed #3d4854',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 9,
+                  }}
+                >
+                  <span
+                    className="font-ui"
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 800,
+                      color: slotDef ? '#f7d469' : '#7a8594',
+                      flexShrink: 0,
+                    }}
+                  >
+                    [{slotIndex + 1}]
+                  </span>
+                  {slotDef && slotSkillId ? (
+                    <>
+                      <SkillIcon skillId={slotSkillId} size={32} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          className="font-display"
+                          style={{
+                            fontSize: 13.5,
+                            color: '#fff4d0',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {slotDef.name}
+                        </div>
+                        {slotDef.manaCost > 0 && (
+                          <div className="font-ui" style={{ fontSize: 11, color: '#84f0e6' }}>
+                            {slotDef.manaCost} MP
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-stone font-ui"
+                        onClick={() => sendCommand({ type: 'SET_ACTIVE_SKILL_SLOT', slotIndex, skillId: null })}
+                        style={{
+                          padding: '3px 7px',
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                          color: '#ff9d96',
+                          borderColor: '#6b363c',
+                        }}
+                      >
+                        Снять
+                      </button>
+                    </>
+                  ) : (
+                    <span className="font-ui" style={{ fontSize: 11.5, lineHeight: 1.3, color: '#87919e' }}>
+                      Пусто — выберите активный навык ниже
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         {unlocked.length === 0 && budding.length === 0 && (
           <p style={{ color: '#cbbba0', fontSize: 14, lineHeight: 1.55 }}>
             Пока ни одно умение не пробудилось. Экспериментируйте в бою: наблюдайте за крысами, держите блок, исследуйте стены и глубины Источника жизни.
@@ -236,28 +370,117 @@ export function SkillsModal({ game }: { game: GameState }) {
           {unlocked.map(([id, prog]) => {
             const def = SKILLS[id];
             if (!def) return null;
+            const modeMeta = getModeMeta(def.skillMode);
+            const isSlottable = def.skillMode === 'active' || def.skillMode === 'hybrid';
             return (
               <div
                 key={id}
                 style={{
                   padding: 12,
                   background: '#14121a',
-                  border: `1px solid ${def.category === 'supreme' ? '#f5cc53' : def.dormantForDeeperFloors ? '#3c9aa0' : '#5c5550'}`,
-                  borderRadius: 2,
+                  border: `1px solid ${def.category === 'supreme' ? '#f5cc53' : isSlottable ? '#3c9aa0' : '#524b4c'}`,
+                  borderRadius: 3,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 7,
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                  <span className="font-display" style={{ fontSize: 16, color: def.category === 'supreme' ? '#f7d469' : '#fff4d0' }}>
-                    {def.name}
-                  </span>
-                  <span className="font-ui" style={{ fontSize: 12, fontWeight: 600, color: prog.status === 'absorbed' ? '#e5a93c' : '#84f0e6' }}>
-                    {prog.status === 'absorbed' ? 'Интегрирован' : `${prog.mastery}%`}
-                  </span>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <SkillIcon skillId={id} size={36} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                      <span className="font-display" style={{ fontSize: 16, color: def.category === 'supreme' ? '#f7d469' : '#fff4d0' }}>
+                        {def.name}
+                      </span>
+                      <span className="font-ui" style={{ fontSize: 12, fontWeight: 600, color: prog.status === 'absorbed' ? '#e5a93c' : '#84f0e6', flexShrink: 0 }}>
+                        {prog.status === 'absorbed' ? 'Интегрирован' : `${prog.mastery}%`}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                      <span
+                        className="font-ui"
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          padding: '1px 7px',
+                          borderRadius: 2,
+                          color: modeMeta.color,
+                          border: `1px solid ${modeMeta.border}`,
+                          background: modeMeta.bg,
+                        }}
+                      >
+                        {modeMeta.label}
+                      </span>
+                      {isSlottable && def.manaCost > 0 && (
+                        <span className="font-ui" style={{ fontSize: 11, color: '#8cf2e8', fontWeight: 600 }}>
+                          {def.manaCost} MP
+                        </span>
+                      )}
+                      {isSlottable && def.cooldownTurns > 0 && (
+                        <span className="font-ui" style={{ fontSize: 11, color: '#b5a892' }}>
+                          КД {def.cooldownTurns} х.
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <p style={{ fontSize: 13, lineHeight: 1.48, color: '#d6c8ad', margin: '6px 0' }}>{def.description}</p>
-                {def.dormantForDeeperFloors && def.deeperFloorNote && (
-                  <div style={{ fontSize: 12, color: '#84f0e6', borderTop: '1px solid #2c2933', paddingTop: 5, marginTop: 5 }}>
-                    ★ Ценно на глубоких этажах: {def.deeperFloorNote}
+
+                <p style={{ fontSize: 13, lineHeight: 1.48, color: '#d6c8ad', margin: 0 }}>{def.description}</p>
+
+                {def.activeDescription && (
+                  <div
+                    className="font-ui"
+                    style={{
+                      fontSize: 12,
+                      lineHeight: 1.42,
+                      color: '#8cf2e8',
+                      padding: '5px 8px',
+                      background: 'rgba(27, 110, 120, 0.16)',
+                      borderLeft: '2px solid #48c4d6',
+                      borderRadius: 2,
+                    }}
+                  >
+                    {def.activeDescription}
+                  </div>
+                )}
+
+                {isSlottable && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
+                    <span className="font-ui" style={{ fontSize: 11.5, color: '#b5a892', marginRight: 2 }}>
+                      Слот:
+                    </span>
+                    {([0, 1, 2] as const).map((sIdx) => {
+                      const isEquippedHere = equippedSlots[sIdx] === id;
+                      return (
+                        <button
+                          key={sIdx}
+                          type="button"
+                          className="btn-stone font-ui"
+                          onClick={() =>
+                            sendCommand({
+                              type: 'SET_ACTIVE_SKILL_SLOT',
+                              slotIndex: sIdx,
+                              skillId: isEquippedHere ? null : id,
+                            })
+                          }
+                          title={isEquippedHere ? `Снять со слота [${sIdx + 1}]` : `Поместить в слот [${sIdx + 1}]`}
+                          style={{
+                            padding: '3px 10px',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            color: isEquippedHere ? '#fff4d0' : '#cbbba0',
+                            borderColor: isEquippedHere ? '#f5cc53' : '#4f4a52',
+                            background: isEquippedHere
+                              ? 'linear-gradient(180deg, rgba(212,147,42,0.42) 0%, rgba(27,110,120,0.45) 100%)'
+                              : '#1a1822',
+                            boxShadow: isEquippedHere ? '0 0 8px rgba(245,204,83,0.35)' : undefined,
+                          }}
+                        >
+                          [{sIdx + 1}]
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -268,7 +491,7 @@ export function SkillsModal({ game }: { game: GameState }) {
             const def = SKILLS[id];
             if (!def) return null;
             return (
-              <div key={id} style={{ padding: 12, background: 'rgba(13,17,26,0.78)', border: '1px dashed #3c9aa0', borderRadius: 2 }}>
+              <div key={id} style={{ padding: 12, background: 'rgba(13,17,26,0.78)', border: '1px dashed #3c9aa0', borderRadius: 3 }}>
                 <div className="font-display" style={{ fontSize: 16, color: '#84f0e6' }}>
                   {def.buddingLabel} (???)
                 </div>
@@ -302,14 +525,23 @@ export function StatusModal({ game }: { game: GameState }) {
           </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12, padding: 12, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
-          <HeroPortraitCanvas appearance={p.appearance} size={64} borderColor="#d4932a" />
-          <div>
-            <div className="font-display" style={{ fontSize: 20, color: '#fff4d0' }}>{p.name}</div>
-            <div style={{ fontSize: 13, color: '#b8ab95' }}>
-              {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • Уровень {p.level} • {game.difficulty === 'true' ? 'Настоящая' : 'Обычная'}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 12, padding: 12, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <HeroPortraitCanvas appearance={p.appearance} size={64} borderColor="#d4932a" />
+            <div>
+              <div className="font-display" style={{ fontSize: 20, color: '#fff4d0' }}>{p.name}</div>
+              <div style={{ fontSize: 13, color: '#b8ab95' }}>
+                {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • Уровень {p.level} • {game.difficulty === 'true' ? 'Настоящая' : 'Обычная'}
+              </div>
             </div>
           </div>
+          <button
+            className="btn-stone font-ui"
+            onClick={() => setModal('character')}
+            style={{ padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer', borderColor: '#d4932a', color: '#f7d469' }}
+          >
+            Внешность
+          </button>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13.5, lineHeight: 1.65 }}>
@@ -359,61 +591,145 @@ export function StatusModal({ game }: { game: GameState }) {
 
 export function CommunityModal({ game }: { game: GameState }) {
   const { sendCommand, setModal } = useGameStore();
-  const posts = getVisibleCommunityPosts(game);
-  const guides = getAvailableGuides(game);
+  const [draft, setDraft] = useState('');
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const messages = game.community.chatMessages ?? [];
+
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [messages.length]);
+
+  const handleSend = () => {
+    const clean = draft.trim();
+    if (!clean) return;
+    sendCommand({ type: 'SEND_CHAT', text: clean });
+    setDraft('');
+  };
 
   return (
     <ModalBackdrop onClose={() => setModal('none')}>
-      <div className="panel-system scroll-dark" style={{ padding: 16, overflowY: 'auto' }}>
+      <div
+        className="panel-system"
+        style={{ padding: 16, display: 'flex', flexDirection: 'column', maxHeight: '76vh', minHeight: 420 }}
+        data-testid="community-chat-modal"
+      >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <span className="font-display" style={{ fontSize: 22, color: '#84f0e6' }}>
-            Сообщество • День {game.community.day} • Выжившие: {game.community.survivalRate}%
-          </span>
+          <div>
+            <span className="font-display" style={{ fontSize: 22, color: '#84f0e6' }}>
+              Общий чат
+            </span>
+            <span className="font-ui" style={{ fontSize: 12.5, color: '#9e9382', marginLeft: 10 }}>
+              • В сети: 1 (вы) • День {game.community.day}
+            </span>
+          </div>
           <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
             <span className="kbd-key">[Esc]</span>Закрыть
           </button>
         </div>
 
-        {/* Publish guides */}
-        {guides.length > 0 && (
-          <div style={{ marginBottom: 12, padding: 12, background: 'rgba(27,110,120,0.22)', border: '1px solid #3c9aa0', borderRadius: 2 }}>
-            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.04em', color: '#f7d469', marginBottom: 8 }}>
-              ОПУБЛИКОВАТЬ ГАЙД (помогает выжившим и открывает советы!)
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {guides.map((g) => (
-                <div key={g.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                  <div>
-                    <strong style={{ color: '#fff4d0' }}>{g.title}</strong>
-                    <div style={{ color: '#cbbba0', fontSize: 12.5 }}>{g.summary}</div>
-                  </div>
-                  <button
-                    className="btn-stone font-ui"
-                    onClick={() => sendCommand({ type: 'PUBLISH_GUIDE', guideId: g.id })}
-                    style={{ padding: '6px 12px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', flexShrink: 0, borderColor: '#7cf0e4' }}
-                  >
-                    Пост (+{g.survivalBoost}%)
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Feed */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {posts.slice().reverse().map((post) => (
-            <div key={post.id} style={{ padding: '10px 12px', background: '#14121a', border: '1px solid #2f2c36', borderRadius: 2 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#a89d8a', marginBottom: 4 }}>
-                <span>
-                  <strong style={{ color: '#84f0e6' }}>{post.author}</strong> [{post.modeTag}]
-                </span>
-                <span>День {post.dayMin}</span>
+        {/* Messages area */}
+        <div
+          ref={listRef}
+          className="scroll-dark"
+          style={{
+            flex: 1,
+            overflowY: 'auto',
+            background: '#0d0f16',
+            border: '1px solid #2b3a44',
+            borderRadius: 3,
+            padding: 14,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            marginBottom: 12,
+          }}
+        >
+          {messages.length === 0 ? (
+            <div
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+                color: '#7c8291',
+                padding: '32px 16px',
+              }}
+            >
+              <div className="font-display" style={{ fontSize: 18, color: '#9aa4b5', marginBottom: 6 }}>
+                Тишина…
               </div>
-              <div style={{ fontSize: 14, color: '#f7d469', fontWeight: 600 }}>{post.title}</div>
-              <div style={{ fontSize: 13.5, lineHeight: 1.5, color: '#efe4cc', marginTop: 3 }}>{post.body}</div>
+              <div className="font-ui" style={{ fontSize: 13.5, lineHeight: 1.55, maxWidth: 360 }}>
+                В канале никого нет. Вы здесь совершенно один. Можете оставить запись — но никто не ответит.
+              </div>
             </div>
-          ))}
+          ) : (
+            messages.map((m) => (
+              <div
+                key={m.id}
+                style={{
+                  alignSelf: 'flex-end',
+                  maxWidth: '82%',
+                  padding: '8px 12px',
+                  background: 'rgba(27, 110, 120, 0.2)',
+                  border: '1px solid #3c9aa0',
+                  borderRadius: 3,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, fontSize: 11.5, color: '#84f0e6', marginBottom: 3 }}>
+                  <strong>{m.author}</strong>
+                  <span style={{ color: '#8d96a6' }}>День {m.day} • ход {m.turn}</span>
+                </div>
+                <div style={{ fontSize: 14, lineHeight: 1.48, color: '#efe4cc', wordBreak: 'break-word' }}>{m.text}</div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Input row */}
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            type="text"
+            value={draft}
+            maxLength={220}
+            data-testid="chat-input"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+            placeholder="Написать в пустоту..."
+            style={{
+              flex: 1,
+              padding: '9px 12px',
+              background: '#14121a',
+              border: '1px solid #3c9aa0',
+              borderRadius: 3,
+              color: '#fff4d0',
+              fontSize: 14,
+              outline: 'none',
+            }}
+          />
+          <button
+            className="btn-stone font-ui"
+            data-testid="chat-send-btn"
+            onClick={handleSend}
+            disabled={!draft.trim()}
+            style={{
+              padding: '9px 18px',
+              fontSize: 13.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+              borderColor: '#7cf0e4',
+              background: '#1b6e78',
+              color: '#fff4d0',
+            }}
+          >
+            Отправить
+          </button>
         </div>
       </div>
     </ModalBackdrop>
@@ -649,7 +965,7 @@ export function VictoryFloor1Modal({ game }: { game: GameState }) {
         </p>
         <div style={{ textAlign: 'left', background: '#14121a', border: '1px solid #d4932a', borderRadius: 2, padding: 14, margin: '14px 0', fontSize: 13.5, lineHeight: 1.55 }}>
           <div className="font-ui" style={{ fontWeight: 700, color: '#84f0e6', marginBottom: 6 }}>
-            «Спящие» навыки (критичны для будущих этажей!): {dormantFound.length}/{DORMANT_FLOOR1_SKILL_IDS.length}
+            Особые навыки 1-го этажа: {dormantFound.length}/{DORMANT_FLOOR1_SKILL_IDS.length}
           </div>
           <div style={{ color: '#88c474', marginBottom: 6 }}>
             Найдено: {dormantFound.map((id) => SKILLS[id]?.name).join(', ') || 'ни одного'}
@@ -737,7 +1053,7 @@ export function HelpModal() {
             <div className="font-ui" style={cardTitleStyle}>3. Как сражаться</div>
             <div><span style={keyStyle}>Ближний бой:</span> шагните прямо в клетку с врагом.</div>
             <div style={{ marginTop: 4 }}><span style={{ color: '#ff8a82', fontWeight: 700 }}>Красная клетка [!]</span> — враг замахнулся: <strong style={{ color: '#fff4d0' }}>отойдите в сторону</strong> или нажмите <span style={keyStyle}>B</span> (Блок), чтобы защититься и открыть врага для сильного ответа.</div>
-            <div style={{ marginTop: 4 }}><span style={keyStyle}>F</span> — наблюдать за врагом • <span style={keyStyle}>Q</span> — сменить оружие.</div>
+            <div style={{ marginTop: 4 }}><span style={keyStyle}>F</span> — наблюдать за врагом • <span style={keyStyle}>Q</span> — сменить оружие • <span style={keyStyle}>1–3</span> — активные навыки с панели (настраиваются в <span style={keyStyle}>[K] Навыки</span>).</div>
             <div style={{ marginTop: 4 }}><span style={keyStyle}>Лук / магия / бросок:</span> выберите действие внизу (или в рюкзаке) и кликните по цели.</div>
           </div>
 

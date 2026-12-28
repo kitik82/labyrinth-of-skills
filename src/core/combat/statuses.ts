@@ -59,5 +59,6 @@ export const STATUS_LABELS: Record<StatusEffectId, { name: string; color: string
   endurance_invuln: { name: 'Стойкость!', color: '#fff2b2', good: true },
   fear: { name: 'Страх', color: '#5e4b8a' },
   confusion: { name: 'Замешательство', color: '#5e4b8a' },
+  snared: { name: 'Капкан', color: '#e07b47' },
   dying: { name: 'Предсмертие', color: '#eb3b49' },
 };

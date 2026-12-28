@@ -109,7 +109,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       name: profile.name.trim() || DEFAULT_APPEARANCE.name,
     };
     await saveCharacterProfile(clean);
-    set({ characterProfile: clean });
+    const cur = get().game;
+    if (cur) {
+      cur.player.appearance = { ...clean };
+      cur.player.name = clean.name;
+      void saveActiveRun(cur);
+      set({ characterProfile: clean, game: cur, versionTick: get().versionTick + 1 });
+    } else {
+      set({ characterProfile: clean });
+    }
   },
 
   setHideStartGuide: (hide) => {
@@ -124,6 +132,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     await saveChronicles(chron);
     await saveActiveRun(game);
     soundEngine.startAmbient();
+    soundEngine.setSector?.(game.currentSector);
     set({
       screen: 'playing',
       game,
@@ -140,7 +149,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
   continueSavedRun: async () => {
     const active = await loadActiveRun();
     if (!active) return;
+    if (!active.community.chatMessages) active.community.chatMessages = [];
+    if (!active.player.equippedActiveSkills) active.player.equippedActiveSkills = [null, null, null];
+    active.community.unreadCount = 0;
     soundEngine.startAmbient();
+    soundEngine.setSector?.(active.currentSector);
     set({
       screen: 'playing',
       game: active,
@@ -157,6 +170,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     } else if (g?.isDead) {
       await eraseActiveRun();
     }
+    soundEngine.stopMusic?.();
     const [chron, active] = await Promise.all([loadChronicles(), loadActiveRun()]);
     set({
       screen: 'title',
@@ -171,9 +185,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
   sendCommand: (cmd) => {
     const g = get().game;
     if (!g) return;
+    const prevSector = g.currentSector;
     const res = dispatch(g, cmd);
     for (const ev of res.events) {
       if (ev.sfx) soundEngine.play(ev.sfx);
+    }
+    if (g.currentSector !== prevSector) {
+      soundEngine.setSector?.(g.currentSector);
     }
 
     // Update persistent Chronicles & Permadeath storage

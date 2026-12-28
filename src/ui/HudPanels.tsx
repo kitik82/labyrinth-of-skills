@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { FLOOR1_LANDMARKS } from '../content/floors/floor01.ts';
 import { ITEMS } from '../content/items.ts';
 import { SKILLS } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, getZoneSeverity } from '../core/combat/anatomy.ts';
@@ -7,7 +8,17 @@ import { STATUS_LABELS } from '../core/combat/statuses.ts';
 import { isSafeZoneSector } from '../core/world/grid.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { HeroPortraitCanvas } from './CharacterCreationModal.tsx';
+import { SkillIcon } from './SkillIcon.tsx';
 import type { BodyZone, GameState } from '../core/types/index.ts';
+
+export const ACTIVE_SKILL_ORDER = [
+  'fireball',
+  'breathless',
+  'breathless_attack',
+  'deflection',
+  'unyielding_will',
+  'counter',
+] as const;
 
 function zoneColor(integrity: number): string {
   const s = getZoneSeverity(integrity);
@@ -29,23 +40,36 @@ export function BodyHud({ game }: { game: GameState }) {
 
   return (
     <div
-      className="panel-stone"
+      className={`panel-stone${p.hp <= 25 ? ' hud-danger-pulse' : ''}`}
       style={{
         position: 'absolute',
         top: 10,
         left: 10,
-        width: 312,
-        padding: 11,
+        width: 318,
+        padding: 12,
         zIndex: 20,
       }}
     >
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 9 }}>
-        {/* Custom Pixel Portrait */}
-        <HeroPortraitCanvas
-          appearance={p.appearance}
-          size={58}
-          borderColor={p.hp <= 25 ? '#eb3b49' : '#8a6b48'}
-        />
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
+        {/* Custom Pixel Portrait (clickable to customize appearance!) */}
+        <div
+          onClick={() => setModal('character')}
+          title="Изменить внешность и имя персонажа"
+          style={{
+            cursor: 'pointer',
+            padding: 2,
+            borderRadius: 3,
+            background: 'linear-gradient(135deg, #d4932a 0%, #6b4b22 50%, #f5cc53 100%)',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.65)',
+            flexShrink: 0,
+          }}
+        >
+          <HeroPortraitCanvas
+            appearance={p.appearance}
+            size={58}
+            borderColor={p.hp <= 25 ? '#eb3b49' : '#261e18'}
+          />
+        </div>
         {/* Sculpted 6-Zone Anatomical Silhouette */}
         <div
           onClick={() => setModal('inventory')}
@@ -134,7 +158,7 @@ export function BodyHud({ game }: { game: GameState }) {
             <span
               className="font-display"
               style={{
-                fontSize: 16,
+                fontSize: 16.5,
                 color: '#fff4d0',
                 textShadow: '0 1px 2px rgba(0,0,0,0.85)',
                 overflow: 'hidden',
@@ -142,7 +166,7 @@ export function BodyHud({ game }: { game: GameState }) {
                 whiteSpace: 'nowrap',
               }}
             >
-              {p.name} • Ур. {p.level}
+              {p.name}
             </span>
             <span
               className="font-ui"
@@ -152,7 +176,7 @@ export function BodyHud({ game }: { game: GameState }) {
             </span>
           </div>
           <div style={{ fontSize: 12, color: '#cbbba0', marginTop: 2 }}>
-            {game.difficulty === 'true' ? 'Настоящая' : 'Обычная'} • День {game.community.day}
+            Ур. {p.level} • {game.difficulty === 'true' ? 'Настоящая' : 'Обычная'} • День {game.community.day}
           </div>
           <div
             className="font-ui"
@@ -217,12 +241,10 @@ function Bar({ label, value, max, color }: { label: string; value: number; max: 
         {label}
       </span>
       <div
+        className="hud-bar-bevel"
         style={{
           flex: 1,
-          height: 19,
-          background: 'linear-gradient(180deg, #0b0a0e 0%, #17151d 100%)',
-          border: '1px solid #4d4743',
-          boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.85)',
+          height: 20,
           position: 'relative',
           overflow: 'hidden',
           borderRadius: 2,
@@ -232,9 +254,9 @@ function Bar({ label, value, max, color }: { label: string; value: number; max: 
           style={{
             width: `${pct}%`,
             height: '100%',
-            background: `linear-gradient(180deg, ${color} 0%, ${color}cc 100%)`,
-            boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.22), inset 0 -2px 0 rgba(0,0,0,0.32)',
-            transition: 'width 140ms ease',
+            background: `linear-gradient(180deg, ${color} 0%, ${color}bb 70%, ${color}88 100%)`,
+            boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.28), inset 0 -2px 0 rgba(0,0,0,0.38)',
+            transition: 'width 160ms ease',
           }}
         />
         <span
@@ -245,9 +267,9 @@ function Bar({ label, value, max, color }: { label: string; value: number; max: 
             textAlign: 'center',
             fontSize: 12,
             fontWeight: 700,
-            lineHeight: '17px',
+            lineHeight: '18px',
             color: '#fffaf0',
-            textShadow: '0 1px 2px rgba(0,0,0,0.95), 0 0 3px rgba(0,0,0,0.85)',
+            textShadow: '0 1px 2px rgba(0,0,0,0.95), 0 0 4px rgba(0,0,0,0.85)',
           }}
         >
           {Math.round(value)} / {Math.round(max)}
@@ -311,12 +333,14 @@ export function MinimapPanel({ game }: { game: GameState }) {
 
     // Life Spring beacon when marked by Dwarf or discovered
     if (game.player.lifeSpringMarked || game.player.lifeSpringDiscovered) {
+      const ls = FLOOR1_LANDMARKS.lifeSpringCenter;
       ctx.fillStyle = '#7cf0e4';
-      ctx.fillRect(42 * 2 - 2, 12 * 2 - 2, 6, 6);
+      ctx.fillRect(ls.x * 2 - 2, ls.y * 2 - 2, 6, 6);
     }
     // Crimson boss marker
+    const bd = FLOOR1_LANDMARKS.bossDoorPos[0]!;
     ctx.fillStyle = '#eb3b49';
-    ctx.fillRect(65 * 2 - 1, 20 * 2 - 1, 4, 4);
+    ctx.fillRect(bd.x * 2 - 1, bd.y * 2 - 1, 4, 4);
 
     // Player dot
     ctx.fillStyle = '#fff2b2';
@@ -363,7 +387,7 @@ export function MinimapPanel({ game }: { game: GameState }) {
           onClick={() => setModal('community')}
           style={{ fontSize: 12.5, padding: '7px 6px', cursor: 'pointer', minWidth: 0, whiteSpace: 'nowrap' }}
         >
-          <span className="kbd-key">[N]</span>Чат {game.community.unreadCount > 0 ? <span style={{ color: '#84f0e6', fontWeight: 700 }}>({game.community.unreadCount})</span> : ''}
+          <span className="kbd-key">[N]</span>Чат
         </button>
         <button className="btn-stone font-ui" onClick={() => setModal('help')} style={{ fontSize: 12.5, padding: '7px 6px', cursor: 'pointer', minWidth: 0, whiteSpace: 'nowrap' }}>
           <span className="kbd-key">[H]</span>Помощь
@@ -378,7 +402,42 @@ export function MinimapPanel({ game }: { game: GameState }) {
 
 export function SystemToasts({ game }: { game: GameState }) {
   const { sendCommand } = useGameStore();
-  if (game.pendingToasts.length === 0) return null;
+  const timersRef = useRef<Map<number, number>>(new Map());
+  const visible = game.pendingToasts.slice(-3);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    const activeIds = new Set(game.pendingToasts.map((t) => t.id));
+
+    // Schedule auto-dismiss once per toast id (never resets older toasts!)
+    for (const t of game.pendingToasts) {
+      if (!timers.has(t.id)) {
+        const tid = window.setTimeout(() => {
+          timers.delete(t.id);
+          useGameStore.getState().sendCommand({ type: 'DISMISS_TOAST', id: t.id });
+        }, 4200);
+        timers.set(t.id, tid);
+      }
+    }
+
+    // Clear timers for already-dismissed toasts
+    for (const [id, tid] of timers.entries()) {
+      if (!activeIds.has(id)) {
+        window.clearTimeout(tid);
+        timers.delete(id);
+      }
+    }
+  }, [game.pendingToasts]);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const tid of timers.values()) window.clearTimeout(tid);
+      timers.clear();
+    };
+  }, []);
+
+  if (visible.length === 0) return null;
 
   return (
     <div
@@ -394,7 +453,7 @@ export function SystemToasts({ game }: { game: GameState }) {
         pointerEvents: 'none',
       }}
     >
-      {game.pendingToasts.map((t) => {
+      {visible.map((t) => {
         const border = t.accent === 'gold' ? '#f5cc53' : t.accent === 'crimson' ? '#eb3b49' : '#3c9aa0';
         return (
           <div
@@ -403,16 +462,17 @@ export function SystemToasts({ game }: { game: GameState }) {
             style={{
               pointerEvents: 'auto',
               cursor: 'pointer',
-              padding: '8px 18px',
-              background: 'rgba(13, 17, 26, 0.96)',
+              padding: '8px 20px',
+              background: 'linear-gradient(180deg, rgba(16, 22, 32, 0.96) 0%, rgba(10, 12, 20, 0.98) 100%)',
               border: `1px solid ${border}`,
               borderRadius: 3,
               color: t.accent === 'gold' ? '#fff4d0' : t.accent === 'crimson' ? '#ff9b92' : '#8cf2e8',
               fontSize: 15,
               textAlign: 'center',
-              boxShadow: '0 6px 20px rgba(0,0,0,0.68)',
+              boxShadow: '0 6px 22px rgba(0,0,0,0.72), inset 0 1px 0 rgba(255,255,255,0.12)',
             }}
-            className="font-display"
+            className="font-display toast-item"
+            title="Нажмите, чтобы скрыть"
           >
             {t.text}
           </div>
@@ -450,33 +510,60 @@ export function CombatLogPanel({ game }: { game: GameState }) {
 
   return (
     <div
-      ref={scrollRef}
-      className="panel-stone scroll-dark font-ui"
+      className="panel-stone font-ui"
       style={{
         position: 'absolute',
         bottom: 10,
         right: 10,
-        width: 384,
-        maxHeight: 176,
-        overflowY: 'auto',
-        padding: '9px 12px',
+        width: 392,
+        maxHeight: 196,
+        display: 'flex',
+        flexDirection: 'column',
         zIndex: 20,
         fontSize: 13,
         lineHeight: 1.48,
       }}
     >
-      {recent.map((l, idx) => (
-        <div key={l.id} style={{ color: colorFor(l.kind), opacity: idx === 0 ? 1 : 0.84, marginBottom: 3 }}>
-          <span style={{ color: '#958c7d', fontSize: 11.5, marginRight: 5 }}>#{l.turn}</span>
-          {l.text}
-        </div>
-      ))}
+      <div
+        className="font-ui"
+        style={{
+          padding: '4px 12px',
+          fontSize: 11,
+          fontWeight: 700,
+          letterSpacing: '0.1em',
+          textTransform: 'uppercase',
+          color: '#d4b886',
+          borderBottom: '1px solid rgba(107, 95, 82, 0.45)',
+          background: 'rgba(0,0,0,0.28)',
+          display: 'flex',
+          justifyContent: 'space-between',
+        }}
+      >
+        <span>Журнал событий</span>
+        <span style={{ color: '#8f8576' }}>Ход {game.turn}</span>
+      </div>
+      <div
+        ref={scrollRef}
+        className="scroll-dark"
+        style={{
+          overflowY: 'auto',
+          padding: '7px 12px 9px',
+          flex: 1,
+        }}
+      >
+        {recent.map((l, idx) => (
+          <div key={l.id} style={{ color: colorFor(l.kind), opacity: idx === 0 ? 1 : 0.84, marginBottom: 3 }}>
+            <span style={{ color: '#958c7d', fontSize: 11.5, marginRight: 5 }}>#{l.turn}</span>
+            {l.text}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
 export function HotbarDock({ game }: { game: GameState }) {
-  const { sendCommand, setTargetingMode, targetingMode } = useGameStore();
+  const { sendCommand, setTargetingMode, targetingMode, setModal } = useGameStore();
   const p = game.player;
   const activeWeapon = getActiveWeapon(p);
   const activeDef = activeWeapon ? ITEMS[activeWeapon.itemId] : null;
@@ -484,9 +571,8 @@ export function HotbarDock({ game }: { game: GameState }) {
   const tile = game.tiles[p.y]?.[p.x];
   const isBossVisible = game.monsters.find((m) => m.isBoss && m.alive && game.tiles[m.y]?.[m.x]?.fog === 2);
 
-  const activeSkills = ['fireball', 'breathless', 'breathless_attack', 'deflection', 'unyielding_will', 'counter'].filter(
-    (id) => isSkillUnlocked(p, id)
-  );
+  const rawSlots = p.equippedActiveSkills ?? [null, null, null];
+  const equippedSlots: Array<string | null> = [rawSlots[0] ?? null, rawSlots[1] ?? null, rawSlots[2] ?? null];
 
   return (
     <>
@@ -687,35 +773,240 @@ export function HotbarDock({ game }: { game: GameState }) {
           </button>
         )}
 
-        {/* Active Unlocked Skills */}
-        {activeSkills.map((id, idx) => {
-          const def = SKILLS[id]!;
-          const sk = p.skills[id]!;
-          const isFire = id === 'fireball';
-          return (
-            <button
-              key={id}
-              className="btn-stone font-ui"
-              disabled={sk.cooldown > 0 || p.mp < def.manaCost}
-              onClick={() => {
-                if (isFire) {
-                  setTargetingMode(targetingMode?.kind === 'fireball' ? null : { kind: 'fireball' });
-                } else {
-                  sendCommand({ type: 'USE_SKILL', skillId: id });
-                }
-              }}
-              style={{
-                padding: '7px 11px',
-                fontSize: 13,
-                cursor: 'pointer',
-                borderColor: isFire && targetingMode?.kind === 'fireball' ? '#eb3b49' : '#3c9aa0',
-              }}
-              title={`${def.name}: ${def.description}`}
-            >
-              <span className="kbd-key">[{idx + 1}]</span>{def.name.slice(0, 10)} {sk.cooldown > 0 ? `(${sk.cooldown})` : ''}
-            </button>
-          );
-        })}
+        {/* Subtle brass vertical divider */}
+        <div
+          aria-hidden="true"
+          style={{
+            width: 1,
+            height: 44,
+            margin: '0 4px',
+            background: 'linear-gradient(180deg, rgba(212,147,42,0.08) 0%, rgba(212,147,42,0.65) 50%, rgba(212,147,42,0.08) 100%)',
+            flexShrink: 0,
+          }}
+        />
+
+        {/* Ornate 3-Slot Illustrated Active Skill Panel [1] [2] [3] */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
+          {equippedSlots.map((rawId, idx) => {
+            const id = rawId && SKILLS[rawId] && isSkillUnlocked(p, rawId) ? rawId : null;
+            const slotNum = idx + 1;
+
+            if (!id) {
+              return (
+                <button
+                  key={`slot-${idx}`}
+                  type="button"
+                  data-testid={`skill-slot-${slotNum}`}
+                  onClick={() => setModal('skills')}
+                  title={`Пустой слот [${slotNum}] — нажмите, чтобы открыть навыки [K]`}
+                  style={{
+                    width: 52,
+                    height: 52,
+                    padding: 0,
+                    borderRadius: 4,
+                    position: 'relative',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: 'radial-gradient(circle at 50% 45%, #17151f 0%, #0d0b12 100%)',
+                    border: '1px solid #3c3642',
+                    boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.82), inset 0 -1px 0 rgba(255,244,210,0.06)',
+                    color: '#736a7a',
+                    flexShrink: 0,
+                  }}
+                >
+                  {/* Corner metallic glint */}
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: 1,
+                      background: 'linear-gradient(90deg, transparent, rgba(212,147,42,0.35), transparent)',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                  {/* Top-left hotkey pill */}
+                  <span
+                    className="font-ui"
+                    style={{
+                      position: 'absolute',
+                      top: 2,
+                      left: 3,
+                      fontSize: 9.5,
+                      fontWeight: 700,
+                      lineHeight: '11px',
+                      padding: '0 3px',
+                      borderRadius: 2,
+                      color: '#b89858',
+                      background: 'rgba(10,9,14,0.88)',
+                      border: '1px solid rgba(184,152,88,0.35)',
+                    }}
+                  >
+                    {slotNum}
+                  </span>
+                  <span className="font-display" style={{ fontSize: 22, lineHeight: 1, color: '#5c5466', userSelect: 'none' }}>
+                    +
+                  </span>
+                </button>
+              );
+            }
+
+            const def = SKILLS[id]!;
+            const sk = p.skills[id];
+            const isFire = id === 'fireball';
+            const isTargetingFire = isFire && targetingMode?.kind === 'fireball';
+            const noMana = p.mp < def.manaCost;
+            const cooldown = sk?.cooldown ?? 0;
+            const onCd = cooldown > 0;
+            const cdMax = Math.max(1, def.cooldownTurns || cooldown);
+            const cdPct = onCd ? Math.min(100, Math.max(12, Math.round((cooldown / cdMax) * 100))) : 0;
+            const tooltipDesc = def.activeDescription ?? def.description;
+            const costText = def.manaCost > 0 ? `${def.manaCost} MP` : '0 MP';
+
+            return (
+              <button
+                key={`slot-${idx}`}
+                type="button"
+                data-testid={`skill-slot-${slotNum}`}
+                disabled={onCd || noMana}
+                onClick={() => {
+                  if (isFire) {
+                    setTargetingMode(targetingMode?.kind === 'fireball' ? null : { kind: 'fireball' });
+                  } else {
+                    sendCommand({ type: 'USE_SKILL', skillId: id });
+                  }
+                }}
+                title={`${def.name} [${slotNum}] • ${costText}${onCd ? ` • Перезарядка: ${cooldown} х.` : ''}\n${tooltipDesc}`}
+                style={{
+                  width: 52,
+                  height: 52,
+                  padding: 0,
+                  borderRadius: 4,
+                  position: 'relative',
+                  overflow: 'hidden',
+                  cursor: onCd || noMana ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: isTargetingFire
+                    ? 'linear-gradient(180deg, rgba(168,36,42,0.58) 0%, rgba(36,12,16,0.96) 100%)'
+                    : 'linear-gradient(180deg, #27222e 0%, #121018 100%)',
+                  border: `1px solid ${isTargetingFire ? '#ff5c66' : onCd ? '#4a444a' : noMana ? '#6e343c' : '#b88d42'}`,
+                  boxShadow: isTargetingFire
+                    ? '0 0 12px rgba(235,59,73,0.75), inset 0 1px 0 rgba(255,210,190,0.45), inset 0 -2px 4px rgba(0,0,0,0.7)'
+                    : 'inset 0 1px 0 rgba(255,236,184,0.28), inset 0 -2px 4px rgba(0,0,0,0.72), 0 2px 6px rgba(0,0,0,0.55)',
+                  flexShrink: 0,
+                }}
+              >
+                {/* Metallic top-edge corner glint */}
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 3,
+                    right: 3,
+                    height: 1,
+                    background: isTargetingFire
+                      ? 'linear-gradient(90deg, transparent, rgba(255,200,190,0.9), transparent)'
+                      : 'linear-gradient(90deg, transparent, rgba(247,212,105,0.65), transparent)',
+                    pointerEvents: 'none',
+                  }}
+                />
+
+                <SkillIcon skillId={id} size={36} dim={onCd || noMana} />
+
+                {/* Cooldown vertical sweep overlay */}
+                {onCd && (
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      background: 'rgba(6, 5, 10, 0.56)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: `${cdPct}%`,
+                        background: 'rgba(14, 12, 22, 0.52)',
+                        borderTop: '1px solid rgba(247,212,105,0.45)',
+                      }}
+                    />
+                    <span
+                      className="font-ui"
+                      style={{
+                        position: 'relative',
+                        fontSize: 18,
+                        fontWeight: 800,
+                        color: '#fff4d0',
+                        textShadow: '0 1px 4px rgba(0,0,0,0.95), 0 0 6px rgba(0,0,0,0.9)',
+                      }}
+                    >
+                      {cooldown}
+                    </span>
+                  </div>
+                )}
+
+                {/* Top-left gold hotkey pill */}
+                <span
+                  className="font-ui"
+                  style={{
+                    position: 'absolute',
+                    top: 2,
+                    left: 2,
+                    fontSize: 9.5,
+                    fontWeight: 800,
+                    lineHeight: '11px',
+                    padding: '0 3px',
+                    borderRadius: 2,
+                    color: '#f7d469',
+                    background: 'rgba(10, 9, 14, 0.9)',
+                    border: '1px solid rgba(212,147,42,0.65)',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  {slotNum}
+                </span>
+
+                {/* Bottom-right MP cost badge */}
+                {def.manaCost > 0 && (
+                  <span
+                    className="font-ui"
+                    style={{
+                      position: 'absolute',
+                      bottom: 2,
+                      right: 2,
+                      fontSize: 9,
+                      fontWeight: 700,
+                      lineHeight: '11px',
+                      padding: '0 3px',
+                      borderRadius: 2,
+                      color: noMana ? '#ff8a82' : '#8cf2e8',
+                      background: 'rgba(10, 9, 14, 0.9)',
+                      border: `1px solid ${noMana ? 'rgba(235,59,73,0.7)' : 'rgba(60,154,160,0.65)'}`,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    {def.manaCost}MP
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Targeting banner */}

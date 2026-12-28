@@ -44,6 +44,12 @@ export function tileDefaults(kind: TileKind): { walkable: boolean; transparent: 
     case 'stele':
     case 'board_post':
       return { walkable: false, transparent: true };
+    case 'pressure_plate':
+    case 'spike_trap':
+    case 'poison_vent':
+    case 'flame_jet':
+    case 'snare_trap':
+      return { walkable: true, transparent: true };
     default:
       return { walkable: true, transparent: true };
   }

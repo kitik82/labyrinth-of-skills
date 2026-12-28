@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isSkillUnlocked } from './core/combat/stats.ts';
 import { assets } from './render/assets.ts';
 import { GameRenderer } from './render/renderer.ts';
 import { useGameStore } from './store/gameStore.ts';
@@ -96,6 +97,10 @@ export default function App() {
         return;
       }
 
+      // Guard all hotkeys while typing inside an input/textarea (e.g. empty chat, character name)
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
       if (k === 'i' || k === 'ш') {
         setModal(modal === 'inventory' ? 'none' : 'inventory');
         return;
@@ -118,6 +123,24 @@ export default function App() {
       }
 
       if (modal !== 'none' || game?.activeDialogue || game?.activeShopNpcId || game?.isDead) return;
+
+      // Active skill hotkeys [1]–[3] from the 3-slot quick bar
+      if (/^[1-3]$/.test(e.key) && game) {
+        const idx = Number(e.key) - 1;
+        const slots = game.player.equippedActiveSkills ?? [null, null, null];
+        const skillId = slots[idx];
+        if (skillId && isSkillUnlocked(game.player, skillId)) {
+          e.preventDefault();
+          if (skillId === 'fireball') {
+            setTargetingMode(targetingMode?.kind === 'fireball' ? null : { kind: 'fireball' });
+          } else {
+            sendCommand({ type: 'USE_SKILL', skillId });
+          }
+        } else {
+          setModal('skills');
+        }
+        return;
+      }
 
       const tryMove = (dx: number, dy: number) => {
         const now = performance.now();
@@ -223,6 +246,7 @@ export default function App() {
           {modal === 'status' && <StatusModal game={game} />}
           {modal === 'community' && <CommunityModal game={game} />}
           {modal === 'chronicles' && <ChroniclesModal />}
+          {modal === 'character' && <CharacterCreationModal />}
           {modal === 'help' && <HelpModal />}
 
           {game.activeDialogue && <DialogueModal game={game} />}
