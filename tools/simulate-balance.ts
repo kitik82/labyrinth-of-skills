@@ -1,0 +1,171 @@
+import { createNewGame, dispatch, fireBowSpecificArrow } from '../src/core/engine/engine.ts';
+import { addItemToInventory } from '../src/core/combat/inventory.ts';
+import { computeDerivedStats } from '../src/core/combat/stats.ts';
+import { unlockSkill } from '../src/core/progression/skillEngine.ts';
+import type { DifficultyId } from '../src/core/types/index.ts';
+
+interface SimResult {
+  build: string;
+  difficulty: DifficultyId;
+  wins: number;
+  trials: number;
+  avgTurns: number;
+  avgHpLeft: number;
+}
+
+function runBossSim(
+  difficulty: DifficultyId,
+  build: 'rookie_sword' | 'tower_shield' | 'status_tactician' | 'oil_bomber' | 'iyrak_hybrid',
+  trials = 40
+): SimResult {
+  let wins = 0;
+  let totalTurns = 0;
+  let totalHp = 0;
+
+  for (let t = 0; t < trials; t++) {
+    const s = createNewGame(difficulty, 1000 + t * 31, 1);
+    const boss = s.monsters.find((m) => m.isBoss)!;
+    // Place player right inside boss arena near boss
+    s.player.x = boss.x - 1;
+    s.player.y = boss.y;
+    s.currentSector = 'boss_arena';
+
+    // Equip build loadout
+    s.player.equipment.armor = { uid: 'eq1', itemId: 'worn_cloth_armor', count: 1 };
+    s.player.equipment.mainHand = { uid: 'eq2', itemId: 'rusty_sword', count: 1 };
+
+    if (build === 'tower_shield' || build === 'status_tactician' || build === 'iyrak_hybrid') {
+      s.player.level = 3;
+      s.player.baseStrength = 12;
+      s.player.baseAgility = 15;
+      s.player.baseIntelligence = 12;
+      s.player.equipment.wristGuard = { uid: 'eq3', itemId: 'worn_wrist_guard', count: 1 };
+      s.player.equipment.offHand = { uid: 'eq4', itemId: 'heavy_tower_shield', count: 1 };
+      unlockSkill(s, 'block', []);
+      unlockSkill(s, 'endurance', []);
+    }
+
+    if (build === 'status_tactician' || build === 'iyrak_hybrid') {
+      addItemToInventory(s, 'arrow_poison', 5);
+      addItemToInventory(s, 'arrow_paralysis', 8);
+      s.player.equipment.beltQuick = { uid: 'eq5', itemId: 'staff_of_flame', count: 1 };
+      unlockSkill(s, 'fireball', []);
+    }
+
+    if (build === 'iyrak_hybrid') {
+      s.player.level = 4;
+      s.player.baseStrength = 14;
+      s.player.baseAgility = 18;
+      s.player.baseIntelligence = 14;
+      s.player.equipment.gloves = { uid: 'eq6', itemId: 'brawler_gloves', count: 1 };
+      s.player.equipment.ring1 = { uid: 'eq7', itemId: 'faded_ring', count: 1 };
+      s.player.equipment.ring2 = { uid: 'eq8', itemId: 'tarnished_ring', count: 1 };
+      unlockSkill(s, 'iyrak_weapons_technique', []);
+      unlockSkill(s, 'deflection', []);
+      unlockSkill(s, 'counter', []);
+      unlockSkill(s, 'breathless_attack', []);
+    }
+
+    if (build === 'oil_bomber') {
+      s.player.level = 2;
+      s.player.equipment.offHand = { uid: 'eq4', itemId: 'wooden_shield', count: 1 };
+      addItemToInventory(s, 'oil_flask', 2);
+      addItemToInventory(s, 'fire_bomb', 4);
+      addItemToInventory(s, 'hp_potion', 2);
+    }
+
+    const d = computeDerivedStats(s.player);
+    s.player.hp = d.maxHp;
+    s.player.mp = d.maxMp;
+    s.player.stamina = d.maxStamina;
+
+    let oilThrown = false;
+    let bombsLeft = build === 'oil_bomber' ? 4 : 0;
+    let poisonShot = false;
+    let fireballShot = false;
+
+    for (let step = 0; step < 120 && !s.isDead && boss.alive; step++) {
+      // Tactical decision per build
+      const hpSlot = s.player.inventory.findIndex((it) => it?.itemId === 'hp_potion');
+      if (s.player.hp < d.maxHp * 0.45 && hpSlot >= 0) {
+        dispatch(s, { type: 'USE_ITEM', slotIndex: hpSlot });
+        continue;
+      }
+      if (build === 'oil_bomber' && !oilThrown) {
+        const idx = s.player.inventory.findIndex((it) => it?.itemId === 'oil_flask');
+        if (idx >= 0) {
+          dispatch(s, { type: 'USE_ITEM', slotIndex: idx, targetX: boss.x, targetY: boss.y });
+          oilThrown = true;
+          continue;
+        }
+      }
+      if (build === 'oil_bomber' && bombsLeft > 0) {
+        const idx = s.player.inventory.findIndex((it) => it?.itemId === 'fire_bomb');
+        if (idx >= 0) {
+          dispatch(s, { type: 'USE_ITEM', slotIndex: idx, targetX: boss.x, targetY: boss.y });
+          bombsLeft--;
+          continue;
+        }
+      }
+      if ((build === 'status_tactician' || build === 'iyrak_hybrid') && !fireballShot && s.player.mp >= 3) {
+        dispatch(s, { type: 'USE_SKILL', skillId: 'fireball', targetX: boss.x, targetY: boss.y });
+        fireballShot = true;
+        continue;
+      }
+      if ((build === 'status_tactician' || build === 'iyrak_hybrid') && !poisonShot) {
+        fireBowSpecificArrow(s, 'arrow_poison', boss.x, boss.y);
+        poisonShot = true;
+        continue;
+      }
+      if (
+        (build === 'status_tactician' || build === 'iyrak_hybrid') &&
+        boss.phase === 1 &&
+        boss.telegraph &&
+        s.player.inventory.some((it) => it?.itemId === 'arrow_paralysis')
+      ) {
+        fireBowSpecificArrow(s, 'arrow_paralysis', boss.x, boss.y);
+        continue;
+      }
+      if (boss.telegraph && (build === 'tower_shield' || build === 'status_tactician' || build === 'iyrak_hybrid')) {
+        if (build === 'iyrak_hybrid' && s.player.skills.counter?.cooldown === 0 && s.player.mp >= 5) {
+          dispatch(s, { type: 'USE_SKILL', skillId: 'counter' });
+          continue;
+        }
+        dispatch(s, { type: 'BLOCK' });
+        continue;
+      }
+
+      const dx = Math.sign(boss.x - s.player.x);
+      const dy = Math.sign(boss.y - s.player.y);
+      dispatch(s, { type: 'MOVE_OR_ATTACK', dx: dx || 0, dy: dx ? 0 : dy });
+    }
+
+    if (!boss.alive) {
+      wins++;
+      totalTurns += s.turn;
+      totalHp += s.player.hp;
+    }
+  }
+
+  return {
+    build,
+    difficulty,
+    wins,
+    trials,
+    avgTurns: wins ? Math.round(totalTurns / wins) : 0,
+    avgHpLeft: wins ? Math.round(totalHp / wins) : 0,
+  };
+}
+
+console.log('=== HEADLESS MONTE-CARLO BOSS BALANCE SIMULATIONS ===');
+const builds = ['rookie_sword', 'tower_shield', 'oil_bomber', 'status_tactician', 'iyrak_hybrid'] as const;
+for (const diff of ['normal', 'true'] as DifficultyId[]) {
+  console.log(`\n--- Difficulty: ${diff.toUpperCase()} ---`);
+  for (const b of builds) {
+    if (diff === 'normal' && b === 'iyrak_hybrid') continue;
+    const r = runBossSim(diff, b, 30);
+    console.log(
+      `${r.build.padEnd(18)} | Wins: ${String(r.wins).padStart(2)}/${r.trials} (${Math.round((r.wins / r.trials) * 100)}%) | AvgTurns: ${r.avgTurns} | AvgHP: ${r.avgHpLeft}`
+    );
+  }
+}

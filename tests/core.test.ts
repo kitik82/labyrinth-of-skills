@@ -1,0 +1,298 @@
+import { describe, expect, it } from 'vitest';
+import { createNewGame, dispatch, fireBowSpecificArrow } from '../src/core/engine/engine.ts';
+import { addItemToInventory } from '../src/core/combat/inventory.ts';
+import { computeDerivedStats, isSkillUnlocked } from '../src/core/combat/stats.ts';
+import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/combat/anatomy.ts';
+import { FLOOR1_LANDMARKS } from '../src/content/floors/floor01.ts';
+import { createEmptyChronicles, DEFAULT_APPEARANCE, mergeRunIntoChronicles } from '../src/core/narrative/chronicles.ts';
+import { unlockSkill } from '../src/core/progression/skillEngine.ts';
+import { isReachable } from '../src/core/world/pathfinding.ts';
+import { addOrRefreshStatus } from '../src/core/combat/statuses.ts';
+
+describe('Core Engine & Locked Design Rules', () => {
+  it('has 20 inventory slots and no Soul Ascension skill (nameless newcomer 1В)', () => {
+    const s = createNewGame('true', 123, 1);
+    expect(s.player.inventory.length).toBe(20);
+    expect(s.player.skills['soul_ascension']).toBeUndefined();
+    expect(s.player.baseStrength).toBe(10);
+    expect(s.player.baseAgility).toBe(10);
+    expect(s.player.baseIntelligence).toBe(10);
+  });
+
+  it('connects all 6 handcrafted Floor 1 sectors (BFS reachability)', () => {
+    const s = createNewGame('true', 100, 1);
+    const start = FLOOR1_LANDMARKS.villageSpawn;
+    expect(isReachable(s, start.x, start.y, FLOOR1_LANDMARKS.shopDwarfPos.x, FLOOR1_LANDMARKS.shopDwarfPos.y)).toBe(true);
+    expect(isReachable(s, start.x, start.y, FLOOR1_LANDMARKS.secretChestPos.x - 1, FLOOR1_LANDMARKS.secretChestPos.y)).toBe(true);
+    expect(isReachable(s, start.x, start.y, FLOOR1_LANDMARKS.lifeSpringCenter.x, FLOOR1_LANDMARKS.lifeSpringCenter.y)).toBe(true);
+    expect(isReachable(s, start.x, start.y, FLOOR1_LANDMARKS.muralPos.x, FLOOR1_LANDMARKS.muralPos.y + 1)).toBe(true);
+    expect(isReachable(s, start.x, start.y, FLOOR1_LANDMARKS.bossSpawnPos.x, FLOOR1_LANDMARKS.bossSpawnPos.y)).toBe(true);
+    expect(isReachable(s, start.x, start.y, FLOOR1_LANDMARKS.stairsDownPos.x, FLOOR1_LANDMARKS.stairsDownPos.y)).toBe(true);
+  });
+
+  it('is 100% deterministic for identical seed and commands', () => {
+    const a = createNewGame('true', 7777, 1);
+    const b = createNewGame('true', 7777, 1);
+    const cmds = [
+      { type: 'MOVE_OR_ATTACK' as const, dx: 1, dy: 0 },
+      { type: 'OBSERVE' as const },
+      { type: 'BLOCK' as const },
+      { type: 'WAIT' as const },
+    ];
+    for (const c of cmds) {
+      dispatch(a, c);
+      dispatch(b, c);
+    }
+    expect(a.player.x).toBe(b.player.x);
+    expect(a.player.y).toBe(b.player.y);
+    expect(a.rngState).toEqual(b.rngState);
+    expect(a.turn).toBe(b.turn);
+  });
+
+  it('tracks 6-zone anatomy injuries & Life Spring restores body but NOT mental fatigue', () => {
+    const s = createNewGame('true', 42, 1);
+    const sev = damageBodyZone(s.player, 'leftLeg', 85, 4, 50);
+    expect(sev).toBe('severe');
+    expect(getZoneSeverity(s.player.anatomy.leftLeg.integrity)).toBe('severe');
+    s.player.mentalFatigue = 72;
+
+    fullyRestoreBody(s.player);
+    expect(s.player.anatomy.leftLeg.integrity).toBe(100);
+    expect(s.player.anatomy.leftLeg.bleeding).toBe(0);
+    expect(s.player.pain).toBe(0);
+    expect(s.player.mentalFatigue).toBe(72); // MUST stay unchanged!
+  });
+
+  it('Iyrak Weapons Technique sums ONLY equipped slots and never backpack items', () => {
+    const s = createNewGame('true', 55, 1);
+    s.player.equipment.mainHand = { uid: 'w1', itemId: 'rusty_sword', count: 1 }; // +1
+    s.player.equipment.offHand = { uid: 'w2', itemId: 'heavy_tower_shield', count: 1 }; // +1
+    s.player.equipment.gloves = { uid: 'w3', itemId: 'brawler_gloves', count: 1 }; // +1
+    s.player.equipment.ring1 = { uid: 'w4', itemId: 'faded_ring', count: 1 }; // +1
+    addItemToInventory(s, 'iron_spear', 1); // +2 in BACKPACK (must NOT sum!)
+
+    const before = computeDerivedStats(s.player);
+    expect(before.iyrakActive).toBe(false);
+    expect(before.attackPower).toBe(Math.floor(2 + 10 * 0.28) + 1); // only rusty sword
+
+    unlockSkill(s, 'iyrak_weapons_technique', []);
+    const after = computeDerivedStats(s.player);
+    expect(after.iyrakActive).toBe(true);
+    expect(after.attackPower).toBe(Math.floor(2 + 10 * 0.28) + 4); // sword+shield+gloves+ring = +4 (NOT +6!)
+  });
+
+  it('Broken Man gives Worn Wrist Guard on True Mode calm answer', () => {
+    const s = createNewGame('true', 1, 1);
+    const bm = s.npcs.find((n) => n.id === 'broken_man')!;
+    s.player.x = bm.x;
+    s.player.y = bm.y + 1;
+    dispatch(s, { type: 'INTERACT', x: bm.x, y: bm.y });
+    expect(s.activeDialogue?.npcId).toBe('broken_man');
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'calm_ask' });
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'take_gear_calm' });
+    expect(s.player.equipment.mainHand?.itemId).toBe('rusty_sword');
+    expect(s.player.equipment.armor?.itemId).toBe('worn_cloth_armor');
+    expect(s.player.equipment.wristGuard?.itemId).toBe('worn_wrist_guard');
+  });
+
+  it('Secret room brick opens arrow trap corridor and chest grants Staff of Flame', () => {
+    const s = createNewGame('true', 11, 1);
+    const brick = FLOOR1_LANDMARKS.secretBrickPos;
+    s.player.x = brick.x - 1;
+    s.player.y = brick.y;
+    dispatch(s, { type: 'INSPECT', x: brick.x, y: brick.y });
+    expect(s.player.secretRoomDiscovered).toBe(true);
+    expect(s.tiles[brick.y]![brick.x]!.walkable).toBe(true);
+    expect(s.player.titles.includes('adventurer')).toBe(true);
+
+    // Open treasure chest
+    const chest = FLOOR1_LANDMARKS.secretChestPos;
+    s.player.x = chest.x - 1;
+    s.player.y = chest.y;
+    dispatch(s, { type: 'INSPECT', x: chest.x, y: chest.y });
+    expect(s.player.inventory.some((i) => i?.itemId === 'staff_of_flame')).toBe(true);
+
+    // Toggle lever disables trap corridor
+    const lever = FLOOR1_LANDMARKS.secretLeverPos;
+    dispatch(s, { type: 'INSPECT', x: lever.x, y: lever.y });
+    expect(s.trapCorridor.disabled).toBe(true);
+  });
+
+  it('Deep Warrens mural reveals Levinenof clue for Ainshar (non-regressor)', () => {
+    const s = createNewGame('true', 12, 1);
+    const mural = FLOOR1_LANDMARKS.muralPos;
+    s.player.x = mural.x;
+    s.player.y = mural.y + 1;
+    dispatch(s, { type: 'INSPECT', x: mural.x, y: mural.y });
+    expect(s.player.levinenofClueKnown).toBe(true);
+    expect(s.player.muralRead).toBe(true);
+  });
+
+  it('Ainshar 35,211 trial passes on Block and grants Iyrak Technique + Faded Ring + Tarnished Ring', () => {
+    const s = createNewGame('true', 13, 1);
+    s.player.x = FLOOR1_LANDMARKS.lifeSpringCenter.x;
+    s.player.y = FLOOR1_LANDMARKS.lifeSpringCenter.y;
+    dispatch(s, { type: 'WAIT' });
+    expect(s.player.lifeSpringDiscovered).toBe(true);
+    expect(s.player.ainsharArrived).toBe(true);
+
+    const ainshar = s.npcs.find((n) => n.id === 'ainshar')!;
+    expect(ainshar.visible).toBe(true);
+    s.player.levinenofClueKnown = true;
+    s.player.x = ainshar.x - 1;
+    s.player.y = ainshar.y;
+    dispatch(s, { type: 'INTERACT', x: ainshar.x, y: ainshar.y });
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'start_trial' });
+    expect(s.player.ainsharTrialActive).toBe(true);
+
+    dispatch(s, { type: 'BLOCK' });
+    expect(s.player.telemetry.ainsharTrialPassed).toBe(true);
+    expect(isSkillUnlocked(s.player, 'deflection')).toBe(true);
+
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'learn_iyrak' });
+    expect(isSkillUnlocked(s.player, 'iyrak_weapons_technique')).toBe(true);
+    expect(s.player.equipment.ring1?.itemId).toBe('faded_ring');
+
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'tell_levinenof' });
+    expect(s.player.equipment.ring2?.itemId).toBe('tarnished_ring');
+    expect(computeDerivedStats(s.player).maxHp).toBe(120);
+  });
+
+  it('Normal mode has no Ainshar and Dwarf trades immediately', () => {
+    const s = createNewGame('normal', 14, 1);
+    expect(s.player.shopUnlocked).toBe(true);
+    const ainshar = s.npcs.find((n) => n.id === 'ainshar')!;
+    expect(ainshar.visible).toBe(false);
+    const stele = s.npcs.find((n) => n.id === 'ancient_stele')!;
+    expect(stele.visible).toBe(true);
+    s.player.x = FLOOR1_LANDMARKS.lifeSpringCenter.x;
+    s.player.y = FLOOR1_LANDMARKS.lifeSpringCenter.y;
+    dispatch(s, { type: 'WAIT' });
+    expect(ainshar.visible).toBe(false);
+  });
+
+  it('Giant Rat boss enters Phase 2 Berserk below 20% HP and ignores paralysis on True Mode', () => {
+    const s = createNewGame('true', 15, 1);
+    const boss = s.monsters.find((m) => m.isBoss)!;
+    s.player.x = boss.x - 2;
+    s.player.y = boss.y;
+    s.currentSector = 'boss_arena';
+    boss.hp = Math.floor(boss.maxHp * 0.15);
+    addOrRefreshStatus(boss.statuses, 'paralysis', 5, 1);
+
+    dispatch(s, { type: 'WAIT' });
+    expect(boss.phase).toBe(2);
+    expect(boss.statuses.some((st) => st.id === 'berserk')).toBe(true);
+    expect(boss.statuses.some((st) => st.id === 'paralysis')).toBe(false);
+
+    // Shooting another paralysis arrow shouldn't stop Berserk
+    addItemToInventory(s, 'arrow_paralysis', 2);
+    fireBowSpecificArrow(s, 'arrow_paralysis', boss.x, boss.y);
+    expect(boss.statuses.some((st) => st.id === 'paralysis')).toBe(false);
+  });
+
+  it('Life Spring dive grants Breathless & Threshold of Death on last-breath surfacing', () => {
+    const s = createNewGame('true', 16, 1);
+    const deep = FLOOR1_LANDMARKS.lifeSpringDiveTiles[0]!;
+    s.player.x = deep.x;
+    s.player.y = deep.y;
+    s.currentSector = 'life_spring';
+
+    for (let cycle = 0; cycle < 3; cycle++) {
+      dispatch(s, { type: 'DIVE_ACTION', action: 'start' });
+      dispatch(s, { type: 'DIVE_ACTION', action: 'endure' }); // 4
+      dispatch(s, { type: 'DIVE_ACTION', action: 'endure' }); // 2
+      dispatch(s, { type: 'DIVE_ACTION', action: 'surface' });
+    }
+    expect(isSkillUnlocked(s.player, 'breathless')).toBe(true);
+    expect(isSkillUnlocked(s.player, 'threshold_of_death')).toBe(true);
+  });
+
+  it('Permadeath records stats in Chronicles cleanly', () => {
+    const s = createNewGame('true', 17, 1);
+    unlockSkill(s, 'block', []);
+    s.isDead = true;
+    s.deathCause = 'Тестовая гибель';
+
+    const empty = createEmptyChronicles();
+    empty.totalAttempts = 1;
+    const merged = mergeRunIntoChronicles(empty, s);
+    expect(merged.totalDeaths).toBe(1);
+    expect(merged.maxFloorReached).toBe(1);
+    expect(merged.discoveredSkillIds).toContain('block');
+    expect(merged.deathLog[0]?.cause).toBe('Тестовая гибель');
+  });
+
+  it('Community guide publishing boosts survival rate and unlocks survivor tips', () => {
+    const s = createNewGame('true', 18, 1);
+    const before = s.community.survivalRate;
+    s.player.lifeSpringDiscovered = true;
+    dispatch(s, { type: 'PUBLISH_GUIDE', guideId: 'guide_life_spring' });
+    expect(s.community.survivalRate).toBeGreaterThan(before);
+    expect(s.community.oilTipUnlocked).toBe(true);
+  });
+
+  it('Dwarf flee-trial opens shop with 1.25x markup after venturing into outer corridors and returning alive without a kill', () => {
+    const s = createNewGame('true', 19, 1);
+    const dwarf = s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
+    s.player.x = dwarf.x - 1;
+    s.player.y = dwarf.y;
+    dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
+    expect(s.activeDialogue?.nodeId).toBe('start_trial');
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'ok_trial' });
+    expect(dwarf.flags.trialAsked).toBe(true);
+    expect(s.player.shopUnlocked).toBe(false);
+
+    // Venture past shop entrance into outer_corridors (x >= 24)
+    s.player.x = 24;
+    s.player.y = 50;
+    dispatch(s, { type: 'WAIT' });
+    expect(s.player.dwarfInitialReturned).toBe(true);
+
+    // Return to dwarf without killing any rat -> return_fled with 1.25 markup
+    s.player.x = dwarf.x - 1;
+    s.player.y = dwarf.y;
+    dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
+    expect(s.activeDialogue?.nodeId).toBe('return_fled');
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'open_shop_fled' });
+    expect(s.player.shopUnlocked).toBe(true);
+    expect(s.player.shopMarkup).toBe(1.25);
+  });
+
+  it('blocks stepping onto Floor 2 stairs until Giant Rat Boss is defeated', () => {
+    const s = createNewGame('true', 20, 1);
+    const stairs = FLOOR1_LANDMARKS.stairsDownPos;
+    s.player.x = stairs.x - 1;
+    s.player.y = stairs.y;
+    expect(s.player.bossDefeated).toBe(false);
+
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.player.x).toBe(stairs.x - 1);
+    expect(s.player.floor2Reached).toBe(false);
+
+    s.player.bossDefeated = true;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.player.x).toBe(stairs.x);
+    expect(s.player.floor2Reached).toBe(true);
+  });
+
+  it('applies custom CharacterAppearance and falls back to DEFAULT_APPEARANCE', () => {
+    const defState = createNewGame('true', 21, 1);
+    expect(defState.player.name).toBe(DEFAULT_APPEARANCE.name);
+    expect(defState.player.appearance).toEqual(DEFAULT_APPEARANCE);
+
+    const custom = {
+      name: '  Кайра  ',
+      gender: 'female' as const,
+      hairStyle: 'long' as const,
+      hairColor: '#94583c',
+      cloakColor: '#731424',
+      skinTone: '#e3bfa1',
+    };
+    const customState = createNewGame('normal', 22, 1, custom);
+    expect(customState.player.name).toBe('Кайра');
+    expect(customState.player.appearance.gender).toBe('female');
+    expect(customState.player.appearance.hairStyle).toBe('long');
+    expect(customState.player.appearance.cloakColor).toBe('#731424');
+  });
+});

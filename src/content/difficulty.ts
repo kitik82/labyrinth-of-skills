@@ -1,0 +1,46 @@
+import type { DifficultyId, DifficultyProfile } from '../core/types/index.ts';
+
+export const DIFFICULTIES: Record<DifficultyId, DifficultyProfile> = {
+  normal: {
+    id: 'normal',
+    name: 'Обычная',
+    subtitle: 'Щадящий путь',
+    description:
+      'Более доступный режим для первого спуска. Враги слабее, а испытания прощают больше ошибок. Смерть сбрасывает забег.',
+    ratHpMult: 0.72,
+    ratDmgMult: 0.65,
+    bossHpMult: 0.78,
+    bossDmgMult: 0.7,
+    ambushRatCount: 2,
+    mentalFatigueMult: 0.65,
+    hungerRateMult: 0.75,
+    livingNpcs: false,
+    ainsharPresent: false,
+    dwarfRequiresTrial: false,
+    drowningIsLethal: false,
+    bossBerserkImmuneToParalysis: false,
+    allowSupremeSoloRewards: false,
+    skillTriggerEase: 0.7,
+  },
+  true: {
+    id: 'true',
+    name: 'Настоящая',
+    subtitle: 'Суровый путь',
+    description:
+      'Высокая сложность для тех, кто готов к настоящему испытанию. Мир беспощаднее, враги опаснее, но и возможностей больше. Смерть сбрасывает забег.',
+    ratHpMult: 1.0,
+    ratDmgMult: 1.0,
+    bossHpMult: 1.0,
+    bossDmgMult: 1.0,
+    ambushRatCount: 3,
+    mentalFatigueMult: 1.0,
+    hungerRateMult: 1.0,
+    livingNpcs: true,
+    ainsharPresent: true,
+    dwarfRequiresTrial: true,
+    drowningIsLethal: true,
+    bossBerserkImmuneToParalysis: true,
+    allowSupremeSoloRewards: true,
+    skillTriggerEase: 1.0,
+  },
+};

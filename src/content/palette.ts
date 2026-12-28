@@ -1,0 +1,126 @@
+/**
+ * Locked 52-color hue-shifted dark-medieval pixel-art palette
+ * inspired by Stoneshard's mossy stone, rusted iron, warm parchment,
+ * turquoise Life Spring oasis, crimson Boss Door, and golden Paladin armor.
+ */
+export const PALETTE_HEX = [
+  // Darkness, fog, outlines (3)
+  '#0b0a0e',
+  '#14121a',
+  '#1f1c26',
+  // Slate stone (5)
+  '#25262e',
+  '#373a42',
+  '#51565e',
+  '#747b82',
+  '#9aa1a8',
+  // Damp moss & foliage (4)
+  '#1f2e24',
+  '#2e4731',
+  '#496b42',
+  '#6e8c53',
+  // Wrought iron & steel (4)
+  '#2b2b33',
+  '#474954',
+  '#747885',
+  '#a8b0bd',
+  // Rust & dried blood (4)
+  '#3b1919',
+  '#6b2b20',
+  '#994429',
+  '#bf6638',
+  // Aged wood, leather & parchment (6)
+  '#291c15',
+  '#4a3222',
+  '#78543a',
+  '#997553',
+  '#b89c74',
+  '#dcc8a2',
+  // Village terracotta & skin tones (4)
+  '#6e3d2b',
+  '#94583c',
+  '#c99672',
+  '#e3bfa1',
+  // Life Spring warm sand (4)
+  '#5c4936',
+  '#8a6f4e',
+  '#b89668',
+  '#dbc08f',
+  // Life Spring turquoise water & glow (5)
+  '#113b47',
+  '#1b6e78',
+  '#32b5b8',
+  '#7cf0e4',
+  '#d9fff9',
+  // Crimson Boss Door, blood, Berserk (5)
+  '#380b14',
+  '#731424',
+  '#b81d31',
+  '#eb3b49',
+  '#ff8578',
+  // Ainshar gold, torches, crits (5)
+  '#593214',
+  '#995c1c',
+  '#d4932a',
+  '#f5cc53',
+  '#fff2b2',
+  // Deep indigo / magic / poison accents (3)
+  '#2d234a',
+  '#5e4b8a',
+  '#5d9e3e',
+] as const;
+
+export const PALETTE_RGB: ReadonlyArray<readonly [number, number, number]> = PALETTE_HEX.map((hex) => [
+  parseInt(hex.slice(1, 3), 16),
+  parseInt(hex.slice(3, 5), 16),
+  parseInt(hex.slice(5, 7), 16),
+]);
+
+export const COLORS = {
+  void: '#0b0a0e',
+  outline: '#14121a',
+  uiBg: '#1f1c26',
+  slateDark: '#25262e',
+  slateMid: '#373a42',
+  slateLight: '#51565e',
+  slateHi: '#747b82',
+  mossDark: '#1f2e24',
+  mossMid: '#2e4731',
+  mossLight: '#496b42',
+  mossHi: '#6e8c53',
+  ironDark: '#2b2b33',
+  ironMid: '#474954',
+  ironLight: '#747885',
+  ironHi: '#a8b0bd',
+  rustDark: '#3b1919',
+  rustMid: '#6b2b20',
+  rustLight: '#994429',
+  rustHi: '#bf6638',
+  woodDark: '#291c15',
+  woodMid: '#4a3222',
+  woodLight: '#78543a',
+  parchmentDark: '#b89c74',
+  parchment: '#dcc8a2',
+  sandDark: '#5c4936',
+  sandMid: '#8a6f4e',
+  sandLight: '#b89668',
+  sandHi: '#dbc08f',
+  waterDeep: '#113b47',
+  waterMid: '#1b6e78',
+  waterGlow: '#32b5b8',
+  waterBright: '#7cf0e4',
+  waterWhite: '#d9fff9',
+  crimsonDark: '#380b14',
+  crimsonMid: '#731424',
+  crimsonBright: '#b81d31',
+  crimsonHi: '#eb3b49',
+  crimsonPink: '#ff8578',
+  goldDark: '#593214',
+  goldMid: '#995c1c',
+  gold: '#d4932a',
+  goldBright: '#f5cc53',
+  goldWhite: '#fff2b2',
+  indigoDark: '#2d234a',
+  indigo: '#5e4b8a',
+  poison: '#5d9e3e',
+} as const;

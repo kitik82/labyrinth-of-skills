@@ -1,0 +1,248 @@
+import { ITEMS } from '../../content/items.ts';
+import { TITLES } from '../../content/skills.ts';
+import type { AttackBreakdownPart, DerivedStats, EquipmentSlot, GameState, ItemInstance, PlayerState } from '../types/index.ts';
+import { isHeadInjured, isLegInjured, isArmInjured } from './anatomy.ts';
+import { hasStatus } from './statuses.ts';
+
+export const EQUIP_SLOTS_ALL: readonly EquipmentSlot[] = [
+  'mainHand',
+  'offHand',
+  'beltQuick',
+  'armor',
+  'wristGuard',
+  'gloves',
+  'ring1',
+  'ring2',
+] as const;
+
+export const EQUIP_SLOT_LABELS: Record<EquipmentSlot, string> = {
+  mainHand: 'Основная рука',
+  offHand: 'Вторая рука / Щит',
+  beltQuick: 'Пояс (быстрая смена)',
+  armor: 'Броня',
+  wristGuard: 'Наруч',
+  gloves: 'Перчатки',
+  ring1: 'Кольцо I',
+  ring2: 'Кольцо II',
+};
+
+export function isSkillUnlocked(player: PlayerState, id: string): boolean {
+  return player.skills[id]?.status === 'unlocked';
+}
+
+export function getSkillMastery(player: PlayerState, id: string): number {
+  return player.skills[id]?.status === 'unlocked' ? player.skills[id]!.mastery : 0;
+}
+
+export function getActiveWeapon(player: PlayerState): ItemInstance | null {
+  return player.activeWeaponSet === 'belt' && player.equipment.beltQuick
+    ? player.equipment.beltQuick
+    : player.equipment.mainHand;
+}
+
+export function hasEquippedItem(player: PlayerState, itemId: string): boolean {
+  return EQUIP_SLOTS_ALL.some((s) => player.equipment[s]?.itemId === itemId);
+}
+
+export function countItemInInventory(player: PlayerState, itemId: string): number {
+  let total = 0;
+  for (const it of player.inventory) {
+    if (it && it.itemId === itemId) total += it.count;
+  }
+  return total;
+}
+
+export function findHighestQualityHide(player: PlayerState): number {
+  let best = 0;
+  for (const it of player.inventory) {
+    if (it && (it.itemId === 'big_rat_hide' || it.itemId === 'giant_rat_hide')) {
+      best = Math.max(best, it.quality ?? 0);
+    }
+  }
+  return best;
+}
+
+export function getTitleIntBonus(player: PlayerState): number {
+  return player.titles.reduce((sum, id) => sum + (TITLES[id]?.intBonus ?? 0), 0);
+}
+
+export function getTitleDispositionBonus(player: PlayerState): number {
+  return player.titles.reduce((sum, id) => sum + (TITLES[id]?.npcDispositionBonus ?? 0), 0);
+}
+
+export function getTitleMasteryMult(player: PlayerState): number {
+  return player.titles.reduce((mult, id) => mult * (TITLES[id]?.masteryGainMult ?? 1), 1);
+}
+
+export function computeDerivedStats(player: PlayerState): DerivedStats {
+  const ignorePenalties = hasStatus(player.statuses, 'unyielding_will');
+
+  let str = player.baseStrength;
+  let intl = player.baseIntelligence + getTitleIntBonus(player);
+  let agi = player.baseAgility;
+
+  // Hunger penalties (never kills, but weakens stats)
+  if (!ignorePenalties) {
+    if (player.hunger >= 85) {
+      str = Math.max(1, str - 2);
+      intl = Math.max(1, intl - 2);
+      agi = Math.max(1, agi - 2);
+    } else if (player.hunger >= 60) {
+      str = Math.max(1, str - 1);
+      intl = Math.max(1, intl - 1);
+      agi = Math.max(1, agi - 1);
+    }
+  }
+
+  // Max HP / MP / Stamina
+  let bonusHp = 0;
+  let bonusMp = 0;
+  let defense = 0;
+
+  for (const slot of EQUIP_SLOTS_ALL) {
+    const inst = player.equipment[slot];
+    if (!inst) continue;
+    const def = ITEMS[inst.itemId];
+    if (!def) continue;
+    bonusHp += def.hpBonus;
+    bonusMp += def.mpBonus;
+    defense += def.defenseBonus;
+  }
+
+  // Level HP base: 100 at lvl 1, +10 per lvl
+  const maxHp = 100 + (player.level - 1) * 10 + bonusHp;
+  const maxMp = 10 + (player.level - 1) * 2 + Math.max(0, intl - 10) + bonusMp;
+  const maxStamina = 60 + str * 2 + agi;
+
+  // Attack power & Iyrak Weapons Technique aggregator
+  const iyrakActive = isSkillUnlocked(player, 'iyrak_weapons_technique');
+  const attackBreakdown: AttackBreakdownPart[] = [];
+  const baseAtk = Math.max(2, Math.floor(2 + str * 0.28));
+  attackBreakdown.push({ source: `Базовая сила (СИЛ ${str})`, bonus: baseAtk });
+
+  let equipAtk = 0;
+  if (iyrakActive) {
+    // Iyrak sums attack bonuses from ALL worn equipment slots (NEVER backpack items!)
+    for (const slot of ['mainHand', 'offHand', 'gloves', 'ring1', 'ring2', 'beltQuick'] as EquipmentSlot[]) {
+      // Avoid double counting beltQuick if it's just a backup weapon — wait:
+      // Per locked rule: "sums Attack Power bonuses from ALL equipped gear slots (mainHand, offHand, gloves, ring1, ring2)"
+      if (slot === 'beltQuick') continue;
+      const inst = player.equipment[slot];
+      if (!inst) continue;
+      const def = ITEMS[inst.itemId];
+      if (def && def.attackBonus > 0) {
+        equipAtk += def.attackBonus;
+        attackBreakdown.push({ source: `${def.name}`, bonus: def.attackBonus });
+      }
+    }
+    const iyrakBonus = Math.floor(getSkillMastery(player, 'iyrak_weapons_technique') / 35);
+    if (iyrakBonus > 0) {
+      equipAtk += iyrakBonus;
+      attackBreakdown.push({ source: 'Мастерство Айрак', bonus: iyrakBonus });
+    }
+  } else {
+    const active = getActiveWeapon(player);
+    if (active) {
+      const def = ITEMS[active.itemId];
+      if (def && def.attackBonus > 0) {
+        equipAtk += def.attackBonus;
+        attackBreakdown.push({ source: def.name, bonus: def.attackBonus });
+      }
+    } else if (player.equipment.offHand) {
+      const def = ITEMS[player.equipment.offHand.itemId];
+      if (def && def.attackBonus > 0) {
+        equipAtk += def.attackBonus;
+        attackBreakdown.push({ source: def.name, bonus: def.attackBonus });
+      }
+    }
+  }
+
+  // Status & Pain adjustments
+  let attackMult = 1.0;
+  if (hasStatus(player.statuses, 'breathless_attack')) {
+    attackMult *= 1.35;
+    attackBreakdown.push({ source: 'Атака без дыхания', bonus: Math.round((baseAtk + equipAtk) * 0.35) });
+  }
+
+  const attackPower = Math.max(1, Math.floor((baseAtk + equipAtk) * attackMult));
+
+  // Accuracy
+  let accuracy = 78 + agi * 1.4;
+  const active = getActiveWeapon(player);
+  if (active) accuracy += ITEMS[active.itemId]?.accuracyBonus ?? 0;
+  if (isSkillUnlocked(player, 'swordsmanship') || isSkillUnlocked(player, 'iyrak_weapons_technique')) accuracy += 5;
+  if (hasStatus(player.statuses, 'breathless_attack')) accuracy += 12;
+
+  if (!ignorePenalties) {
+    if (isArmInjured(player.anatomy)) accuracy -= 14;
+    if (player.pain >= 30) {
+      const painRed = isSkillUnlocked(player, 'pain_reduction') ? 0.45 : 1.0;
+      accuracy -= Math.round((player.pain / 5) * painRed);
+    }
+    if (player.mentalFatigue >= 60) accuracy -= 10;
+    if (hasStatus(player.statuses, 'fear')) accuracy -= 12;
+    if (hasStatus(player.statuses, 'confusion')) accuracy -= 18;
+  }
+
+  // Evasion
+  let evasion = 6 + agi * 1.1;
+  if (isSkillUnlocked(player, 'enhanced_sensation')) evasion += 15;
+  if (!ignorePenalties && isLegInjured(player.anatomy)) evasion -= 12;
+
+  // FOV radius
+  let fovRadius = 7;
+  if (isSkillUnlocked(player, 'field_of_vision')) {
+    const m = getSkillMastery(player, 'field_of_vision');
+    fovRadius += m >= 60 ? 2 : 1;
+  }
+  if (isHeadInjured(player.anatomy) && !ignorePenalties) fovRadius = Math.max(5, fovRadius - 1);
+
+  // Move TU cost
+  let moveCostTu = 100 - Math.min(20, Math.max(0, agi - 10) * 1.2);
+  if (!ignorePenalties && isLegInjured(player.anatomy)) moveCostTu += 35;
+
+  return {
+    level: player.level,
+    maxHp,
+    maxMp,
+    maxStamina,
+    strength: str,
+    intelligence: intl,
+    agility: agi,
+    attackPower,
+    defense,
+    accuracy: Math.max(35, Math.min(99, Math.round(accuracy))),
+    evasion: Math.max(0, Math.min(60, Math.round(evasion))),
+    fovRadius,
+    moveCostTu: Math.max(65, Math.round(moveCostTu)),
+    iyrakActive,
+    attackBreakdown,
+  };
+}
+
+export function getPlayerSectorLabel(state: GameState): string {
+  switch (state.currentSector) {
+    case 'village':
+      return 'Стартовая деревня';
+    case 'outer_corridors':
+      return 'Внешние коридоры';
+    case 'shop':
+      return 'Лавка Потерянного короля';
+    case 'storerooms':
+      return 'Восточные кладовые';
+    case 'secret_corridor':
+      return 'Секретный коридор';
+    case 'long_corridor':
+      return 'Длинный коридор';
+    case 'life_spring':
+      return 'Источник жизни';
+    case 'deep_warrens':
+      return 'Сырые норы (Гнездовье)';
+    case 'boss_antechamber':
+      return 'Преддверие зала босса';
+    case 'boss_arena':
+      return 'Зал Гигантской крысы';
+    case 'floor2_stairs':
+      return 'Спуск на 2-й этаж';
+  }
+}

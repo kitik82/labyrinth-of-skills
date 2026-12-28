@@ -1,0 +1,235 @@
+import { create } from 'zustand';
+import { createNewGame, dispatch, fireBowAt } from '../core/engine/engine.ts';
+import {
+  createEmptyChronicles,
+  DEFAULT_APPEARANCE,
+  eraseActiveRun,
+  loadActiveRun,
+  loadCharacterProfile,
+  loadChronicles,
+  mergeRunIntoChronicles,
+  saveActiveRun,
+  saveCharacterProfile,
+  saveChronicles,
+} from '../core/narrative/chronicles.ts';
+import type {
+  CharacterAppearance,
+  ChroniclesStats,
+  DifficultyId,
+  GameEvent,
+  GameState,
+  PlayerCommand,
+} from '../core/types/index.ts';
+import { soundEngine } from '../audio/soundEngine.ts';
+
+export type ActiveModal = 'none' | 'inventory' | 'skills' | 'status' | 'community' | 'chronicles' | 'character' | 'help';
+
+const HIDE_GUIDE_KEY = 'labyrinth_skills_hide_start_guide_v1';
+
+function readHideGuide(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(HIDE_GUIDE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeHideGuide(hide: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (hide) localStorage.setItem(HIDE_GUIDE_KEY, '1');
+    else localStorage.removeItem(HIDE_GUIDE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+interface GameStore {
+  screen: 'title' | 'playing';
+  game: GameState | null;
+  chronicles: ChroniclesStats;
+  characterProfile: CharacterAppearance;
+  hasSavedRun: boolean;
+  savedRunDifficulty: DifficultyId | null;
+  savedRunTurn: number;
+  modal: ActiveModal;
+  hideStartGuide: boolean;
+  lastEvents: GameEvent[];
+  versionTick: number;
+  muted: boolean;
+  targetingMode: { kind: 'fireball' | 'bow' | 'throw'; slotIndex?: number } | null;
+
+  hydrate: () => Promise<void>;
+  setCharacterProfile: (profile: CharacterAppearance) => Promise<void>;
+  setHideStartGuide: (hide: boolean) => void;
+  startNewRun: (difficulty: DifficultyId) => Promise<void>;
+  continueSavedRun: () => Promise<void>;
+  returnToTitle: () => Promise<void>;
+  sendCommand: (cmd: PlayerCommand) => void;
+  shootBow: (tx: number, ty: number) => void;
+  setModal: (m: ActiveModal) => void;
+  setTargetingMode: (t: GameStore['targetingMode']) => void;
+  toggleMute: () => void;
+  clearEvents: () => void;
+}
+
+export const useGameStore = create<GameStore>((set, get) => ({
+  screen: 'title',
+  game: null,
+  chronicles: createEmptyChronicles(),
+  characterProfile: { ...DEFAULT_APPEARANCE },
+  hasSavedRun: false,
+  savedRunDifficulty: null,
+  savedRunTurn: 0,
+  modal: 'none',
+  hideStartGuide: readHideGuide(),
+  lastEvents: [],
+  versionTick: 0,
+  muted: false,
+  targetingMode: null,
+
+  hydrate: async () => {
+    const [chron, active, profile] = await Promise.all([
+      loadChronicles(),
+      loadActiveRun(),
+      loadCharacterProfile(),
+    ]);
+    set({
+      chronicles: chron,
+      characterProfile: profile,
+      hasSavedRun: !!active,
+      savedRunDifficulty: active?.difficulty ?? null,
+      savedRunTurn: active?.turn ?? 0,
+    });
+  },
+
+  setCharacterProfile: async (profile) => {
+    const clean: CharacterAppearance = {
+      ...profile,
+      name: profile.name.trim() || DEFAULT_APPEARANCE.name,
+    };
+    await saveCharacterProfile(clean);
+    set({ characterProfile: clean });
+  },
+
+  setHideStartGuide: (hide) => {
+    writeHideGuide(hide);
+    set({ hideStartGuide: hide });
+  },
+
+  startNewRun: async (difficulty) => {
+    const chron = { ...get().chronicles, totalAttempts: get().chronicles.totalAttempts + 1 };
+    const seed = 20200101 + chron.totalAttempts * 97;
+    const game = createNewGame(difficulty, seed, chron.totalAttempts, get().characterProfile);
+    await saveChronicles(chron);
+    await saveActiveRun(game);
+    soundEngine.startAmbient();
+    set({
+      screen: 'playing',
+      game,
+      chronicles: chron,
+      hasSavedRun: true,
+      savedRunDifficulty: difficulty,
+      savedRunTurn: 0,
+      modal: get().hideStartGuide ? 'none' : 'help',
+      targetingMode: null,
+      versionTick: get().versionTick + 1,
+    });
+  },
+
+  continueSavedRun: async () => {
+    const active = await loadActiveRun();
+    if (!active) return;
+    soundEngine.startAmbient();
+    set({
+      screen: 'playing',
+      game: active,
+      modal: 'none',
+      targetingMode: null,
+      versionTick: get().versionTick + 1,
+    });
+  },
+
+  returnToTitle: async () => {
+    const g = get().game;
+    if (g && !g.isDead) {
+      await saveActiveRun(g);
+    } else if (g?.isDead) {
+      await eraseActiveRun();
+    }
+    const [chron, active] = await Promise.all([loadChronicles(), loadActiveRun()]);
+    set({
+      screen: 'title',
+      modal: 'none',
+      chronicles: chron,
+      hasSavedRun: !!active,
+      savedRunDifficulty: active?.difficulty ?? null,
+      savedRunTurn: active?.turn ?? 0,
+    });
+  },
+
+  sendCommand: (cmd) => {
+    const g = get().game;
+    if (!g) return;
+    const res = dispatch(g, cmd);
+    for (const ev of res.events) {
+      if (ev.sfx) soundEngine.play(ev.sfx);
+    }
+
+    // Update persistent Chronicles & Permadeath storage
+    if ((g.isDead || g.floorCleared) && !g.runFinishedRecorded) {
+      const updated = mergeRunIntoChronicles(get().chronicles, g);
+      g.runFinishedRecorded = true;
+      void saveChronicles(updated);
+      set({ chronicles: updated });
+      if (g.isDead) {
+        void eraseActiveRun();
+        set({ hasSavedRun: false });
+      } else {
+        void saveActiveRun(g);
+      }
+    } else if (g.turn % 1 === 0) {
+      void saveActiveRun(g);
+    }
+
+    set((s) => ({
+      game: g,
+      lastEvents: [...s.lastEvents, ...res.events],
+      versionTick: s.versionTick + 1,
+      targetingMode: null,
+    }));
+  },
+
+  shootBow: (tx, ty) => {
+    const g = get().game;
+    if (!g) return;
+    const res = fireBowAt(g, tx, ty);
+    for (const ev of res.events) {
+      if (ev.sfx) soundEngine.play(ev.sfx);
+    }
+    void saveActiveRun(g);
+    set((s) => ({
+      game: g,
+      lastEvents: [...s.lastEvents, ...res.events],
+      versionTick: s.versionTick + 1,
+      targetingMode: null,
+    }));
+  },
+
+  setModal: (m) => {
+    if (m === 'community' && get().game) {
+      get().sendCommand({ type: 'MARK_COMMUNITY_READ' });
+    }
+    set({ modal: m });
+  },
+
+  setTargetingMode: (t) => set({ targetingMode: t }),
+
+  toggleMute: () => {
+    const next = !get().muted;
+    soundEngine.setMuted(next);
+    set({ muted: next });
+  },
+
+  clearEvents: () => set({ lastEvents: [] }),
+}));

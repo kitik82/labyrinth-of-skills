@@ -1,0 +1,800 @@
+import { ITEMS } from '../content/items.ts';
+import { DORMANT_FLOOR1_SKILL_IDS, SKILLS, TITLES } from '../content/skills.ts';
+import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
+import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL } from '../core/combat/stats.ts';
+import { getAvailableGuides, getVisibleCommunityPosts } from '../core/narrative/community.ts';
+import { getDialogueNodeFiltered } from '../core/engine/engine.ts';
+import { useGameStore } from '../store/gameStore.ts';
+import { HeroPortraitCanvas } from './CharacterCreationModal.tsx';
+import type { GameState } from '../core/types/index.ts';
+
+function ModalBackdrop({ children, onClose }: { children: React.ReactNode; onClose?: () => void }) {
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(6, 5, 10, 0.78)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 50,
+        padding: 16,
+      }}
+    >
+      <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 880, width: '100%', maxHeight: '88vh', display: 'flex', flexDirection: 'column' }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function InventoryModal({ game }: { game: GameState }) {
+  const { sendCommand, setModal, setTargetingMode } = useGameStore();
+  const p = game.player;
+  const d = computeDerivedStats(p);
+
+  return (
+    <ModalBackdrop onClose={() => setModal('none')}>
+      <div className="panel-stone scroll-dark" style={{ padding: 16, overflowY: 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <span className="font-display" style={{ fontSize: 22, color: '#f7d469' }}>
+            Рюкзак (20 слотов) • Экипировка
+          </span>
+          <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <span className="kbd-key">[Esc]</span>Закрыть
+          </button>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1.05fr 1.55fr', gap: 16 }}>
+          {/* Left: Equipment + Attack Breakdown (Iyrak!) */}
+          <div>
+            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>
+              НАДЕТАЯ ЭКИПИРОВКА
+            </div>
+            <div style={{ display: 'grid', gap: 6 }}>
+              {EQUIP_SLOTS_ALL.map((slot) => {
+                const it = p.equipment[slot];
+                const def = it ? ITEMS[it.itemId] : null;
+                return (
+                  <div
+                    key={slot}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '6px 10px',
+                      background: '#14121a',
+                      border: `1px solid ${def ? '#8a6b48' : '#2f2c36'}`,
+                      borderRadius: 2,
+                      fontSize: 13,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 11.5, color: '#aba08e' }}>{EQUIP_SLOT_LABELS[slot]}</div>
+                      <div style={{ color: def ? '#efe4cc' : '#78716a', fontWeight: def ? 500 : 400 }}>
+                        {def ? `${def.name} ${def.attackBonus ? `(+${def.attackBonus} АТК)` : ''} ${def.defenseBonus ? `(+${def.defenseBonus} ЗАЩ)` : ''} ${def.hpBonus ? `(+${def.hpBonus} HP)` : ''}` : 'Пусто'}
+                      </div>
+                    </div>
+                    {def && (
+                      <button
+                        className="btn-stone font-ui"
+                        onClick={() => sendCommand({ type: 'UNEQUIP_ITEM', slot })}
+                        style={{ fontSize: 12, padding: '4px 8px', cursor: 'pointer' }}
+                      >
+                        Снять
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Attack Power Breakdown (shows Iyrak summing clearly!) */}
+            <div className="panel-system" style={{ marginTop: 11, padding: 10, fontSize: 12.5 }}>
+              <div className="font-ui" style={{ fontWeight: 700, color: d.iyrakActive ? '#f7d469' : '#84f0e6', marginBottom: 5 }}>
+                РАСЧЁТ АТАКИ: {d.attackPower} {d.iyrakActive ? '(Айрак активен!)' : ''}
+              </div>
+              {d.attackBreakdown.map((part, i) => (
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#cbbba0', marginBottom: 2 }}>
+                  <span>{part.source}</span>
+                  <span style={{ color: '#f7d469', fontWeight: 600 }}>+{part.bonus}</span>
+                </div>
+              ))}
+              {!d.iyrakActive && (
+                <div style={{ fontSize: 11.5, color: '#a89d8a', marginTop: 5 }}>
+                  Без Техники Айрак учитывается только активное оружие.
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right: 20 identical slots */}
+          <div>
+            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>
+              ИНВЕНТАРЬ (стак до 20) • Золото: <span style={{ color: '#f7d469' }}>{p.gold} G</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
+              {p.inventory.map((it, idx) => {
+                const def = it ? ITEMS[it.itemId] : null;
+                return (
+                  <div
+                    key={idx}
+                    title={def ? `${def.name}\n${def.description}${it?.quality ? `\nКачество: ${it.quality}%` : ''}${it?.spoiled ? '\nИСПОРЧЕНО!' : ''}` : 'Пустой слот'}
+                    style={{
+                      minHeight: 86,
+                      background: '#14121a',
+                      border: `1px solid ${it?.spoiled ? '#eb3b49' : def ? '#5c5550' : '#2c2933'}`,
+                      borderRadius: 2,
+                      padding: 7,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      fontSize: 12,
+                    }}
+                  >
+                    {def && it ? (
+                      <>
+                        <div style={{ color: it.spoiled ? '#ff8288' : '#efe4cc', fontWeight: 500, fontSize: 12.5, lineHeight: 1.25 }}>
+                          {def.name}
+                        </div>
+                        <div style={{ color: '#cbbba0', fontSize: 11.5 }}>
+                          ×{it.count} {it.quality !== undefined ? `• ${it.quality}%` : ''}
+                        </div>
+                        <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
+                          {def.slot && (
+                            <button
+                              className="btn-stone font-ui"
+                              onClick={() => sendCommand({ type: 'EQUIP_ITEM', slotIndex: idx })}
+                              style={{ flex: 1, fontSize: 11.5, padding: '3px 5px', cursor: 'pointer' }}
+                            >
+                              Надеть
+                            </button>
+                          )}
+                          {(def.category === 'consumable' || def.category === 'food' || def.category === 'medical') && (
+                            <button
+                              className="btn-stone font-ui"
+                              onClick={() => sendCommand({ type: 'USE_ITEM', slotIndex: idx })}
+                              style={{ flex: 1, fontSize: 11.5, padding: '3px 5px', cursor: 'pointer' }}
+                            >
+                              Исп.
+                            </button>
+                          )}
+                          {def.category === 'throwable' && (
+                            <button
+                              className="btn-stone font-ui"
+                              onClick={() => {
+                                setModal('none');
+                                setTargetingMode({ kind: 'throw', slotIndex: idx });
+                              }}
+                              style={{ flex: 1, fontSize: 11.5, padding: '3px 5px', cursor: 'pointer' }}
+                            >
+                              Бросок
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <span style={{ color: '#47424d', fontSize: 11 }}>—</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 6-Zone Detailed Anatomy */}
+            <div style={{ marginTop: 12, padding: 10, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
+              <div className="font-ui" style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.05em', color: '#efe4cc', marginBottom: 6 }}>
+                СОСТОЯНИЕ ЧАСТЕЙ ТЕЛА
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, fontSize: 12.5 }}>
+                {BODY_ZONES.map((z) => {
+                  const zs = p.anatomy[z];
+                  const sev = getZoneSeverity(zs.integrity);
+                  const col = sev === 'severe' ? '#ff6b74' : sev === 'moderate' ? '#e07b47' : sev === 'mild' ? '#e5a93c' : '#76b868';
+                  return (
+                    <div key={z} style={{ padding: '4px 8px', border: `1px solid ${col}`, borderRadius: 2, color: col, fontWeight: 500 }}>
+                      {BODY_ZONE_LABELS[z]}: {zs.integrity}%{zs.bleeding > 0 ? ' 🩸' : ''}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </ModalBackdrop>
+  );
+}
+
+export function SkillsModal({ game }: { game: GameState }) {
+  const { setModal } = useGameStore();
+  const entries = Object.entries(game.player.skills);
+  const unlocked = entries.filter(([, s]) => s.status === 'unlocked' || s.status === 'absorbed');
+  const budding = entries.filter(([, s]) => s.status === 'budding');
+
+  return (
+    <ModalBackdrop onClose={() => setModal('none')}>
+      <div className="panel-system scroll-dark" style={{ padding: 16, overflowY: 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <span className="font-display" style={{ fontSize: 22, color: '#84f0e6' }}>
+            Навыки и зачатки ({unlocked.length} открыто)
+          </span>
+          <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <span className="kbd-key">[Esc]</span>Закрыть
+          </button>
+        </div>
+
+        {unlocked.length === 0 && budding.length === 0 && (
+          <p style={{ color: '#cbbba0', fontSize: 14, lineHeight: 1.55 }}>
+            Пока ни одно умение не пробудилось. Экспериментируйте в бою: наблюдайте за крысами, держите блок, исследуйте стены и глубины Источника жизни.
+          </p>
+        )}
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
+          {unlocked.map(([id, prog]) => {
+            const def = SKILLS[id];
+            if (!def) return null;
+            return (
+              <div
+                key={id}
+                style={{
+                  padding: 12,
+                  background: '#14121a',
+                  border: `1px solid ${def.category === 'supreme' ? '#f5cc53' : def.dormantForDeeperFloors ? '#3c9aa0' : '#5c5550'}`,
+                  borderRadius: 2,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                  <span className="font-display" style={{ fontSize: 16, color: def.category === 'supreme' ? '#f7d469' : '#fff4d0' }}>
+                    {def.name}
+                  </span>
+                  <span className="font-ui" style={{ fontSize: 12, fontWeight: 600, color: prog.status === 'absorbed' ? '#e5a93c' : '#84f0e6' }}>
+                    {prog.status === 'absorbed' ? 'Интегрирован' : `${prog.mastery}%`}
+                  </span>
+                </div>
+                <p style={{ fontSize: 13, lineHeight: 1.48, color: '#d6c8ad', margin: '6px 0' }}>{def.description}</p>
+                {def.dormantForDeeperFloors && def.deeperFloorNote && (
+                  <div style={{ fontSize: 12, color: '#84f0e6', borderTop: '1px solid #2c2933', paddingTop: 5, marginTop: 5 }}>
+                    ★ Ценно на глубоких этажах: {def.deeperFloorNote}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {budding.map(([id, prog]) => {
+            const def = SKILLS[id];
+            if (!def) return null;
+            return (
+              <div key={id} style={{ padding: 12, background: 'rgba(13,17,26,0.78)', border: '1px dashed #3c9aa0', borderRadius: 2 }}>
+                <div className="font-display" style={{ fontSize: 16, color: '#84f0e6' }}>
+                  {def.buddingLabel} (???)
+                </div>
+                <p style={{ fontSize: 13, lineHeight: 1.48, color: '#c4bfb4', margin: '6px 0' }}>{def.buddingHint}</p>
+                <div className="font-ui" style={{ fontSize: 12, color: '#a89d8a' }}>Прогресс ощущения: {prog.progress}/{def.unlockGoal}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </ModalBackdrop>
+  );
+}
+
+export function StatusModal({ game }: { game: GameState }) {
+  const { setModal } = useGameStore();
+  const p = game.player;
+  const d = computeDerivedStats(p);
+  const t = p.telemetry;
+  const wSum = Math.max(1, t.strActions + t.agiActions + t.intActions);
+
+  return (
+    <ModalBackdrop onClose={() => setModal('none')}>
+      <div className="panel-system scroll-dark" style={{ padding: 16, overflowY: 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <span className="font-display" style={{ fontSize: 22, color: '#84f0e6' }}>
+            {p.name} — Статус
+          </span>
+          <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <span className="kbd-key">[Esc]</span>Закрыть
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12, padding: 12, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
+          <HeroPortraitCanvas appearance={p.appearance} size={64} borderColor="#d4932a" />
+          <div>
+            <div className="font-display" style={{ fontSize: 20, color: '#fff4d0' }}>{p.name}</div>
+            <div style={{ fontSize: 13, color: '#b8ab95' }}>
+              {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • Уровень {p.level} • {game.difficulty === 'true' ? 'Настоящая' : 'Обычная'}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13.5, lineHeight: 1.65 }}>
+          <div style={{ background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2, padding: 12 }}>
+            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#f7d469', marginBottom: 6 }}>ХАРАКТЕРИСТИКИ</div>
+            <div>Уровень: {p.level} (Опыт {p.exp}/{p.expToNext})</div>
+            <div>Здоровье: {p.hp}/{d.maxHp} • MP: {p.mp}/{d.maxMp}</div>
+            <div>Сила (СИЛ): <span style={{ color: '#f7d469', fontWeight: 700 }}>{d.strength}</span></div>
+            <div>Интеллект (ИНТ): <span style={{ color: '#84f0e6', fontWeight: 700 }}>{d.intelligence}</span></div>
+            <div>Ловкость (ЛОВ): <span style={{ color: '#88c474', fontWeight: 700 }}>{d.agility}</span></div>
+            <div>Атака: +{d.attackPower} • Защита: +{d.defense}</div>
+            <div>Точность: {d.accuracy}% • Уклонение: {d.evasion}% • Обзор: {d.fovRadius}</div>
+          </div>
+
+          <div style={{ background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2, padding: 12 }}>
+            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 6 }}>ТЕНДЕНЦИЯ РОСТА ПРИ АПЕ</div>
+            <p style={{ fontSize: 12.5, lineHeight: 1.45, color: '#b5a892', marginTop: 0 }}>
+              Характеристики растут от действий, которые вы реально используете в бою:
+            </p>
+            <div>СИЛ (блок / тяжёлые удары): <strong>{Math.round((t.strActions / wSum) * 100)}%</strong></div>
+            <div>ЛОВ (уклонения / лук / стрелы): <strong>{Math.round((t.agiActions / wSum) * 100)}%</strong></div>
+            <div>ИНТ (наблюдение / осмотр / магия): <strong>{Math.round((t.intActions / wSum) * 100)}%</strong></div>
+            <div style={{ marginTop: 8, fontSize: 12.5, color: '#d6c8ad' }}>
+              Ментальная усталость: <strong>{Math.round(p.mentalFatigue)}%</strong> {p.mentalFatigue > 85 ? '(блокирует новые навыки!)' : ''}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ marginTop: 12, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2, padding: 12 }}>
+          <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#f7d469', marginBottom: 6 }}>ТИТУЛЫ</div>
+          {p.titles.length === 0 ? (
+            <span style={{ color: '#a89d8a', fontSize: 13 }}>Пока нет титулов.</span>
+          ) : (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {p.titles.map((id) => (
+                <div key={id} style={{ padding: '5px 11px', border: '1px solid #d4932a', borderRadius: 2, fontSize: 13 }}>
+                  <strong style={{ color: '#f7d469' }}>{TITLES[id]?.name}</strong> — <span style={{ color: '#cbbba0' }}>{TITLES[id]?.description}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </ModalBackdrop>
+  );
+}
+
+export function CommunityModal({ game }: { game: GameState }) {
+  const { sendCommand, setModal } = useGameStore();
+  const posts = getVisibleCommunityPosts(game);
+  const guides = getAvailableGuides(game);
+
+  return (
+    <ModalBackdrop onClose={() => setModal('none')}>
+      <div className="panel-system scroll-dark" style={{ padding: 16, overflowY: 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <span className="font-display" style={{ fontSize: 22, color: '#84f0e6' }}>
+            Сообщество • День {game.community.day} • Выжившие: {game.community.survivalRate}%
+          </span>
+          <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <span className="kbd-key">[Esc]</span>Закрыть
+          </button>
+        </div>
+
+        {/* Publish guides */}
+        {guides.length > 0 && (
+          <div style={{ marginBottom: 12, padding: 12, background: 'rgba(27,110,120,0.22)', border: '1px solid #3c9aa0', borderRadius: 2 }}>
+            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.04em', color: '#f7d469', marginBottom: 8 }}>
+              ОПУБЛИКОВАТЬ ГАЙД (помогает выжившим и открывает советы!)
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {guides.map((g) => (
+                <div key={g.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 13 }}>
+                  <div>
+                    <strong style={{ color: '#fff4d0' }}>{g.title}</strong>
+                    <div style={{ color: '#cbbba0', fontSize: 12.5 }}>{g.summary}</div>
+                  </div>
+                  <button
+                    className="btn-stone font-ui"
+                    onClick={() => sendCommand({ type: 'PUBLISH_GUIDE', guideId: g.id })}
+                    style={{ padding: '6px 12px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', flexShrink: 0, borderColor: '#7cf0e4' }}
+                  >
+                    Пост (+{g.survivalBoost}%)
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Feed */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {posts.slice().reverse().map((post) => (
+            <div key={post.id} style={{ padding: '10px 12px', background: '#14121a', border: '1px solid #2f2c36', borderRadius: 2 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#a89d8a', marginBottom: 4 }}>
+                <span>
+                  <strong style={{ color: '#84f0e6' }}>{post.author}</strong> [{post.modeTag}]
+                </span>
+                <span>День {post.dayMin}</span>
+              </div>
+              <div style={{ fontSize: 14, color: '#f7d469', fontWeight: 600 }}>{post.title}</div>
+              <div style={{ fontSize: 13.5, lineHeight: 1.5, color: '#efe4cc', marginTop: 3 }}>{post.body}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </ModalBackdrop>
+  );
+}
+
+export function DialogueModal({ game }: { game: GameState }) {
+  const { sendCommand } = useGameStore();
+  const data = getDialogueNodeFiltered(game);
+  if (!data) return null;
+
+  const portrait =
+    data.npc.id === 'ainshar'
+      ? '/assets/portraits/portrait_ainshar.png'
+      : data.npc.id === 'lost_king_dwarf'
+        ? '/assets/portraits/portrait_dwarf.png'
+        : '/assets/portraits/portrait_broken_man.png';
+
+  return (
+    <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_DIALOGUE' })}>
+      <div className="panel-stone" style={{ padding: 18 }}>
+        <div style={{ display: 'flex', gap: 16 }}>
+          {data.npc.id !== 'ancient_stele' && (
+            <img
+              src={portrait}
+              alt={data.npc.name}
+              className="pixelated"
+              style={{ width: 96, height: 96, border: '2px solid #d4932a', background: '#14121a', flexShrink: 0 }}
+            />
+          )}
+          <div style={{ flex: 1 }}>
+            <div className="font-display" style={{ fontSize: 20, color: '#f7d469', marginBottom: 8 }}>
+              {data.node.speaker} <span className="font-ui" style={{ fontSize: 13, fontWeight: 400, color: '#b8ab95' }}>• {data.npc.title}</span>
+            </div>
+            <p style={{ fontSize: 15, lineHeight: 1.6, color: '#f2e7d2', marginTop: 0 }}>{data.node.text}</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 14 }}>
+              {data.node.choices.map((c) => (
+                <button
+                  key={c.id}
+                  data-testid={`dlg-${c.id}`}
+                  className="btn-stone font-ui"
+                  onClick={() => sendCommand({ type: 'DIALOGUE_CHOICE', choiceId: c.id })}
+                  style={{ textAlign: 'left', padding: '9px 14px', fontSize: 14, cursor: 'pointer' }}
+                >
+                  ▸ {c.text}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </ModalBackdrop>
+  );
+}
+
+export function ShopModal({ game }: { game: GameState }) {
+  const { sendCommand } = useGameStore();
+  if (!game.activeShopNpcId) return null;
+
+  return (
+    <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_SHOP' })}>
+      <div className="panel-stone scroll-dark" style={{ padding: 16, overflowY: 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <span className="font-display" style={{ fontSize: 22, color: '#f7d469' }}>
+            Лавка Потерянного короля • <span className="font-ui" style={{ fontSize: 18 }}>{game.player.gold} G</span>
+          </span>
+          <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'CLOSE_SHOP' })} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            Закрыть
+          </button>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 16 }}>
+          <div>
+            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>КУПИТЬ</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {game.shopStock.filter((s) => s.count > 0).map((s) => {
+                const def = ITEMS[s.itemId];
+                if (!def) return null;
+                return (
+                  <div key={s.itemId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', background: '#14121a', border: '1px solid #2f2c36', borderRadius: 2, fontSize: 13 }}>
+                    <div>
+                      <div style={{ color: '#efe4cc', fontWeight: 500 }}>{def.name} ({s.count} шт.)</div>
+                      <div style={{ fontSize: 12, color: '#b5a892', marginTop: 2 }}>{def.description}</div>
+                    </div>
+                    <button
+                      className="btn-stone font-ui"
+                      disabled={game.player.gold < s.price}
+                      onClick={() => sendCommand({ type: 'SHOP_BUY', itemId: s.itemId, count: 1 })}
+                      style={{ padding: '5px 10px', fontSize: 13, fontWeight: 700, cursor: 'pointer', flexShrink: 0, marginLeft: 10, color: '#f7d469' }}
+                    >
+                      {s.price} G
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#f7d469', marginBottom: 7 }}>ПРОДАТЬ ИЗ РЮКЗАКА</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {game.player.inventory.map((it, idx) => {
+                if (!it) return null;
+                const def = ITEMS[it.itemId];
+                if (!def || def.sellPrice <= 0) return null;
+                const qMult = it.quality !== undefined ? 0.5 + (it.quality / 100) * 0.8 : 1.0;
+                const price = Math.round(def.sellPrice * qMult);
+                return (
+                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', background: '#14121a', border: '1px solid #2f2c36', borderRadius: 2, fontSize: 13 }}>
+                    <span style={{ color: '#efe4cc' }}>{def.name} ×{it.count} {it.quality ? `(${it.quality}%)` : ''}</span>
+                    <button
+                      className="btn-stone font-ui"
+                      onClick={() => sendCommand({ type: 'SHOP_SELL', slotIndex: idx, count: 1 })}
+                      style={{ padding: '5px 10px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: '#88c474' }}
+                    >
+                      +{price} G
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </ModalBackdrop>
+  );
+}
+
+export function ChroniclesModal() {
+  const { chronicles, setModal } = useGameStore();
+  return (
+    <ModalBackdrop onClose={() => setModal('none')}>
+      <div className="panel-system scroll-dark" style={{ padding: 18, overflowY: 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <span className="font-display" style={{ fontSize: 24, color: '#f7d469' }}>
+            Хроники Лабиринта
+          </span>
+          <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            Закрыть
+          </button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 16, textAlign: 'center' }}>
+          <div style={{ padding: 10, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
+            <div className="font-ui" style={{ fontSize: 22, fontWeight: 700, color: '#84f0e6' }}>{chronicles.totalAttempts}</div>
+            <div style={{ fontSize: 12, color: '#b8ab95' }}>Всего попыток</div>
+          </div>
+          <div style={{ padding: 10, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
+            <div className="font-ui" style={{ fontSize: 22, fontWeight: 700, color: '#ff8a82' }}>{chronicles.totalDeaths}</div>
+            <div style={{ fontSize: 12, color: '#b8ab95' }}>Смертей</div>
+          </div>
+          <div style={{ padding: 10, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
+            <div className="font-ui" style={{ fontSize: 22, fontWeight: 700, color: '#f7d469' }}>{chronicles.totalClears}</div>
+            <div style={{ fontSize: 12, color: '#b8ab95' }}>Прохождений</div>
+          </div>
+          <div style={{ padding: 10, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
+            <div className="font-ui" style={{ fontSize: 22, fontWeight: 700, color: '#84f0e6' }}>{chronicles.bestFloor1Turns ?? '—'}</div>
+            <div style={{ fontSize: 12, color: '#b8ab95' }}>Рекорд ходов (1 эт.)</div>
+          </div>
+        </div>
+
+        <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>
+          ОТКРЫТЫЕ ЗА ВСЁ ВРЕМЯ НАВЫКИ ({chronicles.discoveredSkillIds.length}/{Object.keys(SKILLS).length})
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
+          {chronicles.discoveredSkillIds.length === 0 ? (
+            <span style={{ color: '#a89d8a', fontSize: 13 }}>Ещё не открыто ни одного навыка.</span>
+          ) : (
+            chronicles.discoveredSkillIds.map((id) => (
+              <span key={id} style={{ padding: '3px 9px', background: '#14121a', border: '1px solid #3c9aa0', borderRadius: 2, fontSize: 12.5, color: '#efe4cc' }}>
+                {SKILLS[id]?.name ?? id}
+              </span>
+            ))
+          )}
+        </div>
+
+        <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#ff8a82', marginBottom: 7 }}>
+          ЖУРНАЛ СМЕРТЕЙ
+        </div>
+        {chronicles.deathLog.length === 0 ? (
+          <div style={{ color: '#a89d8a', fontSize: 13 }}>Пока никто не пал…</div>
+        ) : (
+          chronicles.deathLog.map((d, i) => (
+            <div key={i} style={{ padding: '7px 10px', background: '#14121a', borderBottom: '1px solid #2c2933', fontSize: 13, color: '#efe4cc' }}>
+              <strong style={{ color: '#ff948b' }}>#{d.attempt}</strong> ({d.difficulty === 'true' ? 'Настоящая' : 'Обычная'}) • Ход {d.turn} • {d.cause}
+            </div>
+          ))
+        )}
+      </div>
+    </ModalBackdrop>
+  );
+}
+
+export function DeathModal({ game }: { game: GameState }) {
+  const { returnToTitle, startNewRun } = useGameStore();
+  return (
+    <ModalBackdrop>
+      <div className="panel-stone" style={{ padding: 28, textAlign: 'center', borderColor: '#eb3b49' }}>
+        <div className="font-display" style={{ fontSize: 36, color: '#ff6b6b', marginBottom: 10 }}>
+          Вы погибли
+        </div>
+        <p style={{ color: '#f2e7d2', fontSize: 16 }}>{game.deathCause}</p>
+        <p style={{ color: '#b5a892', fontSize: 13.5, lineHeight: 1.55 }}>
+          Весь лут, статы и навыки этого забега сброшены. Опыт и открытые знания остались в вашей памяти и «Хрониках Лабиринта».
+        </p>
+        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 20 }}>
+          <button className="btn-stone font-ui" onClick={() => void startNewRun(game.difficulty)} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer', borderColor: '#eb3b49' }}>
+            Начать заново ({game.difficulty === 'true' ? 'Настоящая' : 'Обычная'})
+          </button>
+          <button className="btn-stone font-ui" onClick={() => void returnToTitle()} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+            В главное меню
+          </button>
+        </div>
+      </div>
+    </ModalBackdrop>
+  );
+}
+
+export function VictoryFloor1Modal({ game }: { game: GameState }) {
+  const { returnToTitle, startNewRun } = useGameStore();
+  const dormantFound = DORMANT_FLOOR1_SKILL_IDS.filter(
+    (id) => game.player.skills[id]?.status === 'unlocked' || game.player.skills[id]?.status === 'absorbed'
+  );
+  const dormantMissed = DORMANT_FLOOR1_SKILL_IDS.filter((id) => !dormantFound.includes(id));
+
+  return (
+    <ModalBackdrop>
+      <div className="panel-gold scroll-dark" style={{ padding: 26, textAlign: 'center', overflowY: 'auto' }}>
+        <div className="font-display" style={{ fontSize: 34, color: '#f7d469', marginBottom: 8 }}>
+          1-й этаж пройден!
+        </div>
+        <p style={{ color: '#f2e7d2', fontSize: 15 }}>
+          Режим: <strong>{game.difficulty === 'true' ? 'Настоящая' : 'Обычная'}</strong> • Ходов: <strong>{game.turn}</strong> • Уровень: <strong>{game.player.level}</strong>
+        </p>
+        <div style={{ textAlign: 'left', background: '#14121a', border: '1px solid #d4932a', borderRadius: 2, padding: 14, margin: '14px 0', fontSize: 13.5, lineHeight: 1.55 }}>
+          <div className="font-ui" style={{ fontWeight: 700, color: '#84f0e6', marginBottom: 6 }}>
+            «Спящие» навыки (критичны для будущих этажей!): {dormantFound.length}/{DORMANT_FLOOR1_SKILL_IDS.length}
+          </div>
+          <div style={{ color: '#88c474', marginBottom: 6 }}>
+            Найдено: {dormantFound.map((id) => SKILLS[id]?.name).join(', ') || 'ни одного'}
+          </div>
+          <div style={{ color: '#e08b63' }}>
+            Упущено: {dormantMissed.map((id) => SKILLS[id]?.name).join(', ') || 'собрано всё!'}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+          <button className="btn-stone font-ui" onClick={() => void startNewRun('true')} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer', borderColor: '#f5cc53' }}>
+            Новый забег (идеальный маршрут)
+          </button>
+          <button className="btn-stone font-ui" onClick={() => void returnToTitle()} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+            Главное меню
+          </button>
+        </div>
+      </div>
+    </ModalBackdrop>
+  );
+}
+
+export function HelpModal() {
+  const { setModal, hideStartGuide, setHideStartGuide } = useGameStore();
+  const cardStyle: React.CSSProperties = {
+    background: '#14121a',
+    border: '1px solid #3f3a44',
+    borderRadius: 3,
+    padding: '12px 14px',
+    fontSize: 13.5,
+    lineHeight: 1.55,
+    color: '#efe4cc',
+  };
+  const cardTitleStyle: React.CSSProperties = {
+    fontSize: 13,
+    fontWeight: 700,
+    letterSpacing: '0.03em',
+    color: '#f7d469',
+    marginBottom: 6,
+  };
+  const keyStyle: React.CSSProperties = {
+    color: '#f7d469',
+    fontWeight: 700,
+  };
+
+  return (
+    <ModalBackdrop onClose={() => setModal('none')}>
+      <div
+        className="panel-stone scroll-dark"
+        style={{ padding: '20px 22px', maxWidth: 740, width: '100%', margin: '0 auto', overflowY: 'auto' }}
+        data-testid="help-modal"
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
+          <div>
+            <div className="font-display" style={{ fontSize: 24, color: '#f7d469', lineHeight: 1.15 }}>
+              Как играть
+            </div>
+            <div className="font-ui" style={{ fontSize: 12.5, color: '#b5a892', marginTop: 3 }}>
+              Базовое управление — можно открыть в любой момент клавишей <strong style={{ color: '#f7d469' }}>[H]</strong>
+            </div>
+          </div>
+          <button
+            className="btn-stone font-ui"
+            onClick={() => setModal('none')}
+            style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
+          >
+            <span className="kbd-key">[Esc]</span>Закрыть
+          </button>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
+          <div style={cardStyle}>
+            <div className="font-ui" style={cardTitleStyle}>1. Движение и шаги</div>
+            <div><span style={keyStyle}>WASD / Стрелки / Клик по клетке</span> — ходить по карте.</div>
+            <div><span style={keyStyle}>Пробел</span> — пропустить ход на месте.</div>
+            <div style={{ color: '#cbbba0', marginTop: 4 }}>Игра пошаговая: пока вы не сделали ход, враги ждут.</div>
+          </div>
+
+          <div style={cardStyle}>
+            <div className="font-ui" style={cardTitleStyle}>2. Общение и предметы</div>
+            <div><span style={keyStyle}>Шагните прямо</span> в персонажа, сундук или подозрительную стену — либо подойдите рядом и нажмите <span style={keyStyle}>E</span>.</div>
+            <div style={{ marginTop: 4 }}><span style={keyStyle}>Подобрать лут:</span> встаньте на мешочек и нажмите <span style={keyStyle}>E</span>.</div>
+          </div>
+
+          <div style={cardStyle}>
+            <div className="font-ui" style={cardTitleStyle}>3. Как сражаться</div>
+            <div><span style={keyStyle}>Ближний бой:</span> шагните прямо в клетку с врагом.</div>
+            <div style={{ marginTop: 4 }}><span style={{ color: '#ff8a82', fontWeight: 700 }}>Красная клетка [!]</span> — враг замахнулся: <strong style={{ color: '#fff4d0' }}>отойдите в сторону</strong> или нажмите <span style={keyStyle}>B</span> (Блок), чтобы защититься и открыть врага для сильного ответа.</div>
+            <div style={{ marginTop: 4 }}><span style={keyStyle}>F</span> — наблюдать за врагом • <span style={keyStyle}>Q</span> — сменить оружие.</div>
+            <div style={{ marginTop: 4 }}><span style={keyStyle}>Лук / магия / бросок:</span> выберите действие внизу (или в рюкзаке) и кликните по цели.</div>
+          </div>
+
+          <div style={cardStyle}>
+            <div className="font-ui" style={cardTitleStyle}>4. Лечение и меню</div>
+            <div><span style={keyStyle}>I</span> — Рюкзак (надеть вещи, поесть, перевязать рану бинтом, выпить зелье).</div>
+            <div style={{ marginTop: 4 }}><span style={keyStyle}>K</span> — Навыки • <span style={keyStyle}>C</span> — Статус • <span style={keyStyle}>N</span> — Чат • <span style={keyStyle}>Esc</span> — закрыть окно.</div>
+            <div style={{ color: '#cbbba0', marginTop: 4 }}>Если часть тела на силуэте сверху пожелтела или покраснела — откройте <span style={keyStyle}>I</span> и полечитесь. В безопасных местах кнопка <strong style={{ color: '#e2d7fc' }}>«Отдых»</strong> снимает усталость.</div>
+          </div>
+        </div>
+
+        <div
+          className="font-ui"
+          style={{
+            marginTop: 12,
+            padding: '9px 12px',
+            background: 'rgba(27, 110, 120, 0.2)',
+            border: '1px solid #3c9aa0',
+            borderRadius: 3,
+            fontSize: 13,
+            color: '#d8f5f2',
+          }}
+        >
+          <strong style={{ color: '#84f0e6' }}>С чего начать:</strong> подойдите к Сломанному человеку у пещеры на севере деревни и поговорите с ним — он выдаст стартовое снаряжение.
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 14, flexWrap: 'wrap' }}>
+          <label
+            className="font-ui"
+            style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#cbbba0', cursor: 'pointer' }}
+          >
+            <input
+              type="checkbox"
+              checked={hideStartGuide}
+              onChange={(e) => setHideStartGuide(e.target.checked)}
+              style={{ width: 15, height: 15, accentColor: '#d4932a', cursor: 'pointer' }}
+            />
+            Больше не показывать при старте
+          </label>
+          <button
+            className="btn-stone font-ui"
+            data-testid="btn-close-guide"
+            onClick={() => setModal('none')}
+            style={{
+              padding: '9px 22px',
+              fontSize: 14,
+              fontWeight: 700,
+              cursor: 'pointer',
+              background: '#1b6e78',
+              borderColor: '#7cf0e4',
+              color: '#fff4d0',
+            }}
+          >
+            Понятно, в путь!
+          </button>
+        </div>
+      </div>
+    </ModalBackdrop>
+  );
+}

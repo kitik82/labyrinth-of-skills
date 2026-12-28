@@ -1,0 +1,157 @@
+:root {
+  color-scheme: dark;
+  --font-display: 'Philosopher', Georgia, 'Times New Roman', serif;
+  --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  --void: #0b0a0e;
+  --outline: #14121a;
+  --ui-bg: #1f1c26;
+  --slate-dark: #25262e;
+  --slate-mid: #373a42;
+  --iron: #474954;
+  --iron-warm: #57504b;
+
+  --text-primary: #efe4cc;
+  --text-secondary: #cbbba0;
+  --text-muted: #9e9382;
+
+  --parchment: #efe4cc;
+  --parchment-dim: #cbbba0;
+  --gold: #d4932a;
+  --gold-bright: #f7d469;
+  --cyan: #32b5b8;
+  --cyan-bright: #84f0e6;
+  --crimson: #b81d31;
+  --crimson-bright: #eb3b49;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--void);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+
+button, input {
+  font-family: var(--font-ui);
+}
+
+/* Unified medieval display typography with full native Cyrillic support */
+.font-pixel,
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.025em;
+}
+
+/* Crisp readable UI typography for controls, stats, logs & descriptions */
+.font-ui {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.005em;
+}
+
+.kbd-key {
+  color: #f5cc53;
+  font-weight: 600;
+  margin-right: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+@keyframes bleedPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.38) drop-shadow(0 0 3px rgba(235, 59, 73, 0.75)); }
+}
+
+.zone-bleeding {
+  animation: bleedPulse 1.15s ease-in-out infinite;
+}
+
+/* Tactile dark-slate & tarnished-iron medieval frame */
+.panel-stone {
+  background: linear-gradient(180deg, rgba(35, 31, 41, 0.96) 0%, rgba(19, 17, 24, 0.98) 100%);
+  border: 2px solid #57504b;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 rgba(236, 208, 164, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.78),
+    inset 0 0 0 2px #14121a,
+    0 10px 28px rgba(0, 0, 0, 0.72);
+}
+
+/* Rune-trimmed system panel */
+.panel-system {
+  background: linear-gradient(180deg, rgba(16, 20, 30, 0.95) 0%, rgba(10, 12, 20, 0.97) 100%);
+  border: 1px solid #3c9aa0;
+  border-radius: 3px;
+  box-shadow:
+    0 0 20px rgba(50, 181, 184, 0.14),
+    inset 0 1px 0 rgba(124, 240, 228, 0.24),
+    inset 0 0 0 2px #0d1018,
+    0 10px 24px rgba(0, 0, 0, 0.65);
+}
+
+.panel-gold {
+  background: linear-gradient(180deg, rgba(29, 22, 17, 0.96) 0%, rgba(15, 11, 10, 0.98) 100%);
+  border: 1px solid #d4932a;
+  border-radius: 3px;
+  box-shadow:
+    0 0 22px rgba(212, 147, 42, 0.2),
+    inset 0 1px 0 rgba(245, 204, 83, 0.22),
+    inset 0 0 0 2px #14100d;
+}
+
+.btn-stone {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  background: linear-gradient(180deg, #322f38 0%, #222028 100%);
+  border: 1px solid #5c5550;
+  border-radius: 3px;
+  color: #efe4cc;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 1px 0 rgba(236, 208, 164, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease;
+}
+.btn-stone:hover:not(:disabled) {
+  background: linear-gradient(180deg, #433e47 0%, #2d2933 100%);
+  border-color: #d4932a;
+  color: #fff4d0;
+}
+.btn-stone:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+.btn-stone:disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+}
+
+.scroll-dark::-webkit-scrollbar {
+  width: 6px;
+}
+.scroll-dark::-webkit-scrollbar-track {
+  background: #14121a;
+}
+.scroll-dark::-webkit-scrollbar-thumb {
+  background: #57504b;
+  border-radius: 2px;
+}
+.scroll-dark::-webkit-scrollbar-thumb:hover {
+  background: #827870;
+}

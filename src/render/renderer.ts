@@ -1,0 +1,1234 @@
+import { ITEMS } from '../content/items.ts';
+import type { GameEvent, GameState, TileKind } from '../core/types/index.ts';
+import { getActiveWeapon } from '../core/combat/stats.ts';
+import { hasStatus } from '../core/combat/statuses.ts';
+import { assets } from './assets.ts';
+import { drawHeroMapSprite } from './heroSprite.ts';
+
+interface FloatingText {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+interface FlashEffect {
+  entityId: string;
+  timer: number;
+}
+
+interface SlashEffect {
+  x: number;
+  y: number;
+  angle: number;
+  life: number;
+  maxLife: number;
+  crit: boolean;
+}
+
+interface SparkParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  size: number;
+  life: number;
+  maxLife: number;
+}
+
+interface AmbientParticle {
+  active: boolean;
+  x: number; // world tile coords
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  kind: 'ember' | 'firefly' | 'sparkle' | 'smoke';
+  phase: number;
+}
+
+interface StepAnim {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  x: number;
+  y: number;
+  hop: number; // 0..1 vertical footstep bounce arc
+  elapsed: number;
+  duration: number;
+}
+
+interface LungeAnim {
+  dx: number;
+  dy: number;
+  life: number;
+  maxLife: number;
+}
+
+function isDungeonWall(kind: TileKind): boolean {
+  return kind === 'wall' || kind === 'secret_wall' || kind === 'mural_wall' || kind === 'arrow_slit_wall';
+}
+
+function isWallLike(kind: TileKind): boolean {
+  return isDungeonWall(kind) || kind === 'house_wall';
+}
+
+function isPathOrStone(kind: TileKind): boolean {
+  return kind === 'cobble' || kind === 'dirt_path';
+}
+
+export class GameRenderer {
+  private floats: FloatingText[] = [];
+  private flashes: FlashEffect[] = [];
+  private slashes: SlashEffect[] = [];
+  private sparks: SparkParticle[] = [];
+  private ambient: AmbientParticle[] = [];
+  private visualPos = new Map<string, StepAnim>();
+  private lunges = new Map<string, LungeAnim>();
+
+  private lightCanvas: HTMLCanvasElement;
+  private lightCtx: CanvasRenderingContext2D | null;
+
+  private shakeTime = 0;
+  private shakeIntensity = 0;
+  private hitStop = 0;
+  private camX = 0;
+  private camY = 0;
+  private camInit = false;
+  private animTime = 0;
+  private tileSize = 32;
+  private scale = 2;
+
+  constructor() {
+    this.lightCanvas = document.createElement('canvas');
+    this.lightCanvas.width = 320;
+    this.lightCanvas.height = 180;
+    this.lightCtx = this.lightCanvas.getContext('2d');
+    for (let i = 0; i < 48; i++) {
+      this.ambient.push({
+        active: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        life: 0,
+        maxLife: 1,
+        kind: 'firefly',
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  public consumeEvents(events: GameEvent[]) {
+    for (const ev of events) {
+      if (ev.type === 'ATTACK' && ev.x !== undefined && ev.y !== undefined && ev.targetX !== undefined && ev.targetY !== undefined) {
+        const dx = Math.sign(ev.targetX - ev.x);
+        const dy = Math.sign(ev.targetY - ev.y);
+        if (dx !== 0 || dy !== 0) {
+          this.lunges.set('player', { dx, dy, life: 0.16, maxLife: 0.16 });
+        }
+      } else if (ev.type === 'DAMAGE' && ev.x !== undefined && ev.y !== undefined) {
+        this.floats.push({
+          x: ev.x,
+          y: ev.y,
+          text: ev.amount === 0 ? '0' : `-${ev.amount}`,
+          color: ev.entityId === 'player' ? '#eb3b49' : ev.crit ? '#fff2b2' : '#f5cc53',
+          life: 0.9,
+          maxLife: 0.9,
+        });
+        if (ev.entityId) this.flashes.push({ entityId: ev.entityId, timer: 0.14 });
+        if ((ev.amount ?? 0) > 0) {
+          this.slashes.push({
+            x: ev.x,
+            y: ev.y,
+            angle: (Math.random() - 0.5) * 1.4 - 0.5,
+            life: 0.18,
+            maxLife: 0.18,
+            crit: !!ev.crit,
+          });
+          const count = ev.crit ? 8 : 5;
+          for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 0.8 + Math.random() * 2.2;
+            this.sparks.push({
+              x: ev.x + 0.5,
+              y: ev.y + 0.45,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 0.6,
+              color: i % 2 === 0 ? (ev.crit ? '#fff2b2' : '#eb3b49') : '#b81d31',
+              size: ev.crit ? 3 : 2,
+              life: 0.25 + Math.random() * 0.2,
+              maxLife: 0.45,
+            });
+          }
+        }
+        if ((ev.amount ?? 0) >= 8 || ev.crit) {
+          this.shakeTime = 0.16;
+          this.shakeIntensity = ev.crit ? 4 : 2;
+          this.hitStop = 0.065;
+        }
+      } else if (
+        ev.type === 'MISS' ||
+        ev.type === 'BLOCK' ||
+        ev.type === 'DEFLECT' ||
+        ev.type === 'ENDURANCE' ||
+        ev.type === 'ARROW_CAUGHT' ||
+        ev.type === 'HEAL'
+      ) {
+        if (ev.x !== undefined && ev.y !== undefined) {
+          this.floats.push({
+            x: ev.x,
+            y: ev.y,
+            text: ev.text ?? (ev.amount ? `+${ev.amount}` : ''),
+            color: ev.type === 'HEAL' ? '#7cf0e4' : ev.type === 'ENDURANCE' ? '#fff2b2' : '#a8b0bd',
+            life: 1.0,
+            maxLife: 1.0,
+          });
+        }
+        if (ev.type === 'ENDURANCE') {
+          this.shakeTime = 0.25;
+          this.shakeIntensity = 5;
+          this.hitStop = 0.12;
+        }
+      } else if (ev.type === 'BOSS_PHASE' || ev.type === 'FIREBALL') {
+        this.shakeTime = 0.35;
+        this.shakeIntensity = 6;
+        if (ev.x !== undefined && ev.y !== undefined && ev.text) {
+          this.floats.push({
+            x: ev.x,
+            y: ev.y,
+            text: ev.text,
+            color: '#ff8578',
+            life: 1.4,
+            maxLife: 1.4,
+          });
+        }
+      }
+    }
+  }
+
+  public screenToTile(canvas: HTMLCanvasElement, clientX: number, clientY: number): { x: number; y: number } {
+    const rect = canvas.getBoundingClientRect();
+    const sx = (clientX - rect.left) * (canvas.width / Math.max(1, rect.width));
+    const sy = (clientY - rect.top) * (canvas.height / Math.max(1, rect.height));
+    const step = this.tileSize * this.scale;
+    const tx = Math.floor((sx + this.camX) / step);
+    const ty = Math.floor((sy + this.camY) / step);
+    return { x: tx, y: ty };
+  }
+
+  private updateEntityVisual(id: string, tx: number, ty: number, dt: number, duration: number): StepAnim {
+    let anim = this.visualPos.get(id);
+    if (!anim || Math.hypot(tx - anim.toX, ty - anim.toY) > 2.2) {
+      anim = { fromX: tx, fromY: ty, toX: tx, toY: ty, x: tx, y: ty, hop: 0, elapsed: duration, duration };
+      this.visualPos.set(id, anim);
+      return anim;
+    }
+    if (anim.toX !== tx || anim.toY !== ty) {
+      anim.fromX = anim.x;
+      anim.fromY = anim.y;
+      anim.toX = tx;
+      anim.toY = ty;
+      anim.elapsed = 0;
+      anim.duration = duration;
+    }
+    anim.elapsed = Math.min(anim.duration, anim.elapsed + dt);
+    const t = anim.duration > 0 ? anim.elapsed / anim.duration : 1;
+    const ease = 1 - (1 - t) * (1 - t);
+    anim.x = anim.fromX + (anim.toX - anim.fromX) * ease;
+    anim.y = anim.fromY + (anim.toY - anim.fromY) * ease;
+    anim.hop = t < 1 ? Math.sin(t * Math.PI) : 0;
+    return anim;
+  }
+
+  private getLungeOffset(id: string): { ox: number; oy: number } {
+    const l = this.lunges.get(id);
+    if (!l || l.life <= 0) return { ox: 0, oy: 0 };
+    const prog = 1 - l.life / l.maxLife;
+    const amp = Math.sin(prog * Math.PI) * 7 * this.scale;
+    return { ox: Math.round(l.dx * amp), oy: Math.round(l.dy * amp) };
+  }
+
+  private updateAmbientParticles(state: GameState, minX: number, maxX: number, minY: number, maxY: number, dt: number) {
+    for (const p of this.ambient) {
+      if (p.active) {
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.kind === 'firefly') {
+          p.x += Math.sin(this.animTime * 1.4 + p.phase) * 0.25 * dt;
+          p.y += Math.cos(this.animTime * 1.1 + p.phase) * 0.18 * dt;
+        } else if (p.kind === 'ember' || p.kind === 'smoke') {
+          p.x += Math.sin(this.animTime * 3.2 + p.phase) * 0.28 * dt;
+        }
+        if (p.life <= 0) p.active = false;
+        continue;
+      }
+
+      // Spawn lightweight contextual particle from visible world
+      if (Math.random() > dt * 3.5) continue;
+      const sx = minX + Math.floor(Math.random() * Math.max(1, maxX - minX + 1));
+      const sy = minY + Math.floor(Math.random() * Math.max(1, maxY - minY + 1));
+      const t = state.tiles[sy]?.[sx];
+      if (!t || t.fog !== 2) continue;
+
+      if (t.fireTurns > 0) {
+        p.active = true;
+        p.kind = 'ember';
+        p.x = sx + 0.2 + Math.random() * 0.6;
+        p.y = sy + 0.4;
+        p.vx = (Math.random() - 0.5) * 0.3;
+        p.vy = -0.6 - Math.random() * 0.5;
+        p.life = p.maxLife = 0.8 + Math.random() * 0.7;
+      } else if (t.kind === 'water_shallow' || t.kind === 'water_deep') {
+        p.active = true;
+        p.kind = 'sparkle';
+        p.x = sx + Math.random();
+        p.y = sy + Math.random();
+        p.vx = 0;
+        p.vy = -0.25 - Math.random() * 0.2;
+        p.life = p.maxLife = 0.9 + Math.random() * 0.8;
+      } else if (t.kind === 'grass' || t.kind === 'lantern') {
+        p.active = true;
+        p.kind = t.kind === 'lantern' ? 'ember' : 'firefly';
+        p.x = sx + 0.2 + Math.random() * 0.6;
+        p.y = t.kind === 'lantern' ? sy - 0.2 : sy + Math.random();
+        p.vx = (Math.random() - 0.5) * 0.16;
+        p.vy = t.kind === 'lantern' ? -0.35 : -0.05;
+        p.life = p.maxLife = 1.6 + Math.random() * 2.0;
+      } else if (t.kind === 'house_wall' && state.tiles[sy + 1]?.[sx]?.kind === 'house_wall' && Math.random() < 0.22) {
+        p.active = true;
+        p.kind = 'smoke';
+        p.x = sx + 0.5 + (Math.random() - 0.5) * 0.2;
+        p.y = sy + 0.2;
+        p.vx = 0.14;
+        p.vy = -0.35 - Math.random() * 0.18;
+        p.life = p.maxLife = 1.8 + Math.random() * 1.2;
+      } else {
+        // Occasional torch ember
+        const light = state.lights.find((l) => l.color === 'torch' && l.x === sx && l.y === sy);
+        if (light) {
+          p.active = true;
+          p.kind = 'ember';
+          p.x = sx + 0.45 + (Math.random() - 0.5) * 0.2;
+          p.y = sy + 0.05;
+          p.vx = (Math.random() - 0.5) * 0.22;
+          p.vy = -0.55 - Math.random() * 0.4;
+          p.life = p.maxLife = 0.7 + Math.random() * 0.8;
+        }
+      }
+    }
+  }
+
+  public render(
+    ctx: CanvasRenderingContext2D,
+    state: GameState,
+    hoverTile: { x: number; y: number } | null,
+    dt: number
+  ) {
+    this.animTime += dt;
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+    } else {
+      for (let i = this.floats.length - 1; i >= 0; i--) {
+        this.floats[i]!.life -= dt;
+        if (this.floats[i]!.life <= 0) this.floats.splice(i, 1);
+      }
+      for (let i = this.flashes.length - 1; i >= 0; i--) {
+        this.flashes[i]!.timer -= dt;
+        if (this.flashes[i]!.timer <= 0) this.flashes.splice(i, 1);
+      }
+      for (let i = this.slashes.length - 1; i >= 0; i--) {
+        this.slashes[i]!.life -= dt;
+        if (this.slashes[i]!.life <= 0) this.slashes.splice(i, 1);
+      }
+      for (let i = this.sparks.length - 1; i >= 0; i--) {
+        const sp = this.sparks[i]!;
+        sp.life -= dt;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vy += 3.5 * dt;
+        if (sp.life <= 0) this.sparks.splice(i, 1);
+      }
+      if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+      for (const [id, l] of this.lunges) {
+        l.life -= dt;
+        if (l.life <= 0) this.lunges.delete(id);
+      }
+    }
+
+    const w = ctx.canvas.width;
+    const h = ctx.canvas.height;
+    this.scale = w >= 1650 ? 3 : 2;
+    const step = this.tileSize * this.scale;
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#0c0b10';
+    ctx.fillRect(0, 0, w, h);
+
+    const pVis = this.updateEntityVisual('player', state.player.x, state.player.y, dt, 0.21);
+    const targetCamX = pVis.x * step + step * 0.5 - w / 2;
+    const targetCamY = pVis.y * step + step * 0.5 - h / 2;
+    if (!this.camInit) {
+      this.camX = targetCamX;
+      this.camY = targetCamY;
+      this.camInit = true;
+    } else {
+      this.camX += (targetCamX - this.camX) * Math.min(1, dt * 6.5);
+      this.camY += (targetCamY - this.camY) * Math.min(1, dt * 6.5);
+    }
+
+    const shakeX = this.shakeTime > 0 ? Math.round((Math.random() - 0.5) * this.shakeIntensity * 2) : 0;
+    const shakeY = this.shakeTime > 0 ? Math.round((Math.random() - 0.5) * this.shakeIntensity * 2) : 0;
+    const offX = -Math.round(this.camX) + shakeX;
+    const offY = -Math.round(this.camY) + shakeY;
+
+    const minX = Math.max(0, Math.floor(-offX / step) - 1);
+    const maxX = Math.min(state.width - 1, Math.ceil((w - offX) / step) + 1);
+    const minY = Math.max(0, Math.floor(-offY / step) - 1);
+    const maxY = Math.min(state.height - 1, Math.ceil((h - offY) / step) + 1);
+
+    this.updateAmbientParticles(state, minX, maxX, minY, maxY, dt);
+
+    const waterFrame = Math.floor(this.animTime * 2.5) % 3;
+    const torchFrame = Math.floor(this.animTime * 5) % 2;
+    const breathe = Math.sin(this.animTime * 2.6) > 0 ? 1 : 0;
+    const sway = Math.round(Math.sin(this.animTime * 1.4));
+
+    const glowingWindows: Array<{ px: number; py: number }> = [];
+
+    // Pass 1: Floors, ground edge blending, cottage facades/roofs, contextual dungeon walls, AO shadows
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const t = state.tiles[y]![x]!;
+        if (t.fog === 0) continue;
+
+        const px = x * step + offX;
+        const py = y * step + offY;
+        const north = state.tiles[y - 1]?.[x];
+        const south = state.tiles[y + 1]?.[x];
+        const west = state.tiles[y]?.[x - 1];
+        const east = state.tiles[y]?.[x + 1];
+
+        if (isDungeonWall(t.kind)) {
+          const southOpen = !south || !isDungeonWall(south.kind);
+          if (southOpen) {
+            const key = t.kind === 'wall' ? `wall_face_${t.variant % 4}` : `${t.kind}_face`;
+            const img = assets.get(key) ?? assets.get('wall_face');
+            if (img) ctx.drawImage(img, px, py, step, step);
+            // Crisp stone cornice strip cleanly linking adjacent south-facing walls
+            ctx.fillStyle = '#53586b';
+            ctx.fillRect(px, py - 4 * this.scale, step, 2 * this.scale);
+            ctx.fillStyle = '#1b1b24';
+            ctx.fillRect(px, py - 6 * this.scale, step, 2 * this.scale);
+          } else {
+            const topImg = assets.get('wall_top_solid');
+            if (topImg) ctx.drawImage(topImg, px, py, step, step);
+            else {
+              ctx.fillStyle = '#13121a';
+              ctx.fillRect(px, py, step, step);
+            }
+            // Crisp beveled rims ONLY along edges facing non-wall tiles
+            const rim = 2 * this.scale;
+            if (north && !isDungeonWall(north.kind)) {
+              ctx.fillStyle = '#484c5a';
+              ctx.fillRect(px, py, step, rim);
+            }
+            if (west && !isDungeonWall(west.kind)) {
+              ctx.fillStyle = '#3c404e';
+              ctx.fillRect(px, py, rim, step);
+            }
+            if (east && !isDungeonWall(east.kind)) {
+              ctx.fillStyle = '#2a2d36';
+              ctx.fillRect(px + step - rim, py, rim, step);
+            }
+          }
+          continue;
+        }
+
+        if (t.kind === 'house_wall') {
+          const southIsHouse = south?.kind === 'house_wall';
+          const northIsHouse = north?.kind === 'house_wall';
+          if (southIsHouse) {
+            // Pitched medieval shingle roof
+            const rImg = assets.get(`house_roof_${(x + y) % 3}`) ?? assets.get('house_roof_0');
+            if (rImg) ctx.drawImage(rImg, px, py, step, step);
+            if (!northIsHouse) {
+              ctx.fillStyle = '#9e6246';
+              ctx.fillRect(px, py, step, 2 * this.scale);
+              ctx.fillStyle = '#311914';
+              ctx.fillRect(px, py + 2 * this.scale, step, this.scale);
+            }
+          } else {
+            // Cottage front facade: vary door / window / plaster cleanly across contiguous width!
+            let leftX = x;
+            while (state.tiles[y]?.[leftX - 1]?.kind === 'house_wall') leftX--;
+            let rightX = x;
+            while (state.tiles[y]?.[rightX + 1]?.kind === 'house_wall') rightX++;
+            const span = rightX - leftX + 1;
+            const localIdx = x - leftX;
+            let facadeKey = 'house_wall_plaster';
+            if (span >= 4) {
+              const mid = Math.floor(span / 2);
+              if (localIdx === mid) facadeKey = 'house_wall_door';
+              else if (localIdx === 1 || localIdx === span - 2) facadeKey = 'house_wall_window';
+            } else if (span === 3) {
+              if (localIdx === 1) facadeKey = 'house_wall_door';
+              else if (localIdx === 2) facadeKey = 'house_wall_window';
+            } else if (localIdx === 0) {
+              facadeKey = 'house_wall_window';
+            }
+            const fImg = assets.get(facadeKey) ?? assets.get('house_wall_plaster');
+            if (fImg) ctx.drawImage(fImg, px, py, step, step);
+            if (facadeKey === 'house_wall_window') {
+              glowingWindows.push({ px: px + step * 0.5, py: py + step * 0.44 });
+            } else if (facadeKey === 'house_wall_door') {
+              glowingWindows.push({ px: px + step * 0.8, py: py + step * 0.46 });
+            }
+            // Subtle warm roof overhang shadow along top of facade
+            ctx.fillStyle = 'rgba(20, 14, 12, 0.35)';
+            ctx.fillRect(px, py, step, 3 * this.scale);
+          }
+          continue;
+        }
+
+        // Ground tile draw
+        let key = `stone_${t.variant % 4}`;
+        let propKey: string | null = null;
+
+        if (t.kind === 'stone_floor') key = `stone_${t.variant % 4}`;
+        else if (t.kind === 'moss_floor') key = `moss_${t.variant % 4}`;
+        else if (t.kind === 'warren_floor') key = `warren_${t.variant % 4}`;
+        else if (t.kind === 'grass') key = `grass_${(x * 3 + y * 5 + t.variant) % 4}`;
+        else if (t.kind === 'cobble') key = `cobble_${(x * 5 + y * 3 + t.variant) % 4}`;
+        else if (t.kind === 'dirt_path') key = `dirt_path_${(x * 7 + y * 11 + t.variant) % 4}`;
+        else if (t.kind === 'sand') key = `sand_${t.variant % 2}`;
+        else if (t.kind === 'water_shallow') key = `water_shallow_${waterFrame}`;
+        else if (t.kind === 'water_deep') key = `water_deep_${waterFrame}`;
+        else {
+          // Floor underneath prop/door/tree/bush/fence/lantern
+          if (t.sector === 'village') {
+            key = t.kind === 'tree' || t.kind === 'bush' || t.kind === 'fence'
+              ? `grass_${(x + y) % 4}`
+              : t.kind === 'lantern'
+                ? (north && isPathOrStone(north.kind) ? `cobble_${t.variant % 4}` : `grass_${t.variant % 4}`)
+                : `cobble_${t.variant % 4}`;
+            if (t.kind === 'cave_mouth') key = `dirt_path_${t.variant % 4}`;
+          } else if (t.sector === 'deep_warrens') {
+            key = `warren_${t.variant % 4}`;
+          } else {
+            key = `stone_${t.variant % 4}`;
+          }
+          // Y-sorted tall props drawn in Pass 4; flat/low props drawn right here
+          if (t.kind !== 'tree' && t.kind !== 'lantern' && t.kind !== 'fence') {
+            propKey = t.kind === 'bush' ? `bush_${t.variant % 2}` : t.kind;
+          }
+        }
+
+        const img = assets.get(key);
+        if (img) ctx.drawImage(img, px, py, step, step);
+
+        // Soft organic grass-to-cobble/dirt edge blending (eliminates razor grid seams!)
+        if (isPathOrStone(t.kind) || (t.sector === 'village' && key.startsWith('cobble'))) {
+          const fringe = 3 * this.scale;
+          if (north?.kind === 'grass') {
+            ctx.fillStyle = '#263a25';
+            ctx.fillRect(px, py, step, fringe);
+            ctx.fillStyle = '#385233';
+            ctx.fillRect(px + 3 * this.scale, py, 6 * this.scale, fringe + this.scale);
+            ctx.fillRect(px + 18 * this.scale, py, 8 * this.scale, fringe + this.scale);
+          }
+          if (south?.kind === 'grass') {
+            ctx.fillStyle = '#263a25';
+            ctx.fillRect(px, py + step - fringe, step, fringe);
+            ctx.fillStyle = '#385233';
+            ctx.fillRect(px + 6 * this.scale, py + step - fringe - this.scale, 7 * this.scale, fringe + this.scale);
+            ctx.fillRect(px + 21 * this.scale, py + step - fringe - this.scale, 5 * this.scale, fringe + this.scale);
+          }
+          if (west?.kind === 'grass') {
+            ctx.fillStyle = '#263a25';
+            ctx.fillRect(px, py, fringe, step);
+            ctx.fillStyle = '#385233';
+            ctx.fillRect(px, py + 7 * this.scale, fringe + this.scale, 7 * this.scale);
+            ctx.fillRect(px, py + 22 * this.scale, fringe + this.scale, 5 * this.scale);
+          }
+          if (east?.kind === 'grass') {
+            ctx.fillStyle = '#263a25';
+            ctx.fillRect(px + step - fringe, py, fringe, step);
+            ctx.fillStyle = '#385233';
+            ctx.fillRect(px + step - fringe - this.scale, py + 4 * this.scale, fringe + this.scale, 8 * this.scale);
+            ctx.fillRect(px + step - fringe - this.scale, py + 20 * this.scale, fringe + this.scale, 6 * this.scale);
+          }
+        }
+
+        // Soft edge transition where cobble plaza meets packed-earth road
+        if (t.kind === 'dirt_path') {
+          const lip = 3 * this.scale;
+          if (north?.kind === 'cobble') {
+            ctx.fillStyle = 'rgba(66, 62, 70, 0.55)';
+            ctx.fillRect(px, py, step, lip);
+            ctx.fillStyle = 'rgba(66, 62, 70, 0.35)';
+            ctx.fillRect(px + 4 * this.scale, py + lip, 7 * this.scale, this.scale * 2);
+            ctx.fillRect(px + 20 * this.scale, py + lip, 6 * this.scale, this.scale * 2);
+          }
+          if (south?.kind === 'cobble') {
+            ctx.fillStyle = 'rgba(66, 62, 70, 0.55)';
+            ctx.fillRect(px, py + step - lip, step, lip);
+          }
+          if (east?.kind === 'cobble') {
+            ctx.fillStyle = 'rgba(66, 62, 70, 0.52)';
+            ctx.fillRect(px + step - lip, py, lip, step);
+          }
+          if (west?.kind === 'cobble') {
+            ctx.fillStyle = 'rgba(66, 62, 70, 0.52)';
+            ctx.fillRect(px, py, lip, step);
+          }
+        }
+
+        // Soft wet-sand & shimmering edge around Life Spring water
+        if (t.kind === 'water_shallow') {
+          const shore = 2 * this.scale;
+          if (north?.kind === 'sand') {
+            ctx.fillStyle = 'rgba(178, 255, 245, 0.35)';
+            ctx.fillRect(px, py, step, shore);
+          }
+          if (west?.kind === 'sand') {
+            ctx.fillStyle = 'rgba(178, 255, 245, 0.25)';
+            ctx.fillRect(px, py, shore, step);
+          }
+        }
+
+        // Grounded cast shadows / ambient occlusion from adjacent walls & houses
+        if (north && isWallLike(north.kind)) {
+          ctx.fillStyle = 'rgba(10, 9, 16, 0.32)';
+          ctx.fillRect(px, py, step, 6 * this.scale);
+          ctx.fillStyle = 'rgba(10, 9, 16, 0.14)';
+          ctx.fillRect(px, py + 6 * this.scale, step, 4 * this.scale);
+        }
+        if (west && isWallLike(west.kind)) {
+          ctx.fillStyle = 'rgba(10, 9, 16, 0.18)';
+          ctx.fillRect(px, py, 4 * this.scale, step);
+        }
+
+        if (propKey) {
+          const pImg = assets.get(propKey);
+          if (pImg) ctx.drawImage(pImg, px, py, step, step);
+        }
+
+        // Oil slick overlay
+        if (t.oil) {
+          ctx.fillStyle = 'rgba(11, 10, 14, 0.72)';
+          ctx.fillRect(px + 2 * this.scale, py + 4 * this.scale, step - 4 * this.scale, step - 8 * this.scale);
+          ctx.fillStyle = 'rgba(94, 75, 138, 0.35)';
+          ctx.fillRect(px + 6 * this.scale, py + 8 * this.scale, 8 * this.scale, 3 * this.scale);
+        }
+
+        // Fire tile overlay
+        if (t.fireTurns > 0) {
+          const ff = Math.floor(this.animTime * 9 + x + y) % 2;
+          ctx.fillStyle = ff === 0 ? 'rgba(235, 59, 73, 0.65)' : 'rgba(245, 204, 83, 0.75)';
+          ctx.fillRect(px + 4 * this.scale, py + 4 * this.scale, step - 8 * this.scale, step - 6 * this.scale);
+        }
+
+        // Blood decals
+        if (t.blood > 0) {
+          const bImg = assets.get(`blood_${Math.min(3, t.blood)}`);
+          if (bImg) ctx.drawImage(bImg, px, py, step, step);
+        }
+
+        // Subtle secret wall hint highlight
+        if (t.kind === 'secret_wall' && t.fog === 2) {
+          const pulse = 0.2 + Math.sin(this.animTime * 4) * 0.12;
+          ctx.strokeStyle = `rgba(245, 204, 83, ${pulse})`;
+          ctx.lineWidth = this.scale;
+          ctx.strokeRect(px + this.scale, py + this.scale, step - 2 * this.scale, step - 2 * this.scale);
+        }
+
+        // Trap line-of-fire when pressure plate inspected
+        if (t.kind === 'pressure_plate' && t.inspected && t.fog === 2 && !state.trapCorridor.disabled) {
+          ctx.strokeStyle = 'rgba(235, 59, 73, 0.5)';
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(px - step, py + step / 2);
+          ctx.lineTo(px + step * 2, py + step / 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+    }
+
+    // Pass 2: Tactical monster telegraphs
+    for (const mon of state.monsters) {
+      if (!mon.alive || !mon.telegraph) continue;
+      if (state.tiles[mon.y]?.[mon.x]?.fog !== 2) continue;
+      const tg = mon.telegraph;
+      const tx = tg.targetX * step + offX;
+      const ty = tg.targetY * step + offY;
+      const pulse = 0.45 + Math.sin(this.animTime * 10) * 0.25;
+
+      ctx.fillStyle = tg.nonLethal ? `rgba(245, 204, 83, ${pulse * 0.5})` : `rgba(235, 59, 73, ${pulse * 0.48})`;
+      ctx.fillRect(tx + 2, ty + 2, step - 4, step - 4);
+      ctx.strokeStyle = tg.nonLethal ? '#f5cc53' : '#ff8578';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(tx + 2, ty + 2, step - 4, step - 4);
+
+      if (tg.bounceX !== undefined && tg.bounceY !== undefined && mon.patternRead >= 30) {
+        const bx = tg.bounceX * step + offX;
+        const by = tg.bounceY * step + offY;
+        ctx.strokeStyle = '#7cf0e4';
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(bx + 4, by + 4, step - 8, step - 8);
+        ctx.setLineDash([]);
+      }
+    }
+
+    // Pass 3: Dropped loot sacks
+    for (const drop of state.lootDrops) {
+      if (state.tiles[drop.y]?.[drop.x]?.fog !== 2) continue;
+      const px = drop.x * step + offX;
+      const py = drop.y * step + offY;
+      ctx.fillStyle = '#d4932a';
+      ctx.fillRect(px + 10 * this.scale, py + 18 * this.scale, 12 * this.scale, 9 * this.scale);
+      ctx.strokeStyle = '#14121a';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + 10 * this.scale, py + 18 * this.scale, 12 * this.scale, 9 * this.scale);
+    }
+
+    // Pass 4: Y-sorted entities (Cottage eaves, Trees, Lanterns, Fences, Torches, NPCs, Monsters, Hero)
+    type DrawItem = { sortY: number; draw: () => void };
+    const items: DrawItem[] = [];
+
+    // Cottage overhanging eaves, Trees, Lanterns, Fences
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const t = state.tiles[y]![x]!;
+        if (t.fog === 0) continue;
+        const px = x * step + offX;
+        const py = y * step + offY;
+
+        if (t.kind === 'house_wall' && state.tiles[y + 1]?.[x]?.kind !== 'house_wall') {
+          const eave = assets.get('house_roof_eave');
+          if (eave) {
+            items.push({
+              sortY: y - 0.1,
+              draw: () => ctx.drawImage(eave, px, py - 12 * this.scale, step, 16 * this.scale),
+            });
+          }
+        } else if (t.kind === 'tree') {
+          items.push({
+            sortY: y + 0.62,
+            draw: () => {
+              // Wide soft canopy ground shadow
+              ctx.fillStyle = 'rgba(10, 12, 10, 0.36)';
+              ctx.beginPath();
+              ctx.ellipse(px + step / 2, py + step - 4 * this.scale, 17 * this.scale, 7 * this.scale, 0, 0, Math.PI * 2);
+              ctx.fill();
+              const tImg = assets.get(`tree_${t.variant % 2}`);
+              const dw = 48 * this.scale;
+              const dh = 64 * this.scale;
+              if (tImg) ctx.drawImage(tImg, px - (dw - step) / 2 + (x % 2 === 0 ? sway : 0), py + step - dh, dw, dh);
+            },
+          });
+        } else if (t.kind === 'lantern') {
+          items.push({
+            sortY: y + 0.45,
+            draw: () => {
+              ctx.fillStyle = 'rgba(10, 9, 14, 0.4)';
+              ctx.beginPath();
+              ctx.ellipse(px + step / 2, py + step - 3 * this.scale, 8 * this.scale, 3 * this.scale, 0, 0, Math.PI * 2);
+              ctx.fill();
+              const lImg = assets.get(`lantern_${torchFrame}`);
+              if (lImg) ctx.drawImage(lImg, px, py + step - 48 * this.scale, step, 48 * this.scale);
+            },
+          });
+        } else if (t.kind === 'fence') {
+          items.push({
+            sortY: y + 0.4,
+            draw: () => {
+              const adjH =
+                state.tiles[y]?.[x - 1]?.kind === 'fence' ||
+                state.tiles[y]?.[x + 1]?.kind === 'fence' ||
+                state.tiles[y]?.[x - 1]?.kind === 'house_wall' ||
+                state.tiles[y]?.[x + 1]?.kind === 'house_wall';
+              const adjV =
+                state.tiles[y - 1]?.[x]?.kind === 'fence' ||
+                state.tiles[y + 1]?.[x]?.kind === 'fence' ||
+                state.tiles[y - 1]?.[x]?.kind === 'house_wall' ||
+                state.tiles[y + 1]?.[x]?.kind === 'house_wall';
+              const fKey = adjH ? 'fence_h' : adjV ? 'fence_v' : 'fence_post';
+              const fImg = assets.get(fKey);
+              if (fImg) ctx.drawImage(fImg, px, py, step, step);
+            },
+          });
+        }
+      }
+    }
+
+    // Wall torches
+    for (const l of state.lights) {
+      if (l.color === 'torch' && state.tiles[l.y]?.[l.x]?.fog === 2) {
+        items.push({
+          sortY: l.y + 0.12,
+          draw: () => {
+            const tImg = assets.get(`torch_${torchFrame}`);
+            if (tImg) ctx.drawImage(tImg, l.x * step + offX, l.y * step + offY - 8 * this.scale, step, step);
+          },
+        });
+      }
+    }
+
+    // NPCs
+    for (const npc of state.npcs) {
+      if (!npc.visible || state.tiles[npc.y]?.[npc.x]?.fog !== 2) continue;
+      items.push({
+        sortY: npc.y + 0.5,
+        draw: () => {
+          const px = npc.x * step + offX;
+          const py = npc.y * step + offY;
+          ctx.fillStyle = 'rgba(11, 10, 14, 0.52)';
+          ctx.beginPath();
+          ctx.ellipse(px + step / 2, py + step - 4 * this.scale, 10 * this.scale, 4 * this.scale, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          const img = assets.get(npc.spriteKey);
+          const dh = npc.spriteKey === 'stele' ? step : 48 * this.scale;
+          if (img) ctx.drawImage(img, px, py + step - dh - breathe, step, dh);
+
+          if (
+            npc.id === 'ainshar' ||
+            (npc.id === 'broken_man' && !npc.flags.gaveGear) ||
+            (npc.id === 'lost_king_dwarf' && (!state.player.shopUnlocked || state.player.bossDefeated))
+          ) {
+            const bob = Math.sin(this.animTime * 4) * 3;
+            ctx.font = `700 ${Math.round(8 * this.scale)}px "Inter", "Segoe UI", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#121018';
+            ctx.strokeText('!', px + step / 2, py - 18 * this.scale + bob);
+            ctx.fillStyle = '#f7d469';
+            ctx.fillText('!', px + step / 2, py - 18 * this.scale + bob);
+          }
+        },
+      });
+    }
+
+    // Monsters
+    for (const mon of state.monsters) {
+      if (!mon.alive || state.tiles[mon.y]?.[mon.x]?.fog !== 2) continue;
+      const mVis = this.updateEntityVisual(mon.id, mon.x, mon.y, dt, 0.17);
+      items.push({
+        sortY: mVis.y + 0.52,
+        draw: () => {
+          const px = mVis.x * step + offX;
+          const py = mVis.y * step + offY;
+          const hopPx = Math.round(mVis.hop * 3.0 * this.scale);
+          const idleBob = mVis.hop > 0.02 ? 0 : breathe;
+          const shadowScale = 1 - mVis.hop * 0.18;
+          const flashing = this.flashes.some((f) => f.entityId === mon.id);
+
+          if (mon.isBoss && mon.phase === 2) {
+            ctx.strokeStyle = `rgba(235, 59, 73, ${0.55 + Math.sin(this.animTime * 10) * 0.3})`;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(px + step / 2, py + step - 2 * this.scale, 24 * this.scale, 10 * this.scale, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = 'rgba(11, 10, 14, 0.54)';
+          ctx.beginPath();
+          ctx.ellipse(
+            px + step / 2,
+            py + step - 3 * this.scale,
+            (mon.isBoss ? 18 : 10) * this.scale * shadowScale,
+            (mon.isBoss ? 6 : 4) * this.scale * shadowScale,
+            0,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+
+          const sprKey = flashing ? `${mon.spriteKey}_flash` : mon.spriteKey;
+          const img = assets.get(sprKey) ?? assets.get(mon.spriteKey);
+          const crouch = mon.telegraph ? 2 * this.scale : 0;
+          const dw = mon.isBoss ? 64 * this.scale : step;
+          const dh = mon.isBoss ? 64 * this.scale : mon.isDummy || mon.isNpcSpar ? 48 * this.scale : step;
+          if (img) {
+            ctx.drawImage(img, px - (dw - step) / 2, py + step - dh + crouch - hopPx - (mon.telegraph ? 0 : idleBob), dw, dh);
+          }
+
+          if (!mon.isDummy && (mon.hp < mon.maxHp || mon.alerted || mon.isBoss)) {
+            const bw = mon.isBoss ? step * 1.6 : step - 4;
+            const bx = px + step / 2 - bw / 2;
+            const by = py - (mon.isBoss ? 34 * this.scale : 8 * this.scale);
+            ctx.fillStyle = '#14121a';
+            ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
+            ctx.fillStyle = mon.isBoss && mon.phase === 2 ? '#ff8578' : '#b81d31';
+            ctx.fillRect(bx, by, bw * Math.max(0, mon.hp / mon.maxHp), 3);
+          }
+
+          if (mon.telegraph) {
+            ctx.font = `700 ${Math.round(7.5 * this.scale)}px "Inter", "Segoe UI", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#121018';
+            ctx.strokeText('[!]', px + step / 2, py - (mon.isBoss ? 40 * this.scale : 14 * this.scale));
+            ctx.fillStyle = '#ff6b6b';
+            ctx.fillText('[!]', px + step / 2, py - (mon.isBoss ? 40 * this.scale : 14 * this.scale));
+          }
+          if (hasStatus(mon.statuses, 'paralysis')) {
+            ctx.font = `700 ${Math.round(6 * this.scale)}px "Inter", "Segoe UI", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#121018';
+            ctx.strokeText('ПАРАЛИЧ', px + step / 2, py - (mon.isBoss ? 48 * this.scale : 22 * this.scale));
+            ctx.fillStyle = '#f7d469';
+            ctx.fillText('ПАРАЛИЧ', px + step / 2, py - (mon.isBoss ? 48 * this.scale : 22 * this.scale));
+          } else if (hasStatus(mon.statuses, 'off_balance')) {
+            ctx.font = `700 ${Math.round(6 * this.scale)}px "Inter", "Segoe UI", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#121018';
+            ctx.strokeText('ОТКРЫТ', px + step / 2, py - (mon.isBoss ? 48 * this.scale : 22 * this.scale));
+            ctx.fillStyle = '#84f0e6';
+            ctx.fillText('ОТКРЫТ', px + step / 2, py - (mon.isBoss ? 48 * this.scale : 22 * this.scale));
+          }
+        },
+      });
+    }
+
+    // Hero Player (real recolored Stoneshard pixel hero with footstep hop & melee lunge!)
+    items.push({
+      sortY: pVis.y + 0.55,
+      draw: () => {
+        const lunge = this.getLungeOffset('player');
+        const px = pVis.x * step + offX + lunge.ox;
+        const py = pVis.y * step + offY + lunge.oy;
+        const hopPx = Math.round(pVis.hop * 3.5 * this.scale);
+        const idleBob = pVis.hop > 0.02 ? 0 : breathe;
+        const shadowScale = 1 - pVis.hop * 0.2;
+        const flashing = this.flashes.some((f) => f.entityId === 'player');
+
+        ctx.fillStyle = 'rgba(11, 10, 14, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(
+          px + step / 2,
+          py + step - 4 * this.scale,
+          10 * this.scale * shadowScale,
+          4 * this.scale * shadowScale,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+
+        const spriteTop = py + step - 48 * this.scale - hopPx - idleBob;
+        if (state.player.appearance) {
+          drawHeroMapSprite(
+            ctx,
+            state.player.appearance,
+            px,
+            spriteTop,
+            step,
+            48 * this.scale,
+            flashing
+          );
+        } else {
+          const img = assets.get(flashing ? 'hero_body_flash' : 'hero_body');
+          if (img) ctx.drawImage(img, px, spriteTop, step, 48 * this.scale);
+        }
+
+        if (state.player.equipment.offHand?.itemId === 'heavy_tower_shield' || state.player.equipment.offHand?.itemId === 'wooden_shield') {
+          const sh = assets.get('weapon_shield');
+          if (sh) ctx.drawImage(sh, px - 5 * this.scale, py - 4 * this.scale - hopPx - idleBob, 20 * this.scale, 20 * this.scale);
+        }
+
+        const active = getActiveWeapon(state.player);
+        if (active) {
+          const kind = ITEMS[active.itemId]?.weaponKind;
+          const wKey = kind === 'bow' ? 'weapon_bow' : kind === 'staff' ? 'weapon_staff' : 'weapon_sword';
+          const wImg = assets.get(wKey);
+          if (wImg) ctx.drawImage(wImg, px + 14 * this.scale, py - 6 * this.scale - hopPx - idleBob, 20 * this.scale, 20 * this.scale);
+        }
+
+        if (hasStatus(state.player.statuses, 'active_block')) {
+          ctx.strokeStyle = '#a8b0bd';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 2, py + 2, step - 4, step - 4);
+        } else if (hasStatus(state.player.statuses, 'endurance_invuln')) {
+          ctx.strokeStyle = '#fff2b2';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(px + 1, py + 1, step - 2, step - 2);
+        } else if (state.player.dive.active) {
+          ctx.fillStyle = 'rgba(50, 181, 184, 0.45)';
+          ctx.beginPath();
+          ctx.arc(px + step / 2, py + step / 2, 16 * this.scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      },
+    });
+
+    items.sort((a, b) => a.sortY - b.sortY);
+    for (const it of items) it.draw();
+
+    // Pass 5: Projectiles, slash arcs & impact sparks
+    for (const pr of state.projectiles) {
+      if (!pr.alive) continue;
+      const pKey =
+        pr.kind === 'fireball'
+          ? 'proj_fireball'
+          : pr.kind === 'arrow_poison'
+            ? 'proj_arrow_poison'
+            : pr.kind === 'arrow_paralysis'
+              ? 'proj_arrow_para'
+              : 'proj_arrow_reg';
+      const pImg = assets.get(pKey);
+      if (pImg) {
+        ctx.drawImage(pImg, pr.x * step + offX + 6 * this.scale, pr.y * step + offY + 6 * this.scale, 20 * this.scale, 20 * this.scale);
+      }
+    }
+
+    for (const sl of this.slashes) {
+      const t = 1 - sl.life / sl.maxLife;
+      const cx = sl.x * step + offX + step * 0.5;
+      const cy = sl.y * step + offY + step * 0.45;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(sl.angle);
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.strokeStyle = sl.crit ? '#fff2b2' : '#f5cc53';
+      ctx.lineWidth = (sl.crit ? 5 : 3) * (1 - t * 0.5);
+      ctx.beginPath();
+      ctx.arc(0, 0, step * 0.42, -0.9 + t * 0.8, 0.7 + t * 0.8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const sp of this.sparks) {
+      ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
+      ctx.fillStyle = sp.color;
+      ctx.fillRect(sp.x * step + offX, sp.y * step + offY, sp.size * this.scale, sp.size * this.scale);
+    }
+    ctx.globalAlpha = 1;
+
+    // Pass 6A: Soft explored fog (fog === 1) + feathered boundary rim near fog === 0
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const t = state.tiles[y]![x]!;
+        if (t.fog === 0) continue;
+        const px = x * step + offX;
+        const py = y * step + offY;
+        if (t.fog === 1 && !(state.currentSector === 'village' && t.sector === 'village')) {
+          ctx.fillStyle = 'rgba(11, 12, 20, 0.62)';
+          ctx.fillRect(px, py, step, step);
+        }
+        // Soft edge feather toward unexplored void
+        const edge = 6 * this.scale;
+        if (state.tiles[y - 1]?.[x]?.fog === 0) {
+          ctx.fillStyle = 'rgba(12, 11, 16, 0.42)';
+          ctx.fillRect(px, py, step, edge);
+        }
+        if (state.tiles[y + 1]?.[x]?.fog === 0) {
+          ctx.fillStyle = 'rgba(12, 11, 16, 0.42)';
+          ctx.fillRect(px, py + step - edge, step, edge);
+        }
+        if (state.tiles[y]?.[x - 1]?.fog === 0) {
+          ctx.fillStyle = 'rgba(12, 11, 16, 0.42)';
+          ctx.fillRect(px, py, edge, step);
+        }
+        if (state.tiles[y]?.[x + 1]?.fog === 0) {
+          ctx.fillStyle = 'rgba(12, 11, 16, 0.42)';
+          ctx.fillRect(px + step - edge, py, edge, step);
+        }
+      }
+    }
+
+    // Pass 6B: Buttery smooth offscreen radial Lightmap (multiply!)
+    const lw = Math.max(64, Math.ceil(w / 4));
+    const lh = Math.max(64, Math.ceil(h / 4));
+    if (this.lightCanvas.width !== lw || this.lightCanvas.height !== lh) {
+      this.lightCanvas.width = lw;
+      this.lightCanvas.height = lh;
+    }
+    const lctx = this.lightCtx;
+    if (lctx) {
+      const sx = lw / w;
+      const sy = lh / h;
+      // Sector ambient base (warm readable dusk in Village, moody atmospheric slate in dungeon)
+      let ambient = 'rgb(112, 118, 138)';
+      if (state.currentSector === 'village') ambient = 'rgb(208, 198, 186)';
+      else if (state.currentSector === 'life_spring') ambient = 'rgb(118, 148, 158)';
+      else if (state.currentSector === 'deep_warrens') ambient = 'rgb(96, 86, 94)';
+      else if (state.currentSector === 'boss_arena' || state.currentSector === 'boss_antechamber') ambient = 'rgb(112, 82, 92)';
+      else if (state.currentSector === 'shop') ambient = 'rgb(168, 152, 136)';
+
+      lctx.globalCompositeOperation = 'source-over';
+      lctx.fillStyle = ambient;
+      lctx.fillRect(0, 0, lw, lh);
+
+      lctx.globalCompositeOperation = 'lighter';
+      const drawPool = (cx: number, cy: number, radiusPx: number, innerColor: string, midColor: string) => {
+        const lx = cx * sx;
+        const ly = cy * sy;
+        const lr = radiusPx * sx;
+        if (lx + lr < 0 || lx - lr > lw || ly + lr < 0 || ly - lr > lh) return;
+        const grad = lctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+        grad.addColorStop(0, innerColor);
+        grad.addColorStop(0.45, midColor);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        lctx.fillStyle = grad;
+        lctx.beginPath();
+        lctx.arc(lx, ly, lr, 0, Math.PI * 2);
+        lctx.fill();
+      };
+
+      // Player personal warm lantern aura
+      drawPool(
+        pVis.x * step + offX + step * 0.5,
+        pVis.y * step + offY + step * 0.4,
+        4.6 * step,
+        'rgba(148, 126, 96, 0.85)',
+        'rgba(62, 52, 42, 0.42)'
+      );
+
+      // Map lights (torches, village lanterns, Life Spring, Boss Door, Mural)
+      for (const l of state.lights) {
+        if (state.tiles[l.y]?.[l.x]?.fog !== 2) continue;
+        const flick =
+          l.color === 'torch' || l.color === 'village'
+            ? 1 + Math.sin(this.animTime * 6.5 + l.x * 2.1) * 0.045 + Math.sin(this.animTime * 11.3 + l.y) * 0.025
+            : l.color === 'boss'
+              ? 1 + Math.sin(this.animTime * 3.8) * 0.08
+              : 1;
+        const cx = l.x * step + offX + step * 0.5;
+        const cy = l.y * step + offY + step * 0.35;
+        const rad = l.radius * step * 0.92 * flick;
+        if (l.color === 'spring') {
+          drawPool(cx, cy, rad, 'rgba(85, 225, 215, 0.85)', 'rgba(32, 118, 122, 0.45)');
+        } else if (l.color === 'boss') {
+          drawPool(cx, cy, rad, 'rgba(225, 72, 68, 0.85)', 'rgba(115, 28, 36, 0.4)');
+        } else if (l.color === 'mural') {
+          drawPool(cx, cy, rad, 'rgba(155, 130, 220, 0.78)', 'rgba(65, 52, 115, 0.36)');
+        } else if (l.color === 'village') {
+          drawPool(cx, cy, rad, 'rgba(195, 152, 86, 0.65)', 'rgba(92, 68, 36, 0.3)');
+        } else {
+          drawPool(cx, cy, rad, 'rgba(235, 162, 74, 0.92)', 'rgba(118, 68, 28, 0.46)');
+        }
+      }
+
+      // Cozy warm glow spilling from cottage windows & doorways
+      for (const win of glowingWindows) {
+        drawPool(win.px, win.py, 2.2 * step, 'rgba(185, 132, 62, 0.58)', 'rgba(82, 54, 24, 0.24)');
+      }
+
+      // Fireballs in flight
+      for (const pr of state.projectiles) {
+        if (!pr.alive || pr.kind !== 'fireball') continue;
+        drawPool(pr.x * step + offX + step * 0.5, pr.y * step + offY + step * 0.5, 3.2 * step, 'rgba(255, 180, 72, 0.95)', 'rgba(185, 70, 24, 0.45)');
+      }
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.lightCanvas, 0, 0, w, h);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = false;
+    }
+
+    // Pass 6C: Soft additive bloom halos on key light fixtures (screen blend)
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const drawHalo = (cx: number, cy: number, r: number, col: string) => {
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      grad.addColorStop(0, col);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    for (const l of state.lights) {
+      if (state.tiles[l.y]?.[l.x]?.fog !== 2) continue;
+      const cx = l.x * step + offX + step * 0.5;
+      const cy = l.y * step + offY + (l.color === 'village' ? -0.1 * step : 0.2 * step);
+      if (l.color === 'torch') drawHalo(cx, cy, 1.8 * step, 'rgba(245, 165, 65, 0.16)');
+      else if (l.color === 'village' && state.tiles[l.y]?.[l.x]?.kind === 'lantern') {
+        drawHalo(cx + 0.18 * step, cy, 1.9 * step, 'rgba(245, 192, 92, 0.17)');
+      } else if (l.color === 'spring') drawHalo(cx, cy, 3.2 * step, 'rgba(80, 228, 218, 0.14)');
+      else if (l.color === 'boss') drawHalo(cx, cy, 2.2 * step, 'rgba(235, 59, 73, 0.14)');
+    }
+    for (const win of glowingWindows) {
+      drawHalo(win.px, win.py, 1.15 * step, 'rgba(245, 190, 92, 0.12)');
+    }
+    ctx.restore();
+
+    // Ambient particles (embers, fireflies, sparkles, chimney smoke)
+    for (const p of this.ambient) {
+      if (!p.active) continue;
+      const alpha = Math.sin((p.life / p.maxLife) * Math.PI);
+      const px = p.x * step + offX;
+      const py = p.y * step + offY;
+      if (p.kind === 'ember') {
+        ctx.fillStyle = `rgba(255, 206, 102, ${(alpha * 0.85).toFixed(2)})`;
+        ctx.fillRect(px, py, 2 * this.scale, 2 * this.scale);
+      } else if (p.kind === 'firefly') {
+        ctx.fillStyle = `rgba(245, 226, 140, ${(alpha * 0.55).toFixed(2)})`;
+        ctx.fillRect(px, py, 1.5 * this.scale, 1.5 * this.scale);
+      } else if (p.kind === 'sparkle') {
+        ctx.fillStyle = `rgba(124, 240, 228, ${(alpha * 0.72).toFixed(2)})`;
+        ctx.fillRect(px, py, 2 * this.scale, 2 * this.scale);
+      } else if (p.kind === 'smoke') {
+        ctx.fillStyle = `rgba(165, 158, 172, ${(alpha * 0.24).toFixed(2)})`;
+        ctx.fillRect(px, py, 3 * this.scale, 3 * this.scale);
+      }
+    }
+
+    // Hover highlight
+    if (hoverTile && state.tiles[hoverTile.y]?.[hoverTile.x]?.fog === 2) {
+      ctx.strokeStyle = 'rgba(220, 200, 162, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(hoverTile.x * step + offX + 1, hoverTile.y * step + offY + 1, step - 2, step - 2);
+    }
+
+    // Pass 7: Floating damage/status numbers
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    for (const fl of this.floats) {
+      const progress = 1 - fl.life / fl.maxLife;
+      const fx = fl.x * step + offX + step / 2;
+      const fy = fl.y * step + offY - 12 * this.scale - progress * 24;
+      ctx.globalAlpha = Math.max(0, fl.life / fl.maxLife);
+      ctx.font = `700 ${Math.round(7.5 * this.scale)}px "Inter", "Segoe UI", sans-serif`;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#121018';
+      ctx.strokeText(fl.text, fx, fy);
+      ctx.fillStyle = fl.color;
+      ctx.fillText(fl.text, fx, fy);
+    }
+    ctx.globalAlpha = 1;
+
+    // Gentle framing vignette (or crimson danger pulse at low HP / Ainshar trial)
+    if (state.player.hp <= 25 || state.player.ainsharTrialActive) {
+      const pulse = 0.28 + Math.sin(this.animTime * 8) * 0.14;
+      const grad = ctx.createRadialGradient(w / 2, h / 2, w * 0.24, w / 2, h / 2, w * 0.66);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, `rgba(184, 29, 49, ${pulse})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      const grad = ctx.createRadialGradient(w / 2, h / 2, w * 0.32, w / 2, h / 2, w * 0.72);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(8, 7, 14, 0.34)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+}

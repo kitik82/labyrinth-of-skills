@@ -1,0 +1,685 @@
+export type DifficultyId = 'normal' | 'true';
+
+export type SectorId =
+  | 'village'
+  | 'outer_corridors'
+  | 'shop'
+  | 'storerooms'
+  | 'secret_corridor'
+  | 'long_corridor'
+  | 'life_spring'
+  | 'deep_warrens'
+  | 'boss_antechamber'
+  | 'boss_arena'
+  | 'floor2_stairs';
+
+export type BodyZone = 'head' | 'torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
+
+export type InjurySeverity = 'none' | 'mild' | 'moderate' | 'severe';
+
+export interface ZoneState {
+  integrity: number; // 0..100
+  bleeding: number; // turns remaining (0 = none)
+  splinted: boolean;
+}
+
+export type AnatomyState = Record<BodyZone, ZoneState>;
+
+export type EquipmentSlot =
+  | 'mainHand'
+  | 'offHand'
+  | 'beltQuick'
+  | 'armor'
+  | 'wristGuard'
+  | 'gloves'
+  | 'ring1'
+  | 'ring2';
+
+export type ItemCategory =
+  | 'weapon'
+  | 'shield'
+  | 'bow'
+  | 'staff'
+  | 'armor'
+  | 'wrist'
+  | 'gloves'
+  | 'ring'
+  | 'arrow'
+  | 'consumable'
+  | 'medical'
+  | 'throwable'
+  | 'food'
+  | 'loot';
+
+export type WeaponKind = 'sword' | 'shield' | 'bow' | 'staff' | 'dagger' | 'unarmed';
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  description: string;
+  category: ItemCategory;
+  weaponKind?: WeaponKind;
+  slot?: EquipmentSlot;
+  attackBonus: number;
+  defenseBonus: number;
+  hpBonus: number;
+  mpBonus: number;
+  accuracyBonus: number;
+  price: number;
+  sellPrice: number;
+  stackable: boolean;
+  maxStack: number; // max 20
+  spriteKey: string;
+  range?: number;
+  arrowType?: 'regular' | 'poison' | 'paralysis';
+  healHp?: number;
+  healHpPct?: number;
+  healZone?: number;
+  stopsBleed?: boolean;
+  curesSevere?: boolean;
+  curesDisease?: boolean;
+  painRelief?: number;
+  hungerRestore?: number;
+  spoilsAfterTurns?: number;
+  isRawMeat?: boolean;
+  grantsSkill?: string;
+  tags: string[];
+}
+
+export interface ItemInstance {
+  uid: string;
+  itemId: string;
+  count: number;
+  quality?: number; // 1..100 for loot/meat
+  ageTurns?: number; // for spoiling meat
+  spoiled?: boolean;
+}
+
+export interface AttackBreakdownPart {
+  source: string;
+  bonus: number;
+}
+
+export interface DerivedStats {
+  level: number;
+  maxHp: number;
+  maxMp: number;
+  maxStamina: number;
+  strength: number;
+  intelligence: number;
+  agility: number;
+  attackPower: number;
+  defense: number;
+  accuracy: number;
+  evasion: number;
+  fovRadius: number;
+  moveCostTu: number;
+  iyrakActive: boolean;
+  attackBreakdown: AttackBreakdownPart[];
+}
+
+export type SkillCategory = 'basic' | 'supreme' | 'passive' | 'active' | 'magic';
+
+export interface SkillDef {
+  id: string;
+  name: string;
+  category: SkillCategory;
+  description: string;
+  buddingHint: string; // shown when state === 'budding' as "Зачаток: ???"
+  buddingLabel: string;
+  dormantForDeeperFloors: boolean;
+  deeperFloorNote?: string;
+  manaCost: number;
+  staminaCost: number;
+  cooldownTurns: number;
+  soloOnly?: boolean;
+  unlockGoal: number; // used for telemetry budding/unlock progress
+  budThreshold: number;
+  absorbedBy?: string; // e.g., iyrak_weapons_technique
+}
+
+export type SkillStatus = 'locked' | 'budding' | 'unlocked' | 'absorbed';
+
+export interface SkillProgress {
+  status: SkillStatus;
+  progress: number; // toward unlock
+  mastery: number; // 0..100 once unlocked
+  cooldown: number;
+}
+
+export interface TitleDef {
+  id: string;
+  name: string;
+  description: string;
+  npcDispositionBonus: number;
+  intBonus: number;
+  masteryGainMult: number;
+}
+
+export type TileKind =
+  | 'void'
+  | 'stone_floor'
+  | 'moss_floor'
+  | 'wall'
+  | 'secret_wall'
+  | 'mural_wall'
+  | 'arrow_slit_wall'
+  | 'door_wood'
+  | 'door_iron'
+  | 'door_shortcut'
+  | 'door_boss'
+  | 'stairs_down'
+  | 'grass'
+  | 'cobble'
+  | 'dirt_path'
+  | 'house_wall'
+  | 'tree'
+  | 'bush'
+  | 'fence'
+  | 'lantern'
+  | 'well'
+  | 'cave_mouth'
+  | 'sand'
+  | 'water_shallow'
+  | 'water_deep'
+  | 'warren_floor'
+  | 'pressure_plate'
+  | 'lever_off'
+  | 'lever_on'
+  | 'chest_closed'
+  | 'chest_open'
+  | 'crate'
+  | 'pillar'
+  | 'rubble'
+  | 'stele'
+  | 'board_post';
+
+export type FogState = 0 | 1 | 2; // 0 unexplored, 1 explored, 2 visible
+
+export interface MapLight {
+  x: number;
+  y: number;
+  radius: number;
+  color: 'torch' | 'spring' | 'boss' | 'village' | 'mural';
+}
+
+export interface FloorTile {
+  kind: TileKind;
+  variant: number;
+  sector: SectorId;
+  walkable: boolean;
+  transparent: boolean;
+  fog: FogState;
+  blood: number; // 0..3
+  oil: boolean;
+  fireTurns: number;
+  inspected: boolean;
+  discovered: boolean;
+  trapZone?: number; // 1..4 in secret arrow corridor
+  trapTriggered?: boolean;
+  lootSeed?: number;
+  containerLooted?: boolean;
+  label?: string;
+}
+
+export interface TrapCorridorState {
+  disabled: boolean;
+  arrowCountFired: number;
+  zoneCooldowns: Record<number, number>;
+}
+
+export interface ProjectileEntity {
+  id: string;
+  kind: 'arrow_regular' | 'arrow_poison' | 'arrow_paralysis' | 'fireball';
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  owner: 'trap' | 'player' | 'enemy';
+  damage: number;
+  stepsPerTurn: number;
+  rangeLeft: number;
+  alive: boolean;
+  targetZone?: BodyZone;
+}
+
+export interface DroppedLoot {
+  id: string;
+  x: number;
+  y: number;
+  items: ItemInstance[];
+  gold: number;
+}
+
+export type StatusEffectId =
+  | 'bleeding'
+  | 'poison'
+  | 'burn'
+  | 'paralysis'
+  | 'rat_fever'
+  | 'spoiled_sickness'
+  | 'berserk'
+  | 'off_balance'
+  | 'breathless'
+  | 'breathless_attack'
+  | 'unyielding_will'
+  | 'deflection_ready'
+  | 'active_block'
+  | 'observe_stance'
+  | 'endurance_invuln'
+  | 'fear'
+  | 'confusion'
+  | 'dying';
+
+export interface ActiveStatus {
+  id: StatusEffectId;
+  turns: number;
+  intensity: number;
+}
+
+export interface MonsterTelegraph {
+  kind: 'ankle_lunge' | 'back_bite' | 'claw_swipe' | 'boss_charge' | 'boss_cleave' | 'ainshar_trial' | 'ainshar_strike';
+  targetX: number;
+  targetY: number;
+  bounceX?: number;
+  bounceY?: number;
+  expectedDamage: number;
+  targetZone?: BodyZone;
+  nonLethal?: boolean;
+}
+
+export interface MonsterDef {
+  id: string;
+  name: string;
+  spriteKey: string;
+  isBoss?: boolean;
+  isDummy?: boolean;
+  isNpcSpar?: boolean;
+  maxHp: number;
+  attack: number;
+  defense: number;
+  speedTu: number;
+  visionRange: number;
+  goldMin: number;
+  goldMax: number;
+  expReward: number;
+  hpOnKill: number;
+  drops: Array<{ itemId: string; chance: number; minCount: number; maxCount: number; usesQuality?: boolean }>;
+  size: 'small' | 'normal' | 'large';
+}
+
+export interface MonsterEntity {
+  id: string;
+  defId: string;
+  name: string;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  patrolPoints: Array<{ x: number; y: number }>;
+  patrolIndex: number;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  facingX: number;
+  facingY: number;
+  alive: boolean;
+  alerted: boolean;
+  inCombat: boolean;
+  patternRead: number; // 0..100 (Observe stance)
+  turnsFought: number;
+  hitByFireOrBomb: boolean;
+  cleanHitsTaken: number;
+  sloppyHitsTaken: number;
+  phase: 1 | 2;
+  statuses: ActiveStatus[];
+  telegraph: MonsterTelegraph | null;
+  lastKnownPlayerX: number | null;
+  lastKnownPlayerY: number | null;
+  spriteKey: string;
+  sector: SectorId;
+  isBoss: boolean;
+  isDummy: boolean;
+  isNpcSpar: boolean;
+}
+
+export interface NpcEntity {
+  id: 'broken_man' | 'lost_king_dwarf' | 'ainshar' | 'ancient_stele';
+  name: string;
+  title: string;
+  x: number;
+  y: number;
+  spriteKey: string;
+  visible: boolean;
+  disposition: number; // -100..100
+  flags: Record<string, boolean | number | string>;
+}
+
+export interface DiveState {
+  active: boolean;
+  oxygen: number;
+  maxOxygen: number;
+  strikeCycles: number;
+  lastBreathDepthReached: boolean;
+}
+
+export interface SparringState {
+  active: boolean;
+  phase: 1 | 2 | 3;
+  turnsRemaining: number;
+  totalTurnsPerPhase: number;
+  betweenPhases: boolean;
+}
+
+export interface ActionTelemetry {
+  ratObserveTurns: number;
+  ratWeakpointsFound: number;
+  ratKills: number;
+  cleanKills: number;
+  blocksSucceeded: number;
+  lethalBlocksSurvived: number;
+  rawMeatFeverCycles: number;
+  activeFeverTurns: number;
+  lastBreathDives: number;
+  underwaterStrikes: number;
+  breathlessKills: number;
+  arrowsCaughtOrDodged: number;
+  highPainTurnsEndured: number;
+  crippledWins: number;
+  counterCombos: number;
+  wallsInspected: number;
+  bossDeflected: boolean;
+  ainsharTrialPassed: boolean;
+  ainsharTrialFailed: boolean;
+  ainsharSparCompleted: boolean;
+  mentalChecksPassed: number;
+  // Adaptive level-up action weights
+  strActions: number;
+  agiActions: number;
+  intActions: number;
+}
+
+export interface CharacterAppearance {
+  name: string;
+  gender: 'male' | 'female';
+  hairStyle: 'hood' | 'short' | 'long' | 'scar';
+  hairColor: string;
+  cloakColor: string;
+  skinTone: string;
+}
+
+export interface PlayerState {
+  name: string;
+  appearance: CharacterAppearance;
+  x: number;
+  y: number;
+  facingX: number;
+  facingY: number;
+  level: number;
+  exp: number;
+  expToNext: number;
+  hp: number;
+  mp: number;
+  stamina: number;
+  baseStrength: number;
+  baseIntelligence: number;
+  baseAgility: number;
+  gold: number;
+  energy: number;
+  pain: number; // 0..100
+  hunger: number; // 0..100
+  mentalFatigue: number; // 0..100
+  anatomy: AnatomyState;
+  statuses: ActiveStatus[];
+  inventory: Array<ItemInstance | null>; // exact length 20
+  equipment: Record<EquipmentSlot, ItemInstance | null>;
+  activeWeaponSet: 'main' | 'belt';
+  skills: Record<string, SkillProgress>;
+  titles: string[];
+  telemetry: ActionTelemetry;
+  dive: DiveState;
+  sparring: SparringState;
+  enduranceCooldown: number;
+  hasSeenTutorialRat: boolean;
+  lifeSpringDiscovered: boolean;
+  lifeSpringMarked: boolean;
+  secretRoomDiscovered: boolean;
+  muralRead: boolean;
+  levinenofClueKnown: boolean;
+  levinenofToldToAinshar: boolean;
+  ambushTriggered: boolean;
+  ainsharArrived: boolean;
+  ainsharTrialActive: boolean;
+  bossDefeated: boolean;
+  floor2Reached: boolean;
+  dwarfFinalMet: boolean;
+  dwarfInitialReturned: boolean;
+  dwarfGiftedShield: boolean;
+  brokenManGiftedWrist: boolean;
+  shopUnlocked: boolean;
+  shopMarkup: number;
+  hasHighQualityHide: boolean;
+}
+
+export interface CommunityPostDef {
+  id: string;
+  author: string;
+  modeTag: 'Соло' | 'Обычн.' | 'Норм.' | 'Сложный';
+  dayMin: number;
+  title: string;
+  body: string;
+  requiresGuideId?: string;
+  requiresFlag?: string;
+  unlocksLevinenofHint?: boolean;
+  unlocksOilTip?: boolean;
+}
+
+export interface CommunityGuideDef {
+  id: string;
+  title: string;
+  summary: string;
+  survivalBoost: number;
+  requiredFlag: string;
+}
+
+export interface CommunityState {
+  day: number;
+  survivalRate: number; // % of Solo players alive
+  publishedGuideIds: string[];
+  unreadCount: number;
+  seenPostIds: string[];
+  oilTipUnlocked: boolean;
+  levinenofHintUnlocked: boolean;
+}
+
+export interface LogEntry {
+  id: number;
+  turn: number;
+  kind: 'info' | 'combat' | 'damage' | 'system' | 'skill' | 'npc' | 'danger';
+  text: string;
+}
+
+export interface SystemToast {
+  id: number;
+  text: string;
+  accent: 'cyan' | 'gold' | 'crimson';
+}
+
+export interface GameEvent {
+  type:
+    | 'MOVE'
+    | 'ATTACK'
+    | 'DAMAGE'
+    | 'MISS'
+    | 'BLOCK'
+    | 'DEFLECT'
+    | 'COUNTER'
+    | 'ENDURANCE'
+    | 'PROJECTILE_STEP'
+    | 'ARROW_CAUGHT'
+    | 'FIREBALL'
+    | 'HEAL'
+    | 'STATUS_ADD'
+    | 'STATUS_REMOVE'
+    | 'SKILL_BUD'
+    | 'SKILL_UNLOCK'
+    | 'SKILL_MASTERY'
+    | 'TITLE_GAINED'
+    | 'LEVEL_UP'
+    | 'TRAP_FIRE'
+    | 'TRAP_DISABLE'
+    | 'SECRET_OPEN'
+    | 'INSPECT'
+    | 'OBSERVE'
+    | 'DIVE'
+    | 'SFX'
+    | 'BOSS_PHASE'
+    | 'MENTAL_CHECK'
+    | 'SYSTEM_TOAST'
+    | 'PLAYER_DEATH'
+    | 'FLOOR_CLEAR'
+    | 'OPEN_DIALOGUE'
+    | 'OPEN_SHOP';
+  x?: number;
+  y?: number;
+  targetX?: number;
+  targetY?: number;
+  amount?: number;
+  text?: string;
+  sfx?: string;
+  npcId?: string;
+  crit?: boolean;
+  entityId?: string;
+}
+
+export interface DialogueChoice {
+  id: string;
+  text: string;
+  nextNodeId?: string;
+  action?: string;
+  close?: boolean;
+  requiresFlag?: string;
+  requiresNotFlag?: string;
+  requiresItem?: string;
+  requiresMinQuality?: number;
+  requiresDifficulty?: DifficultyId;
+  requiresNoClue?: boolean;
+}
+
+export interface DialogueNode {
+  id: string;
+  speaker: string;
+  text: string;
+  choices: DialogueChoice[];
+}
+
+export interface ActiveDialogue {
+  npcId: NpcEntity['id'];
+  nodeId: string;
+}
+
+export interface GameState {
+  version: number;
+  difficulty: DifficultyId;
+  seed: number;
+  rngState: [number, number, number, number];
+  floor: number;
+  width: number;
+  height: number;
+  tiles: FloorTile[][];
+  lights: MapLight[];
+  player: PlayerState;
+  monsters: MonsterEntity[];
+  npcs: NpcEntity[];
+  projectiles: ProjectileEntity[];
+  lootDrops: DroppedLoot[];
+  trapCorridor: TrapCorridorState;
+  community: CommunityState;
+  turn: number;
+  timeSeconds: number; // simulated elapsed seconds for records
+  log: LogEntry[];
+  nextLogId: number;
+  nextUid: number;
+  activeDialogue: ActiveDialogue | null;
+  activeShopNpcId: 'lost_king_dwarf' | null;
+  shopStock: Array<{ itemId: string; count: number; price: number }>;
+  isDead: boolean;
+  deathCause: string | null;
+  floorCleared: boolean;
+  runAttemptNumber: number;
+  runFinishedRecorded: boolean;
+  currentSector: SectorId;
+  nextToastId: number;
+  pendingToasts: SystemToast[];
+}
+
+export type PlayerCommand =
+  | { type: 'MOVE_OR_ATTACK'; dx: number; dy: number }
+  | { type: 'WAIT' }
+  | { type: 'OBSERVE' }
+  | { type: 'BLOCK' }
+  | { type: 'INSPECT'; x: number; y: number }
+  | { type: 'INTERACT'; x?: number; y?: number }
+  | { type: 'SWAP_WEAPON' }
+  | { type: 'USE_SKILL'; skillId: string; targetX?: number; targetY?: number }
+  | { type: 'USE_ITEM'; slotIndex: number; targetZone?: BodyZone; targetX?: number; targetY?: number }
+  | { type: 'EQUIP_ITEM'; slotIndex: number; targetSlot?: EquipmentSlot }
+  | { type: 'UNEQUIP_ITEM'; slot: EquipmentSlot }
+  | { type: 'DROP_ITEM'; slotIndex: number }
+  | { type: 'PICKUP' }
+  | { type: 'DIVE_ACTION'; action: 'start' | 'endure' | 'strike' | 'surface' }
+  | { type: 'REST' }
+  | { type: 'DRINK_SPRING' }
+  | { type: 'DIALOGUE_CHOICE'; choiceId: string }
+  | { type: 'CLOSE_DIALOGUE' }
+  | { type: 'SHOP_BUY'; itemId: string; count: number }
+  | { type: 'SHOP_SELL'; slotIndex: number; count?: number }
+  | { type: 'CLOSE_SHOP' }
+  | { type: 'PUBLISH_GUIDE'; guideId: string }
+  | { type: 'MARK_COMMUNITY_READ' }
+  | { type: 'SPAR_CONTINUE' }
+  | { type: 'DISMISS_TOAST'; id: number };
+
+export interface DeathRecord {
+  attempt: number;
+  difficulty: DifficultyId;
+  floor: number;
+  sector: SectorId;
+  turn: number;
+  cause: string;
+  skillsFound: number;
+  timestamp: string;
+}
+
+export interface ChroniclesStats {
+  totalAttempts: number;
+  totalDeaths: number;
+  totalClears: number;
+  maxFloorReached: number;
+  bestFloor1Turns: number | null;
+  bestFloor1Difficulty: DifficultyId | null;
+  discoveredSkillIds: string[];
+  discoveredTitleIds: string[];
+  deathLog: DeathRecord[];
+}
+
+export interface DifficultyProfile {
+  id: DifficultyId;
+  name: string;
+  subtitle: string;
+  description: string;
+  ratHpMult: number;
+  ratDmgMult: number;
+  bossHpMult: number;
+  bossDmgMult: number;
+  ambushRatCount: number;
+  mentalFatigueMult: number;
+  hungerRateMult: number;
+  livingNpcs: boolean;
+  ainsharPresent: boolean;
+  dwarfRequiresTrial: boolean;
+  drowningIsLethal: boolean;
+  bossBerserkImmuneToParalysis: boolean;
+  allowSupremeSoloRewards: boolean;
+  skillTriggerEase: number; // <1 easier, 1 canonical
+}

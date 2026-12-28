@@ -1,0 +1,742 @@
+import { useEffect, useRef } from 'react';
+import { ITEMS } from '../content/items.ts';
+import { SKILLS } from '../content/skills.ts';
+import { BODY_ZONE_LABELS, getZoneSeverity } from '../core/combat/anatomy.ts';
+import { computeDerivedStats, getActiveWeapon, getPlayerSectorLabel, isSkillUnlocked } from '../core/combat/stats.ts';
+import { STATUS_LABELS } from '../core/combat/statuses.ts';
+import { isSafeZoneSector } from '../core/world/grid.ts';
+import { useGameStore } from '../store/gameStore.ts';
+import { HeroPortraitCanvas } from './CharacterCreationModal.tsx';
+import type { BodyZone, GameState } from '../core/types/index.ts';
+
+function zoneColor(integrity: number): string {
+  const s = getZoneSeverity(integrity);
+  if (s === 'severe') return '#d43545';
+  if (s === 'moderate') return '#bd6335';
+  if (s === 'mild') return '#c98e2c';
+  return '#486c43';
+}
+
+export function BodyHud({ game }: { game: GameState }) {
+  const { setModal } = useGameStore();
+  const p = game.player;
+  const d = computeDerivedStats(p);
+
+  const zoneTitle = (z: BodyZone) =>
+    `${BODY_ZONE_LABELS[z]}: ${p.anatomy[z].integrity}%${p.anatomy[z].bleeding > 0 ? ' (кровоточит!)' : ''}`;
+
+  const bleedCls = (z: BodyZone) => (p.anatomy[z].bleeding > 0 ? 'zone-bleeding' : undefined);
+
+  return (
+    <div
+      className="panel-stone"
+      style={{
+        position: 'absolute',
+        top: 10,
+        left: 10,
+        width: 312,
+        padding: 11,
+        zIndex: 20,
+      }}
+    >
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 9 }}>
+        {/* Custom Pixel Portrait */}
+        <HeroPortraitCanvas
+          appearance={p.appearance}
+          size={58}
+          borderColor={p.hp <= 25 ? '#eb3b49' : '#8a6b48'}
+        />
+        {/* Sculpted 6-Zone Anatomical Silhouette */}
+        <div
+          onClick={() => setModal('inventory')}
+          title="Анатомия (6 зон) — нажмите для лечения"
+          style={{
+            width: 46,
+            height: 58,
+            position: 'relative',
+            cursor: 'pointer',
+            flexShrink: 0,
+            background: 'radial-gradient(circle at 50% 45%, rgba(65,58,72,0.35), rgba(14,12,18,0.8))',
+            border: '1px solid #3c3740',
+            borderRadius: 2,
+          }}
+        >
+          <svg viewBox="0 0 46 58" width="44" height="56" style={{ display: 'block', margin: '0 auto' }}>
+            {/* Head */}
+            <path
+              d="M23 3 C19 3 17.5 6.2 17.5 9.2 C17.5 12.2 19.3 14.5 23 14.5 C26.7 14.5 28.5 12.2 28.5 9.2 C28.5 6.2 27 3 23 3 Z"
+              fill={zoneColor(p.anatomy.head.integrity)}
+              className={bleedCls('head')}
+              stroke="#121016"
+              strokeWidth="1.2"
+            >
+              <title>{zoneTitle('head')}</title>
+            </path>
+            {/* Torso (neck, chest, tapered waist) */}
+            <path
+              d="M20.2 14.8 L25.8 14.8 L29.5 16.5 C30.6 17 31 18.2 30.8 19.8 L29.2 34 C29 35.2 28.1 36 26.8 36 L19.2 36 C17.9 36 17 35.2 16.8 34 L15.2 19.8 C15 18.2 15.4 17 16.5 16.5 Z"
+              fill={zoneColor(p.anatomy.torso.integrity)}
+              className={bleedCls('torso')}
+              stroke="#121016"
+              strokeWidth="1.2"
+            >
+              <title>{zoneTitle('torso')}</title>
+            </path>
+            {/* Left Arm */}
+            <path
+              d="M14.2 17 C11.8 17.5 10.6 19.4 10 22.8 L8.5 31.8 C8.3 33.4 9.5 34.4 10.9 34.2 C12.1 34 12.7 32.8 13.1 31.2 L14.5 22.2 Z"
+              fill={zoneColor(p.anatomy.leftArm.integrity)}
+              className={bleedCls('leftArm')}
+              stroke="#121016"
+              strokeWidth="1.2"
+            >
+              <title>{zoneTitle('leftArm')}</title>
+            </path>
+            {/* Right Arm */}
+            <path
+              d="M31.8 17 C34.2 17.5 35.4 19.4 36 22.8 L37.5 31.8 C37.7 33.4 36.5 34.4 35.1 34.2 C33.9 34 33.3 32.8 32.9 31.2 L31.5 22.2 Z"
+              fill={zoneColor(p.anatomy.rightArm.integrity)}
+              className={bleedCls('rightArm')}
+              stroke="#121016"
+              strokeWidth="1.2"
+            >
+              <title>{zoneTitle('rightArm')}</title>
+            </path>
+            {/* Left Leg */}
+            <path
+              d="M16.9 36.6 L22.2 36.6 L21.8 53 C21.8 54.4 20.6 55.2 19.2 55.2 C17.8 55.2 16.9 54.2 16.8 52.8 L16.2 38.6 Z"
+              fill={zoneColor(p.anatomy.leftLeg.integrity)}
+              className={bleedCls('leftLeg')}
+              stroke="#121016"
+              strokeWidth="1.2"
+            >
+              <title>{zoneTitle('leftLeg')}</title>
+            </path>
+            {/* Right Leg */}
+            <path
+              d="M23.8 36.6 L29.1 36.6 L29.8 38.6 L29.2 52.8 C29.1 54.2 28.2 55.2 26.8 55.2 C25.4 55.2 24.2 54.4 24.2 53 Z"
+              fill={zoneColor(p.anatomy.rightLeg.integrity)}
+              className={bleedCls('rightLeg')}
+              stroke="#121016"
+              strokeWidth="1.2"
+            >
+              <title>{zoneTitle('rightLeg')}</title>
+            </path>
+            {/* Subtle specular rim highlight */}
+            <path d="M20.5 6 C21.6 4.8 24.2 4.8 25.4 6" stroke="rgba(255,245,220,0.32)" strokeWidth="0.9" fill="none" strokeLinecap="round" />
+            <path d="M18.5 19 L27.5 19" stroke="rgba(255,245,220,0.2)" strokeWidth="0.9" strokeLinecap="round" />
+          </svg>
+        </div>
+
+        {/* Name, level, gold */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 6 }}>
+            <span
+              className="font-display"
+              style={{
+                fontSize: 16,
+                color: '#fff4d0',
+                textShadow: '0 1px 2px rgba(0,0,0,0.85)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {p.name} • Ур. {p.level}
+            </span>
+            <span
+              className="font-ui"
+              style={{ fontSize: 14, fontWeight: 700, color: '#f7d263', flexShrink: 0 }}
+            >
+              {p.gold} G
+            </span>
+          </div>
+          <div style={{ fontSize: 12, color: '#cbbba0', marginTop: 2 }}>
+            {game.difficulty === 'true' ? 'Настоящая' : 'Обычная'} • День {game.community.day}
+          </div>
+          <div
+            className="font-ui"
+            style={{
+              fontSize: 12.5,
+              fontWeight: 500,
+              color: d.iyrakActive ? '#f7d263' : '#dfd2b8',
+              marginTop: 2,
+            }}
+          >
+            АТК {d.attackPower} • ЗАЩ {d.defense} {d.iyrakActive ? '★ Айрак' : ''}
+          </div>
+        </div>
+      </div>
+
+      {/* HP / MP / Stamina */}
+      <Bar label="HP" value={p.hp} max={d.maxHp} color="#c42b3c" />
+      <Bar label="MP" value={p.mp} max={d.maxMp} color="#2da9ad" />
+      <Bar label="СТ" value={p.stamina} max={d.maxStamina} color="#638748" />
+
+      {/* Survival bars: Hunger, Pain, Mental Fatigue */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginTop: 8 }}>
+        <MiniMeter label="Голод" val={Math.round(p.hunger)} color="#e5be7a" warn={p.hunger >= 60} />
+        <MiniMeter label="Боль" val={Math.round(p.pain)} color="#ff8288" warn={p.pain >= 50} />
+        <MiniMeter label="Разум" val={Math.round(p.mentalFatigue)} color="#bfa8f8" warn={p.mentalFatigue >= 60} />
+      </div>
+
+      {/* Active statuses */}
+      {p.statuses.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 7 }}>
+          {p.statuses.map((st) => {
+            const meta = STATUS_LABELS[st.id];
+            return (
+              <span
+                key={st.id}
+                className="font-ui"
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  padding: '2px 7px',
+                  border: `1px solid ${meta.color}`,
+                  borderRadius: 2,
+                  color: meta.color,
+                  background: '#14121a',
+                }}
+              >
+                {meta.name} {st.turns}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Bar({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+  const pct = Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100));
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 5 }}>
+      <span className="font-ui" style={{ fontSize: 12, fontWeight: 700, width: 26, color: '#dfd0b4' }}>
+        {label}
+      </span>
+      <div
+        style={{
+          flex: 1,
+          height: 19,
+          background: 'linear-gradient(180deg, #0b0a0e 0%, #17151d 100%)',
+          border: '1px solid #4d4743',
+          boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.85)',
+          position: 'relative',
+          overflow: 'hidden',
+          borderRadius: 2,
+        }}
+      >
+        <div
+          style={{
+            width: `${pct}%`,
+            height: '100%',
+            background: `linear-gradient(180deg, ${color} 0%, ${color}cc 100%)`,
+            boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.22), inset 0 -2px 0 rgba(0,0,0,0.32)',
+            transition: 'width 140ms ease',
+          }}
+        />
+        <span
+          className="font-ui"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            textAlign: 'center',
+            fontSize: 12,
+            fontWeight: 700,
+            lineHeight: '17px',
+            color: '#fffaf0',
+            textShadow: '0 1px 2px rgba(0,0,0,0.95), 0 0 3px rgba(0,0,0,0.85)',
+          }}
+        >
+          {Math.round(value)} / {Math.round(max)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function MiniMeter({ label, val, color, warn }: { label: string; val: number; color: string; warn: boolean }) {
+  return (
+    <div
+      style={{
+        background: '#14121a',
+        border: `1px solid ${warn ? '#eb3b49' : '#3d3840'}`,
+        borderRadius: 2,
+        padding: '4px 5px',
+        textAlign: 'center',
+      }}
+    >
+      <div style={{ fontSize: 11.5, fontWeight: 500, color: warn ? '#ff9d96' : '#c9bba3', marginBottom: 1 }}>
+        {label}
+      </div>
+      <div style={{ fontSize: 13.5, fontWeight: 700, color }} className="font-ui">
+        {val}%
+      </div>
+    </div>
+  );
+}
+
+export function MinimapPanel({ game }: { game: GameState }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const { setModal, toggleMute, muted, returnToTitle } = useGameStore();
+
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#0b0a0e';
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    for (let y = 0; y < game.height; y++) {
+      for (let x = 0; x < game.width; x++) {
+        const t = game.tiles[y]![x]!;
+        if (t.fog === 0) continue;
+        if (t.kind === 'house_wall') ctx.fillStyle = '#6e3d2d';
+        else if (t.kind === 'tree') ctx.fillStyle = '#1d3622';
+        else if (t.kind === 'lantern') ctx.fillStyle = '#f5cc53';
+        else if (t.kind === 'dirt_path') ctx.fillStyle = '#6b5642';
+        else if (!t.walkable) ctx.fillStyle = '#262730';
+        else if (t.sector === 'village') ctx.fillStyle = t.kind === 'cobble' ? '#59565e' : '#3a5735';
+        else if (t.sector === 'life_spring') ctx.fillStyle = '#32b5b8';
+        else if (t.sector === 'shop') ctx.fillStyle = '#d4932a';
+        else if (t.sector === 'boss_arena') ctx.fillStyle = '#731424';
+        else if (t.sector === 'deep_warrens') ctx.fillStyle = '#4a3222';
+        else ctx.fillStyle = t.fog === 2 ? '#747b82' : '#474954';
+        ctx.fillRect(x * 2, y * 2, 2, 2);
+      }
+    }
+
+    // Life Spring beacon when marked by Dwarf or discovered
+    if (game.player.lifeSpringMarked || game.player.lifeSpringDiscovered) {
+      ctx.fillStyle = '#7cf0e4';
+      ctx.fillRect(42 * 2 - 2, 12 * 2 - 2, 6, 6);
+    }
+    // Crimson boss marker
+    ctx.fillStyle = '#eb3b49';
+    ctx.fillRect(65 * 2 - 1, 20 * 2 - 1, 4, 4);
+
+    // Player dot
+    ctx.fillStyle = '#fff2b2';
+    ctx.fillRect(game.player.x * 2 - 1, game.player.y * 2 - 1, 4, 4);
+  }, [game, game.turn, game.player.x, game.player.y]);
+
+  return (
+    <div
+      className="panel-system"
+      style={{ position: 'absolute', top: 10, right: 10, width: 252, padding: 10, zIndex: 25 }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+        <span className="font-display" style={{ fontSize: 15, color: '#8cf2e8' }}>
+          {getPlayerSectorLabel(game)}
+        </span>
+        <button
+          onClick={toggleMute}
+          title="Звук"
+          style={{ background: 'none', border: 'none', color: '#efe4cc', cursor: 'pointer', fontSize: 14, lineHeight: 1 }}
+        >
+          {muted ? '🔇' : '🔊'}
+        </button>
+      </div>
+      <canvas
+        ref={ref}
+        width={game.width * 2}
+        height={game.height * 2}
+        className="pixelated"
+        style={{ width: '100%', height: 'auto', border: '1px solid #3c9aa0', background: '#0b0a0e', display: 'block' }}
+      />
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 9 }}>
+        <button className="btn-stone font-ui" data-testid="btn-open-inventory" onClick={() => setModal('inventory')} style={{ fontSize: 12.5, padding: '7px 6px', cursor: 'pointer', minWidth: 0, whiteSpace: 'nowrap' }}>
+          <span className="kbd-key">[I]</span>Рюкзак
+        </button>
+        <button className="btn-stone font-ui" data-testid="btn-open-skills" onClick={() => setModal('skills')} style={{ fontSize: 12.5, padding: '7px 6px', cursor: 'pointer', minWidth: 0, whiteSpace: 'nowrap' }}>
+          <span className="kbd-key">[K]</span>Навыки
+        </button>
+        <button className="btn-stone font-ui" data-testid="btn-open-status" onClick={() => setModal('status')} style={{ fontSize: 12.5, padding: '7px 6px', cursor: 'pointer', minWidth: 0, whiteSpace: 'nowrap' }}>
+          <span className="kbd-key">[C]</span>Статус
+        </button>
+        <button
+          className="btn-stone font-ui"
+          data-testid="btn-open-community"
+          onClick={() => setModal('community')}
+          style={{ fontSize: 12.5, padding: '7px 6px', cursor: 'pointer', minWidth: 0, whiteSpace: 'nowrap' }}
+        >
+          <span className="kbd-key">[N]</span>Чат {game.community.unreadCount > 0 ? <span style={{ color: '#84f0e6', fontWeight: 700 }}>({game.community.unreadCount})</span> : ''}
+        </button>
+        <button className="btn-stone font-ui" onClick={() => setModal('help')} style={{ fontSize: 12.5, padding: '7px 6px', cursor: 'pointer', minWidth: 0, whiteSpace: 'nowrap' }}>
+          <span className="kbd-key">[H]</span>Помощь
+        </button>
+        <button className="btn-stone font-ui" onClick={() => void returnToTitle()} style={{ fontSize: 12.5, padding: '7px 6px', cursor: 'pointer', minWidth: 0, whiteSpace: 'nowrap' }}>
+          Меню
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function SystemToasts({ game }: { game: GameState }) {
+  const { sendCommand } = useGameStore();
+  if (game.pendingToasts.length === 0) return null;
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: 12,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+        zIndex: 30,
+        pointerEvents: 'none',
+      }}
+    >
+      {game.pendingToasts.map((t) => {
+        const border = t.accent === 'gold' ? '#f5cc53' : t.accent === 'crimson' ? '#eb3b49' : '#3c9aa0';
+        return (
+          <div
+            key={t.id}
+            onClick={() => sendCommand({ type: 'DISMISS_TOAST', id: t.id })}
+            style={{
+              pointerEvents: 'auto',
+              cursor: 'pointer',
+              padding: '8px 18px',
+              background: 'rgba(13, 17, 26, 0.96)',
+              border: `1px solid ${border}`,
+              borderRadius: 3,
+              color: t.accent === 'gold' ? '#fff4d0' : t.accent === 'crimson' ? '#ff9b92' : '#8cf2e8',
+              fontSize: 15,
+              textAlign: 'center',
+              boxShadow: '0 6px 20px rgba(0,0,0,0.68)',
+            }}
+            className="font-display"
+          >
+            {t.text}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function CombatLogPanel({ game }: { game: GameState }) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const recent = game.log.slice(-16).reverse();
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [game.log.length]);
+
+  const colorFor = (k: GameState['log'][number]['kind']) => {
+    switch (k) {
+      case 'system':
+        return '#84f0e6';
+      case 'skill':
+        return '#f7d469';
+      case 'damage':
+      case 'danger':
+        return '#ff948b';
+      case 'npc':
+        return '#efd6b5';
+      case 'combat':
+        return '#efe4cc';
+      default:
+        return '#d4cab8';
+    }
+  };
+
+  return (
+    <div
+      ref={scrollRef}
+      className="panel-stone scroll-dark font-ui"
+      style={{
+        position: 'absolute',
+        bottom: 10,
+        right: 10,
+        width: 384,
+        maxHeight: 176,
+        overflowY: 'auto',
+        padding: '9px 12px',
+        zIndex: 20,
+        fontSize: 13,
+        lineHeight: 1.48,
+      }}
+    >
+      {recent.map((l, idx) => (
+        <div key={l.id} style={{ color: colorFor(l.kind), opacity: idx === 0 ? 1 : 0.84, marginBottom: 3 }}>
+          <span style={{ color: '#958c7d', fontSize: 11.5, marginRight: 5 }}>#{l.turn}</span>
+          {l.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function HotbarDock({ game }: { game: GameState }) {
+  const { sendCommand, setTargetingMode, targetingMode } = useGameStore();
+  const p = game.player;
+  const activeWeapon = getActiveWeapon(p);
+  const activeDef = activeWeapon ? ITEMS[activeWeapon.itemId] : null;
+  const inSafe = isSafeZoneSector(game.currentSector);
+  const tile = game.tiles[p.y]?.[p.x];
+  const isBossVisible = game.monsters.find((m) => m.isBoss && m.alive && game.tiles[m.y]?.[m.x]?.fog === 2);
+
+  const activeSkills = ['fireball', 'breathless', 'breathless_attack', 'deflection', 'unyielding_will', 'counter'].filter(
+    (id) => isSkillUnlocked(p, id)
+  );
+
+  return (
+    <>
+      {/* Boss HP bar at top center */}
+      {isBossVisible && (
+        <div
+          className="panel-stone"
+          style={{
+            position: 'absolute',
+            top: 56,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: 380,
+            padding: '8px 14px',
+            borderColor: isBossVisible.phase === 2 ? '#ff8578' : '#b81d31',
+            zIndex: 22,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+            <span className="font-display" style={{ fontSize: 16, color: '#fff4d0' }}>
+              {isBossVisible.name} {isBossVisible.phase === 2 ? '[ БЕРСЕРК! ]' : ''}
+            </span>
+            <span className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, color: '#ff948b' }}>
+              {isBossVisible.hp} / {isBossVisible.maxHp}
+            </span>
+          </div>
+          <div style={{ height: 12, background: '#0b0a0e', border: '1px solid #4a121f', borderRadius: 2, overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${Math.max(0, (isBossVisible.hp / isBossVisible.maxHp) * 100)}%`,
+                height: '100%',
+                background: isBossVisible.phase === 2 ? '#ff8578' : '#c42b3c',
+                boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.2)',
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Special Ainshar Trial Prompt */}
+      {p.ainsharTrialActive && (
+        <div
+          className="panel-gold"
+          style={{
+            position: 'absolute',
+            bottom: 88,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '12px 20px',
+            textAlign: 'center',
+            zIndex: 35,
+          }}
+        >
+          <div className="font-display" style={{ color: '#ff948b', fontSize: 17, marginBottom: 8 }}>
+            ИСПЫТАНИЕ АЙНЦХАРА — ВХОДЯЩИЙ УРОН: 35 211!
+          </div>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+            <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'BLOCK' })} style={{ padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+              <span className="kbd-key">[B]</span>Блок
+            </button>
+            <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'OBSERVE' })} style={{ padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+              <span className="kbd-key">[F]</span>Смотреть в глаза
+            </button>
+            <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'MOVE_OR_ATTACK', dx: 0, dy: 1 })} style={{ padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer', color: '#ff9d96' }}>
+              Отступить
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Dive Mini-UI */}
+      {p.dive.active && (
+        <div
+          className="panel-system"
+          style={{
+            position: 'absolute',
+            bottom: 88,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '12px 20px',
+            textAlign: 'center',
+            zIndex: 35,
+          }}
+        >
+          <div className="font-display" style={{ color: '#8cf2e8', fontSize: 16, marginBottom: 8 }}>
+            ПОД ВОДОЙ • КИСЛОРОД: {Math.max(0, p.dive.oxygen)} / {p.dive.maxOxygen}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'DIVE_ACTION', action: 'endure' })} style={{ padding: '7px 12px', fontSize: 13, cursor: 'pointer' }}>
+              Терпеть (-2 O₂)
+            </button>
+            <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'DIVE_ACTION', action: 'strike' })} style={{ padding: '7px 12px', fontSize: 13, cursor: 'pointer' }}>
+              Серия ударов (-3 O₂)
+            </button>
+            <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'DIVE_ACTION', action: 'surface' })} style={{ padding: '7px 12px', fontSize: 13, cursor: 'pointer', borderColor: '#7cf0e4' }}>
+              Всплыть
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Sparring phase transition */}
+      {p.sparring.active && p.sparring.betweenPhases && (
+        <div
+          className="panel-gold"
+          style={{
+            position: 'absolute',
+            bottom: 88,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '11px 18px',
+            zIndex: 35,
+            display: 'flex',
+            gap: 12,
+            alignItems: 'center',
+          }}
+        >
+          <span className="font-display" style={{ color: '#f7d469', fontSize: 16 }}>
+            Фаза {p.sparring.phase}/3 пройдена!
+          </span>
+          <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'SPAR_CONTINUE' })} style={{ padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            Продолжить спарринг
+          </button>
+        </div>
+      )}
+
+      {/* Main Bottom Tactical Dock */}
+      <div
+        className="panel-stone"
+        style={{
+          position: 'absolute',
+          bottom: 10,
+          left: 10,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          padding: '8px 10px',
+          zIndex: 20,
+          flexWrap: 'wrap',
+          maxWidth: 'calc(100vw - 416px)',
+        }}
+      >
+        {/* Active Weapon Switcher */}
+        <button
+          className="btn-stone font-ui"
+          onClick={() => sendCommand({ type: 'SWAP_WEAPON' })}
+          title="Смена оружия с пояса [Q] (0 TU с Техникой Айрак)"
+          style={{ padding: '7px 11px', fontSize: 13, fontWeight: 500, cursor: 'pointer', borderColor: '#d4932a' }}
+        >
+          <span className="kbd-key">[Q]</span>{activeDef ? activeDef.name.slice(0, 12) : 'Кулаки'}
+        </button>
+
+        {/* Bow fire toggle */}
+        {activeDef?.weaponKind === 'bow' && (
+          <button
+            className="btn-stone font-ui"
+            onClick={() => setTargetingMode(targetingMode?.kind === 'bow' ? null : { kind: 'bow' })}
+            style={{
+              padding: '7px 11px',
+              fontSize: 13,
+              fontWeight: 500,
+              cursor: 'pointer',
+              borderColor: targetingMode?.kind === 'bow' ? '#f5cc53' : '#5c5550',
+            }}
+          >
+            🎯 Выстрел
+          </button>
+        )}
+
+        {/* Core Actions */}
+        <button className="btn-stone font-ui" data-testid="btn-observe" onClick={() => sendCommand({ type: 'OBSERVE' })} style={{ padding: '7px 11px', fontSize: 13, cursor: 'pointer' }}>
+          <span className="kbd-key">[F]</span>Набл.
+        </button>
+        <button className="btn-stone font-ui" data-testid="btn-block" onClick={() => sendCommand({ type: 'BLOCK' })} style={{ padding: '7px 11px', fontSize: 13, cursor: 'pointer' }}>
+          <span className="kbd-key">[B]</span>Блок
+        </button>
+        <button className="btn-stone font-ui" data-testid="btn-interact" onClick={() => sendCommand({ type: 'INTERACT' })} style={{ padding: '7px 11px', fontSize: 13, cursor: 'pointer' }}>
+          <span className="kbd-key">[E]</span>Действ.
+        </button>
+        <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'WAIT' })} style={{ padding: '7px 11px', fontSize: 13, cursor: 'pointer' }}>
+          <span className="kbd-key">[␣]</span>Ждать
+        </button>
+
+        {/* Contextual Safe Zone Buttons */}
+        {tile?.sector === 'life_spring' && (
+          <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'DRINK_SPRING' })} style={{ padding: '7px 11px', fontSize: 13, cursor: 'pointer', borderColor: '#32b5b8', color: '#8cf2e8' }}>
+            Вода
+          </button>
+        )}
+        {tile?.kind === 'water_deep' && !p.dive.active && (
+          <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'DIVE_ACTION', action: 'start' })} style={{ padding: '7px 11px', fontSize: 13, cursor: 'pointer', borderColor: '#7cf0e4', color: '#8cf2e8' }}>
+            Нырнуть
+          </button>
+        )}
+        {inSafe && (
+          <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'REST' })} style={{ padding: '7px 11px', fontSize: 13, cursor: 'pointer', borderColor: '#8d76c7', color: '#e2d7fc' }}>
+            Отдых
+          </button>
+        )}
+
+        {/* Active Unlocked Skills */}
+        {activeSkills.map((id, idx) => {
+          const def = SKILLS[id]!;
+          const sk = p.skills[id]!;
+          const isFire = id === 'fireball';
+          return (
+            <button
+              key={id}
+              className="btn-stone font-ui"
+              disabled={sk.cooldown > 0 || p.mp < def.manaCost}
+              onClick={() => {
+                if (isFire) {
+                  setTargetingMode(targetingMode?.kind === 'fireball' ? null : { kind: 'fireball' });
+                } else {
+                  sendCommand({ type: 'USE_SKILL', skillId: id });
+                }
+              }}
+              style={{
+                padding: '7px 11px',
+                fontSize: 13,
+                cursor: 'pointer',
+                borderColor: isFire && targetingMode?.kind === 'fireball' ? '#eb3b49' : '#3c9aa0',
+              }}
+              title={`${def.name}: ${def.description}`}
+            >
+              <span className="kbd-key">[{idx + 1}]</span>{def.name.slice(0, 10)} {sk.cooldown > 0 ? `(${sk.cooldown})` : ''}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Targeting banner */}
+      {targetingMode && (
+        <div
+          className="panel-system font-ui"
+          style={{
+            position: 'absolute',
+            top: 96,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '7px 16px',
+            fontSize: 13.5,
+            fontWeight: 600,
+            color: '#f7d469',
+            zIndex: 30,
+          }}
+        >
+          Выберите клетку на карте для цели ({targetingMode.kind === 'fireball' ? 'Огненный шар' : targetingMode.kind === 'bow' ? 'Выстрел' : 'Бросок'}) • Esc отмена
+        </div>
+      )}
+    </>
+  );
+}

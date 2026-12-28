@@ -1,0 +1,131 @@
+export class AssetBank {
+  private images = new Map<string, HTMLImageElement>();
+  private listeners: Array<() => void> = [];
+  public ready = false;
+
+  public onReady(cb: () => void): () => void {
+    if (this.ready) {
+      cb();
+      return () => {};
+    }
+    this.listeners.push(cb);
+    return () => {
+      this.listeners = this.listeners.filter((fn) => fn !== cb);
+    };
+  }
+
+  public async loadAll(): Promise<void> {
+    const entries: Array<[string, string]> = [];
+    for (let i = 0; i < 4; i++) {
+      entries.push([`stone_${i}`, `/assets/tiles/stone_${i}.png`]);
+      entries.push([`moss_${i}`, `/assets/tiles/moss_${i}.png`]);
+      entries.push([`warren_${i}`, `/assets/tiles/warren_${i}.png`]);
+      entries.push([`grass_${i}`, `/assets/tiles/grass_${i}.png`]);
+      entries.push([`cobble_${i}`, `/assets/tiles/cobble_${i}.png`]);
+      entries.push([`dirt_path_${i}`, `/assets/tiles/dirt_path_${i}.png`]);
+      entries.push([`wall_face_${i}`, `/assets/tiles/wall_face_${i}.png`]);
+    }
+    entries.push(['wall_top_solid', '/assets/tiles/wall_top_solid.png']);
+    for (const w of ['wall', 'secret_wall', 'mural_wall', 'arrow_slit_wall', 'house_wall']) {
+      entries.push([`${w}_face`, `/assets/tiles/${w}_face.png`]);
+      entries.push([`${w}_cap`, `/assets/tiles/${w}_cap.png`]);
+    }
+    for (let r = 0; r < 3; r++) {
+      entries.push([`house_roof_${r}`, `/assets/tiles/house_roof_${r}.png`]);
+    }
+    for (const h of ['house_roof_ridge', 'house_roof_eave', 'house_wall_plaster', 'house_wall_window', 'house_wall_door']) {
+      entries.push([h, `/assets/tiles/${h}.png`]);
+    }
+    for (let v = 0; v < 2; v++) {
+      entries.push([`sand_${v}`, `/assets/tiles/sand_${v}.png`]);
+      entries.push([`bush_${v}`, `/assets/tiles/bush_${v}.png`]);
+    }
+    for (let f = 0; f < 3; f++) {
+      entries.push([`water_shallow_${f}`, `/assets/tiles/water_shallow_${f}.png`]);
+      entries.push([`water_deep_${f}`, `/assets/tiles/water_deep_${f}.png`]);
+    }
+    for (const k of [
+      'door_wood',
+      'door_iron',
+      'door_shortcut',
+      'door_boss',
+      'stairs_down',
+      'cave_mouth',
+      'well',
+      'pillar',
+      'rubble',
+      'pressure_plate',
+      'lever_off',
+      'lever_on',
+      'chest_closed',
+      'chest_open',
+      'crate',
+      'stele',
+      'board_post',
+      'fence_h',
+      'fence_v',
+      'fence_post',
+    ]) {
+      entries.push([k, `/assets/tiles/${k}.png`]);
+    }
+    for (const s of [
+      'hero_body',
+      'hero_body_flash',
+      'big_rat',
+      'big_rat_flash',
+      'giant_rat_boss',
+      'giant_rat_boss_flash',
+      'dwarf_king',
+      'ainshar',
+      'broken_man',
+      'dummy',
+      'tree_0',
+      'tree_1',
+      'lantern_0',
+      'lantern_1',
+      'torch_0',
+      'torch_1',
+      'blood_1',
+      'blood_2',
+      'blood_3',
+      'weapon_sword',
+      'weapon_shield',
+      'weapon_bow',
+      'weapon_staff',
+      'proj_arrow_reg',
+      'proj_arrow_poison',
+      'proj_arrow_para',
+      'proj_fireball',
+    ]) {
+      entries.push([s, `/assets/sprites/${s}.png`]);
+    }
+    for (const p of ['portrait_hero', 'portrait_broken_man', 'portrait_ainshar', 'portrait_dwarf']) {
+      entries.push([p, `/assets/portraits/${p}.png`]);
+    }
+
+    await Promise.all(
+      entries.map(
+        ([key, url]) =>
+          new Promise<void>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              this.images.set(key, img);
+              resolve();
+            };
+            img.onerror = () => resolve();
+            img.src = url;
+          })
+      )
+    );
+    this.ready = true;
+    const cbs = [...this.listeners];
+    this.listeners = [];
+    for (const cb of cbs) cb();
+  }
+
+  public get(key: string): HTMLImageElement | null {
+    return this.images.get(key) ?? null;
+  }
+}
+
+export const assets = new AssetBank();
