@@ -81,17 +81,63 @@ const portraitCache = new Map<string, HTMLCanvasElement>();
 const spriteCache = new Map<string, HTMLCanvasElement>();
 const strideCache = new Map<string, HTMLCanvasElement>();
 
-const SPRITE_W = 128;
-const SPRITE_H = 192;
-const PORTRAIT_SIZE = 256;
-// Hip/coat-hem split tuned for HD 128x192 hero_body.png (legs cleanly divide below coat belt)
-const LEG_SPLIT_Y = 140;
-const LEG_MID_X = 64;
-const CLOAK_TAIL_X = 28;
+export function clearHeroCaches(): void {
+  portraitCache.clear();
+  spriteCache.clear();
+  strideCache.clear();
+}
+
 const STRIDE_FRAME_ORDER = [1, 2, 3, 2] as const;
 
+function getThemeMetrics() {
+  const isPixel = assets.theme === 'pixel';
+  return isPixel
+    ? {
+        isPixel: true,
+        spriteW: 64,
+        spriteH: 96,
+        portraitSize: 128,
+        legSplitY: 68,
+        legMidX: 34,
+        cloakTailX: 16,
+        cloakSliceW: 22,
+        cloakSliceH: 18,
+        cloakTailReW: 15,
+        cloakTailReH: 13,
+        hipOverlap: 2,
+        cloakOffsetY: 3,
+        cloakTailOffsetY: 1,
+        poses: [
+          { frame: 1, bodyY: 1, cloakDx: -2, leftDx: 3, leftDy: -3, rightDx: -3, rightDy: -1, drawRightFirst: true },
+          { frame: 2, bodyY: -2, cloakDx: 0, leftDx: 2, leftDy: -1, rightDx: -2, rightDy: -1, drawRightFirst: true },
+          { frame: 3, bodyY: 1, cloakDx: 2, leftDx: -3, leftDy: 0, rightDx: 3, rightDy: -3, drawRightFirst: false },
+        ],
+      }
+    : {
+        isPixel: false,
+        spriteW: 128,
+        spriteH: 192,
+        portraitSize: 256,
+        legSplitY: 140,
+        legMidX: 64,
+        cloakTailX: 28,
+        cloakSliceW: 44,
+        cloakSliceH: 36,
+        cloakTailReW: 30,
+        cloakTailReH: 26,
+        hipOverlap: 4,
+        cloakOffsetY: 6,
+        cloakTailOffsetY: 2,
+        poses: [
+          { frame: 1, bodyY: 2, cloakDx: -3, leftDx: 6, leftDy: -5, rightDx: -6, rightDy: -2, drawRightFirst: true },
+          { frame: 2, bodyY: -3, cloakDx: 0, leftDx: 3, leftDy: -2, rightDx: -3, rightDy: -2, drawRightFirst: true },
+          { frame: 3, bodyY: 2, cloakDx: 3, leftDx: -5, leftDy: 0, rightDx: 5, rightDy: -6, drawRightFirst: false },
+        ],
+      };
+}
+
 function appearanceKey(a: CharacterAppearance, suffix = ''): string {
-  return `${a.gender}|${a.hairStyle}|${a.hairColor}|${a.cloakColor}|${a.skinTone}${suffix}`;
+  return `${assets.theme}|${a.gender}|${a.hairStyle}|${a.hairColor}|${a.cloakColor}|${a.skinTone}${suffix}`;
 }
 
 function isDefaultCloakHex(hex: string): boolean {
@@ -116,15 +162,17 @@ function buildPortraitCanvas(a: CharacterAppearance): HTMLCanvasElement | null {
   const cached = portraitCache.get(key);
   if (cached) return cached;
 
-  const size = PORTRAIT_SIZE;
+  const m = getThemeMetrics();
+  const size = m.portraitSize;
+  const k = size / 256;
   const off = document.createElement('canvas');
   off.width = size;
   off.height = size;
   const g = off.getContext('2d');
   if (!g) return null;
 
-  g.imageSmoothingEnabled = true;
-  g.imageSmoothingQuality = 'high';
+  g.imageSmoothingEnabled = !m.isPixel;
+  if (!m.isPixel) g.imageSmoothingQuality = 'high';
   g.drawImage(img, 0, 0, size, size);
 
   const cloakRgb = hexToRgb(a.cloakColor);
@@ -151,9 +199,9 @@ function buildPortraitCanvas(a: CharacterAppearance): HTMLCanvasElement | null {
         if (lum < 0.08 && sat < 22) continue;
 
         // Skin tone region (center bust face + neck in portrait_hero.png)
-        const fdx = (x - 134) / 56;
-        const fdy = (y - 108) / 58;
-        const inFace = fdx * fdx + fdy * fdy < 1.0 && x >= 78 && x <= 188 && y >= 54 && y <= 172;
+        const fdx = (x - 134 * k) / (56 * k);
+        const fdy = (y - 108 * k) / (58 * k);
+        const inFace = fdx * fdx + fdy * fdy < 1.0 && x >= 78 * k && x <= 188 * k && y >= 54 * k && y <= 172 * k;
         const isWarmSkin = r > gr + 10 && gr > b + 4 && r - b > 26 && lum > 0.3 && lum < 0.96;
 
         if (inFace && isWarmSkin) {
@@ -167,8 +215,8 @@ function buildPortraitCanvas(a: CharacterAppearance): HTMLCanvasElement | null {
         }
 
         // Coat/collar region (lower portion of bust, avoiding outer dark background corners)
-        if (!defaultCloak && y >= 134) {
-          const isBackdrop = (x < 34 || x > 224) && lum < 0.16 && b >= r;
+        if (!defaultCloak && y >= 134 * k) {
+          const isBackdrop = (x < 34 * k || x > 224 * k) && lum < 0.16 && b >= r;
           if (!isBackdrop && lum >= 0.09) {
             // Keep silver/bright metal buckles clean
             const isBuckle = lum > 0.62 && sat < 28;
@@ -183,7 +231,7 @@ function buildPortraitCanvas(a: CharacterAppearance): HTMLCanvasElement | null {
         }
 
         // Hair tinting (dark neutral strands inside head crown silhouette, preserving cyan rim background)
-        if (!defaultHair && y >= 16 && y <= 148 && x >= 56 && x <= 206 && !inFace) {
+        if (!defaultHair && y >= 16 * k && y <= 148 * k && x >= 56 * k && x <= 206 * k && !inFace) {
           const isCyanBackdrop = b > r + 18 && gr > r + 8 && lum < 0.45;
           const isHairTone = lum >= 0.08 && lum <= 0.34 && sat < 34 && !isCyanBackdrop;
           if (isHairTone) {
@@ -198,21 +246,21 @@ function buildPortraitCanvas(a: CharacterAppearance): HTMLCanvasElement | null {
     g.putImageData(imgData, 0, 0);
   }
 
-  // Subtle anti-aliased scar overlay only (never overwrite crisp manhwa hair/face with rectangles!)
+  // Subtle scar overlay only (never overwrite portrait hair/face with rectangles!)
   if (a.hairStyle === 'scar') {
     g.save();
     g.lineCap = 'round';
     g.strokeStyle = 'rgba(130, 24, 42, 0.85)';
-    g.lineWidth = 3.5;
+    g.lineWidth = Math.max(1.5, 3.5 * k);
     g.beginPath();
-    g.moveTo(116, 78);
-    g.quadraticCurveTo(123, 98, 129, 122);
+    g.moveTo(116 * k, 78 * k);
+    g.quadraticCurveTo(123 * k, 98 * k, 129 * k, 122 * k);
     g.stroke();
     g.strokeStyle = 'rgba(232, 145, 142, 0.55)';
-    g.lineWidth = 1.4;
+    g.lineWidth = Math.max(0.8, 1.4 * k);
     g.beginPath();
-    g.moveTo(115, 79);
-    g.quadraticCurveTo(122, 98, 128, 121);
+    g.moveTo(115 * k, 79 * k);
+    g.quadraticCurveTo(122 * k, 98 * k, 128 * k, 121 * k);
     g.stroke();
     g.restore();
   }
@@ -229,16 +277,18 @@ function buildMapSpriteCanvas(a: CharacterAppearance, flash: boolean): HTMLCanva
   const cached = spriteCache.get(key);
   if (cached) return cached;
 
-  const W = SPRITE_W;
-  const H = SPRITE_H;
+  const m = getThemeMetrics();
+  const W = m.spriteW;
+  const H = m.spriteH;
+  const k = W / 128;
   const off = document.createElement('canvas');
   off.width = W;
   off.height = H;
   const g = off.getContext('2d');
   if (!g) return null;
 
-  g.imageSmoothingEnabled = true;
-  g.imageSmoothingQuality = 'high';
+  g.imageSmoothingEnabled = !m.isPixel;
+  if (!m.isPixel) g.imageSmoothingQuality = 'high';
   g.drawImage(img, 0, 0, W, H);
 
   if (flash) {
@@ -270,9 +320,9 @@ function buildMapSpriteCanvas(a: CharacterAppearance, flash: boolean): HTMLCanva
         // Preserve dark ink lineart
         if (lum < 0.08) continue;
 
-        // Face & hands skin pixels in HD 128x192 hero_body.png
-        const isFace = y >= 18 && y <= 40 && x >= 62 && x <= 86;
-        const isHand = y >= 88 && y <= 112 && (x <= 60 || x >= 88);
+        // Face & hands skin pixels scaled cleanly for pixel (64x96) and HD (128x192)
+        const isFace = y >= 18 * k && y <= 40 * k && x >= 62 * k && x <= 86 * k;
+        const isHand = y >= 88 * k && y <= 112 * k && (x <= 60 * k || x >= 88 * k);
         const isWarmSkin = r > gr + 12 && gr > b + 6 && r - b > 26 && lum > 0.32;
         if ((isFace || isHand) && isWarmSkin) {
           if (!defaultSkin) {
@@ -285,7 +335,7 @@ function buildMapSpriteCanvas(a: CharacterAppearance, flash: boolean): HTMLCanva
         }
 
         // Hair strands (crown above face)
-        if (!defaultHair && y <= 32 && lum >= 0.08 && lum <= 0.34 && sat < 36) {
+        if (!defaultHair && y <= 32 * k && lum >= 0.08 && lum <= 0.34 && sat < 36) {
           const [nr, ng, nb] = tintPreserveLum(r, gr, b, hairRgb, 0.78, 0.16);
           d[idx] = nr;
           d[idx + 1] = ng;
@@ -294,8 +344,8 @@ function buildMapSpriteCanvas(a: CharacterAppearance, flash: boolean): HTMLCanva
         }
 
         // Coat/tunic (preserve boots at bottom)
-        const isBoot = y >= 156;
-        if (!isBoot && !defaultCloak && y >= 34 && lum >= 0.09) {
+        const isBoot = y >= 156 * k;
+        if (!isBoot && !defaultCloak && y >= 34 * k && lum >= 0.09) {
           const isMetal = lum > 0.6 && sat < 26;
           if (!isMetal) {
             const [nr, ng, nb] = tintPreserveLum(r, gr, b, cloakRgb, 0.74, 0.22);
@@ -314,11 +364,12 @@ function buildMapSpriteCanvas(a: CharacterAppearance, flash: boolean): HTMLCanva
 }
 
 /**
- * Smooth 256x256 Korean Manhwa character portrait built from HD artwork.
+ * Character portrait adapted to the active theme (128x128 crisp pixel or 256x256 HD).
  */
 export function drawHeroPortrait(ctx: CanvasRenderingContext2D, a: CharacterAppearance, size: number) {
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  const isPixel = assets.theme === 'pixel';
+  ctx.imageSmoothingEnabled = !isPixel;
+  if (!isPixel) ctx.imageSmoothingQuality = 'high';
   ctx.clearRect(0, 0, size, size);
 
   const canvas = buildPortraitCanvas(a);
@@ -342,73 +393,73 @@ function buildStrideAtlasCanvas(a: CharacterAppearance, flash: boolean): HTMLCan
   const base = buildMapSpriteCanvas(a, flash);
   if (!base) return null;
 
+  const m = getThemeMetrics();
   const atlas = document.createElement('canvas');
-  atlas.width = SPRITE_W * 4;
-  atlas.height = SPRITE_H;
+  atlas.width = m.spriteW * 4;
+  atlas.height = m.spriteH;
   const g = atlas.getContext('2d');
   if (!g) return null;
-  g.imageSmoothingEnabled = true;
-  g.imageSmoothingQuality = 'high';
+  g.imageSmoothingEnabled = !m.isPixel;
+  if (!m.isPixel) g.imageSmoothingQuality = 'high';
 
-  // Frame 0: idle (exact unmodified HD base sprite)
+  // Frame 0: idle (exact unmodified base sprite)
   g.drawImage(base, 0, 0);
-
-  // Subtle smooth leg-stride poses scaled cleanly for HD 128x192 hero_body.png
-  const poses: Array<{
-    frame: number;
-    bodyY: number;
-    cloakDx: number;
-    leftDx: number;
-    leftDy: number;
-    rightDx: number;
-    rightDy: number;
-    drawRightFirst: boolean;
-  }> = [
-    { frame: 1, bodyY: 2, cloakDx: -3, leftDx: 6, leftDy: -5, rightDx: -6, rightDy: -2, drawRightFirst: true },
-    { frame: 2, bodyY: -3, cloakDx: 0, leftDx: 3, leftDy: -2, rightDx: -3, rightDy: -2, drawRightFirst: true },
-    { frame: 3, bodyY: 2, cloakDx: 3, leftDx: -5, leftDy: 0, rightDx: 5, rightDy: -6, drawRightFirst: false },
-  ];
 
   const drawLeg = (ox: number, sx: number, sw: number, dx: number, dy: number) => {
     g.drawImage(
       base,
       sx,
-      LEG_SPLIT_Y,
+      m.legSplitY,
       sw,
-      SPRITE_H - LEG_SPLIT_Y,
+      m.spriteH - m.legSplitY,
       ox + sx + dx,
-      LEG_SPLIT_Y + dy,
+      m.legSplitY + dy,
       sw,
-      SPRITE_H - LEG_SPLIT_Y
+      m.spriteH - m.legSplitY
     );
   };
 
-  for (const p of poses) {
-    const ox = p.frame * SPRITE_W;
+  for (const p of m.poses) {
+    const ox = p.frame * m.spriteW;
     // Swaying back coat tail slice
     g.drawImage(
       base,
       0,
-      LEG_SPLIT_Y - 6,
-      44,
-      36,
+      m.legSplitY - m.cloakOffsetY,
+      m.cloakSliceW,
+      m.cloakSliceH,
       ox + p.cloakDx,
-      LEG_SPLIT_Y - 6 + p.bodyY,
-      44,
-      36
+      m.legSplitY - m.cloakOffsetY + p.bodyY,
+      m.cloakSliceW,
+      m.cloakSliceH
     );
+    // Crisp dark hip shadow seam in pixel mode so stride never shows transparent gaps
+    if (m.isPixel) {
+      g.fillStyle = '#14121a';
+      g.fillRect(ox + m.cloakTailX, m.legSplitY - 2, 28, 8);
+    }
     // Back/front legs with subtle overlap shift
     if (p.drawRightFirst) {
-      drawLeg(ox, LEG_MID_X, SPRITE_W - LEG_MID_X, p.rightDx, p.rightDy);
-      drawLeg(ox, CLOAK_TAIL_X, LEG_MID_X - CLOAK_TAIL_X, p.leftDx, p.leftDy);
+      drawLeg(ox, m.legMidX, m.spriteW - m.legMidX, p.rightDx, p.rightDy);
+      drawLeg(ox, m.cloakTailX, m.legMidX - m.cloakTailX, p.leftDx, p.leftDy);
     } else {
-      drawLeg(ox, CLOAK_TAIL_X, LEG_MID_X - CLOAK_TAIL_X, p.leftDx, p.leftDy);
-      drawLeg(ox, LEG_MID_X, SPRITE_W - LEG_MID_X, p.rightDx, p.rightDy);
+      drawLeg(ox, m.cloakTailX, m.legMidX - m.cloakTailX, p.leftDx, p.leftDy);
+      drawLeg(ox, m.legMidX, m.spriteW - m.legMidX, p.rightDx, p.rightDy);
     }
     // Upper body seamlessly covering hip seam
-    g.drawImage(base, 0, 0, SPRITE_W, LEG_SPLIT_Y + 4, ox, p.bodyY, SPRITE_W, LEG_SPLIT_Y + 4);
+    g.drawImage(base, 0, 0, m.spriteW, m.legSplitY + m.hipOverlap, ox, p.bodyY, m.spriteW, m.legSplitY + m.hipOverlap);
     // Re-stamp swaying outer cloak tail
-    g.drawImage(base, 0, LEG_SPLIT_Y - 2, 30, 26, ox + p.cloakDx, LEG_SPLIT_Y - 2 + p.bodyY, 30, 26);
+    g.drawImage(
+      base,
+      0,
+      m.legSplitY - m.cloakTailOffsetY,
+      m.cloakTailReW,
+      m.cloakTailReH,
+      ox + p.cloakDx,
+      m.legSplitY - m.cloakTailOffsetY + p.bodyY,
+      m.cloakTailReW,
+      m.cloakTailReH
+    );
   }
 
   strideCache.set(key, atlas);
@@ -416,7 +467,7 @@ function buildStrideAtlasCanvas(a: CharacterAppearance, flash: boolean): HTMLCan
 }
 
 /**
- * Smooth HD 128x192 Korean Manhwa hero sprite with cached 4-frame stride atlas.
+ * Hero map sprite with cached 4-frame stride atlas adapted to the active theme.
  */
 export function drawHeroMapSprite(
   ctx: CanvasRenderingContext2D,
@@ -429,13 +480,14 @@ export function drawHeroMapSprite(
   walkPhase = 0,
   walking = false
 ) {
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  const m = getThemeMetrics();
+  ctx.imageSmoothingEnabled = !m.isPixel;
+  if (!m.isPixel) ctx.imageSmoothingQuality = 'high';
   const atlas = buildStrideAtlasCanvas(a, flash);
   if (atlas) {
     const normPhase = ((walkPhase % 1) + 1) % 1;
     const frameIdx = walking ? STRIDE_FRAME_ORDER[Math.floor(normPhase * 4) % 4]! : 0;
-    ctx.drawImage(atlas, frameIdx * SPRITE_W, 0, SPRITE_W, SPRITE_H, dx, dy, dw, dh);
+    ctx.drawImage(atlas, frameIdx * m.spriteW, 0, m.spriteW, m.spriteH, dx, dy, dw, dh);
     return;
   }
   const fallback = assets.get(flash ? 'hero_body_flash' : 'hero_body');

@@ -4,6 +4,7 @@ import { DORMANT_FLOOR1_SKILL_IDS, SKILLS, TITLES } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
 import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL } from '../core/combat/stats.ts';
 import { getDialogueNodeFiltered } from '../core/engine/engine.ts';
+import { assets } from '../render/assets.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { HeroPortraitCanvas } from './CharacterCreationModal.tsx';
 import { SkillIcon } from './SkillIcon.tsx';
@@ -1414,20 +1415,28 @@ export function CommunityModal({ game }: { game: GameState }) {
  * single-line non-wrapping speaker banner, hairline divider & numbered bronze choices.
  */
 export function DialogueModal({ game }: { game: GameState }) {
-  const { sendCommand } = useGameStore();
+  const { sendCommand, visualStyle } = useGameStore();
+  const [, setAssetTick] = useState(0);
+
+  useEffect(() => {
+    return assets.onChange(() => setAssetTick((n) => n + 1));
+  }, []);
+
   const data = getDialogueNodeFiltered(game);
   if (!data) return null;
 
   const hasPortrait = data.npc.id !== 'ancient_stele';
-  const portrait =
+  const portraitKey =
     data.npc.id === 'ainshar'
-      ? '/assets/portraits/portrait_ainshar.png'
+      ? 'portrait_ainshar'
       : data.npc.id === 'lost_king_dwarf'
-        ? '/assets/portraits/portrait_dwarf.png'
-        : '/assets/portraits/portrait_broken_man.png';
+        ? 'portrait_dwarf'
+        : 'portrait_broken_man';
+  const portrait = assets.getPortraitUrl(portraitKey);
 
   return (
     <div
+      data-visual-style={visualStyle}
       onClick={() => sendCommand({ type: 'CLOSE_DIALOGUE' })}
       style={{
         position: 'fixed',
@@ -1449,7 +1458,7 @@ export function DialogueModal({ game }: { game: GameState }) {
           zIndex: 62,
         }}
       >
-        {/* Protruding 160x160 beveled/arched tarnished-copper portrait medallion */}
+        {/* Protruding 160x160 beveled/arched portrait medallion */}
         {hasPortrait && (
           <div
             style={{
@@ -1459,10 +1468,8 @@ export function DialogueModal({ game }: { game: GameState }) {
               zIndex: 6,
               padding: 3,
               borderRadius: '82px 82px 12px 12px',
-              background:
-                'linear-gradient(160deg, #9a7f56 0%, #6e5a3e 26%, #463b2d 62%, #181410 100%)',
-              boxShadow:
-                '0 18px 36px rgba(0, 0, 0, 0.94), 0 0 14px rgba(110, 90, 62, 0.20)',
+              background: 'var(--medallion-bg)',
+              boxShadow: '0 18px 36px rgba(0, 0, 0, 0.94), 0 0 14px rgba(0, 0, 0, 0.35)',
               pointerEvents: 'none',
             }}
           >
@@ -1470,10 +1477,11 @@ export function DialogueModal({ game }: { game: GameState }) {
               style={{
                 padding: 2,
                 borderRadius: '80px 80px 10px 10px',
-                background: 'rgb(6, 7, 10)',
+                background: 'var(--void)',
               }}
             >
               <img
+                key={portrait}
                 src={portrait}
                 alt={data.npc.name}
                 className="manhwa-art"
@@ -1484,7 +1492,7 @@ export function DialogueModal({ game }: { game: GameState }) {
                   objectPosition: 'center top',
                   display: 'block',
                   borderRadius: '78px 78px 8px 8px',
-                  background: 'radial-gradient(circle at 50% 35%, #18171c 0%, #050507 100%)',
+                  background: 'radial-gradient(circle at 50% 35%, var(--slate-mid) 0%, var(--void) 100%)',
                 }}
               />
             </div>
@@ -1512,9 +1520,9 @@ export function DialogueModal({ game }: { game: GameState }) {
               alignItems: 'center',
               gap: 10,
               padding: '6px 20px',
-              background: 'rgb(6, 7, 10)',
-              border: '1px solid #8c724c',
-              boxShadow: '0 6px 18px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(176, 149, 107, 0.18)',
+              background: 'var(--ui-bg-opaque)',
+              border: '1px solid var(--grimoire-border)',
+              boxShadow: '0 6px 18px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(255, 255, 255, 0.14)',
               clipPath: 'polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)',
               whiteSpace: 'nowrap',
               flexShrink: 0,
@@ -1524,7 +1532,7 @@ export function DialogueModal({ game }: { game: GameState }) {
               className="font-display"
               style={{
                 fontSize: 15,
-                color: '#dfd7c8',
+                color: 'var(--text-heading)',
                 letterSpacing: '0.07em',
                 textTransform: 'uppercase',
                 whiteSpace: 'nowrap',
@@ -1538,7 +1546,7 @@ export function DialogueModal({ game }: { game: GameState }) {
                 style={{
                   fontSize: 11.5,
                   fontWeight: 600,
-                  color: '#9a7f56',
+                  color: 'var(--eyebrow-color)',
                   letterSpacing: '0.04em',
                   whiteSpace: 'nowrap',
                 }}
@@ -1560,19 +1568,19 @@ export function DialogueModal({ game }: { game: GameState }) {
               cursor: 'pointer',
               flexShrink: 0,
               whiteSpace: 'nowrap',
-              background: 'rgb(9, 10, 15)',
+              background: 'var(--ui-bg-opaque)',
             }}
           >
             <span className="kbd-key">[Esc]</span>Закрыть
           </button>
         </div>
 
-        {/* 100% Solid Opaque Pitch-Soot Obsidian Visual-Novel Box */}
+        {/* 100% Solid Opaque Visual-Novel Box */}
         <div className="sys-glow-gold">
           <div
             className="panel-system grimoire-panel"
             style={{
-              background: 'rgb(9, 10, 15)',
+              background: 'var(--ui-bg-opaque)',
               backdropFilter: 'none',
               WebkitBackdropFilter: 'none',
               padding: hasPortrait ? '30px 26px 18px 206px' : '30px 26px 18px 26px',
@@ -1583,9 +1591,9 @@ export function DialogueModal({ game }: { game: GameState }) {
               gap: 10,
               overflowY: 'auto',
               overflowX: 'hidden',
-              border: '1px solid rgba(140, 114, 76, 0.68)',
+              border: '1px solid var(--grimoire-border)',
               boxShadow:
-                'inset 0 0 0 3px rgb(6, 7, 10), inset 0 0 0 4px rgba(110, 90, 62, 0.34), 0 18px 46px rgba(0, 0, 0, 0.96)',
+                'inset 0 0 0 3px var(--void), inset 0 0 0 4px var(--grimoire-outline), 0 18px 46px rgba(0, 0, 0, 0.96)',
             }}
           >
             <p
@@ -1593,7 +1601,7 @@ export function DialogueModal({ game }: { game: GameState }) {
               style={{
                 fontSize: 15.5,
                 lineHeight: 1.64,
-                color: '#d8d0c0',
+                color: 'var(--text-primary)',
                 margin: 0,
                 textShadow: '0 1px 4px rgba(0, 0, 0, 0.92)',
               }}
@@ -1601,14 +1609,14 @@ export function DialogueModal({ game }: { game: GameState }) {
               {data.node.text}
             </p>
 
-            {/* Delicate copper hairline divider beneath dialogue text */}
+            {/* Delicate hairline divider beneath dialogue text */}
             <FiligreeDivider
               width="100%"
               maxWidth={720}
               marginTop={2}
               marginBottom={2}
-              lineColor="rgba(110, 90, 62, 0.38)"
-              accent="#8c724c"
+              lineColor="var(--divider-line)"
+              accent="var(--accent-main)"
             />
 
             {/* Crisp numbered choices (01, 02, 03...) */}
@@ -1628,7 +1636,7 @@ export function DialogueModal({ game }: { game: GameState }) {
                     fontSize: 13.5,
                     fontWeight: 500,
                     cursor: 'pointer',
-                    background: 'rgb(12, 12, 17)',
+                    background: 'var(--slate-dark)',
                   }}
                 >
                   <span className="sys-num-badge">{String(idx + 1).padStart(2, '0')}</span>

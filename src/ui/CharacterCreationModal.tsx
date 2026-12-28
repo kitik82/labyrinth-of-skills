@@ -12,16 +12,17 @@ import {
 import { useGameStore } from '../store/gameStore.ts';
 import type { CharacterAppearance } from '../core/types/index.ts';
 
-function useAssetsReady(): boolean {
-  const [ready, setReady] = useState(assets.ready);
+function useAssetsVersion(): number {
+  const [tick, setTick] = useState(() => (assets.ready ? 1 : 0));
   useEffect(() => {
-    if (assets.ready) {
-      setReady(true);
-      return;
-    }
-    return assets.onReady(() => setReady(true));
+    const unsubReady = assets.onReady(() => setTick((n) => n + 1));
+    const unsubChange = assets.onChange(() => setTick((n) => n + 1));
+    return () => {
+      unsubReady();
+      unsubChange();
+    };
   }, []);
-  return ready;
+  return tick;
 }
 
 export function HeroPortraitCanvas({
@@ -36,17 +37,20 @@ export function HeroPortraitCanvas({
   shape?: 'chamfer' | 'circle';
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const ready = useAssetsReady();
+  const assetVersion = useAssetsVersion();
+  const visualStyle = useGameStore((s) => s.visualStyle);
 
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
     const ctx = c.getContext('2d');
     if (!ctx) return;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.clearRect(0, 0, size, size);
+    const smooth = visualStyle !== 'pixel';
+    ctx.imageSmoothingEnabled = smooth;
+    if (smooth) ctx.imageSmoothingQuality = 'high';
     drawHeroPortrait(ctx, appearance, size);
-  }, [appearance, size, ready]);
+  }, [appearance, size, assetVersion, visualStyle]);
 
   const cut = Math.max(4, Math.round(size * 0.09));
   const isCircle = shape === 'circle';
@@ -75,7 +79,8 @@ export function HeroPortraitCanvas({
 
 function HeroSpritePreview({ appearance }: { appearance: CharacterAppearance }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const ready = useAssetsReady();
+  const assetVersion = useAssetsVersion();
+  const visualStyle = useGameStore((s) => s.visualStyle);
 
   useEffect(() => {
     const c = ref.current;
@@ -158,10 +163,11 @@ function HeroSpritePreview({ appearance }: { appearance: CharacterAppearance }) 
     ctx.ellipse(c.width / 2, pedY - 1, 21, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    const smooth = visualStyle !== 'pixel';
+    ctx.imageSmoothingEnabled = smooth;
+    if (smooth) ctx.imageSmoothingQuality = 'high';
     drawHeroMapSprite(ctx, appearance, Math.floor((c.width - 78) / 2), c.height - 126, 78, 116, false);
-  }, [appearance, ready]);
+  }, [appearance, assetVersion, visualStyle]);
 
   return (
     <div

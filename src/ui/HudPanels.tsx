@@ -99,8 +99,8 @@ export function BodyHud({ game }: { game: GameState }) {
             alignItems: 'center',
             gap: 3,
             padding: '2px 7px',
-            background: 'linear-gradient(180deg, #6e5a3e 0%, #3b2f21 100%)',
-            border: '1px solid #9a7f56',
+            background: 'var(--num-badge-bg)',
+            border: '1px solid var(--num-badge-border)',
             clipPath: 'polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%)',
             boxShadow: '0 3px 10px rgba(0, 0, 0, 0.94)',
             pointerEvents: 'none',
@@ -112,7 +112,7 @@ export function BodyHud({ game }: { game: GameState }) {
               fontSize: 9.5,
               fontWeight: 800,
               letterSpacing: '0.03em',
-              color: '#d8d0c0',
+              color: 'var(--num-badge-color)',
               lineHeight: '13px',
               whiteSpace: 'nowrap',
             }}
@@ -140,7 +140,7 @@ export function BodyHud({ game }: { game: GameState }) {
             className="font-display"
             style={{
               fontSize: 13.5,
-              color: '#d8d0c0',
+              color: 'var(--text-primary)',
               letterSpacing: '0.035em',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -150,12 +150,12 @@ export function BodyHud({ game }: { game: GameState }) {
           >
             {p.name}
           </span>
-          <span style={{ color: '#5c5244', fontSize: 10 }}>·</span>
-          <span style={{ fontSize: 10.5, color: '#9c9282', fontWeight: 500 }}>
+          <span style={{ color: 'var(--text-muted)', fontSize: 10 }}>·</span>
+          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', fontWeight: 500 }}>
             День {game.community.day}
           </span>
-          <span style={{ color: '#5c5244', fontSize: 10 }}>·</span>
-          <span style={{ fontSize: 10.5, fontWeight: 700, color: '#b0956b' }}>{p.gold} G</span>
+          <span style={{ color: 'var(--text-muted)', fontSize: 10 }}>·</span>
+          <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--accent-bright)' }}>{p.gold} G</span>
         </div>
 
         {/* 3 Sleek Tapered Floating Vital Ribbons */}
@@ -165,9 +165,9 @@ export function BodyHud({ game }: { game: GameState }) {
             max={d.maxHp}
             widthPct={100}
             height={16}
-            fillStart="#5c0f18"
-            fillEnd="#941b28"
-            edge="#c96f78"
+            fillStart="var(--vital-hp-start)"
+            fillEnd="var(--vital-hp-end)"
+            edge="var(--vital-hp-edge)"
             label="HP"
           />
           <VitalRibbon
@@ -175,9 +175,9 @@ export function BodyHud({ game }: { game: GameState }) {
             max={d.maxMp}
             widthPct={92}
             height={14}
-            fillStart="#193240"
-            fillEnd="#325c6e"
-            edge="#6d9aa8"
+            fillStart="var(--vital-mp-start)"
+            fillEnd="var(--vital-mp-end)"
+            edge="var(--vital-mp-edge)"
             label="MP"
           />
           <VitalRibbon
@@ -185,9 +185,9 @@ export function BodyHud({ game }: { game: GameState }) {
             max={d.maxStamina}
             widthPct={84}
             height={14}
-            fillStart="#203622"
-            fillEnd="#3c5c3e"
-            edge="#6d9470"
+            fillStart="var(--vital-st-start)"
+            fillEnd="var(--vital-st-end)"
+            edge="var(--vital-st-edge)"
             label="СТ"
           />
         </div>
@@ -384,7 +384,7 @@ function VitalRibbon({
             fontSize: height >= 16 ? 10.5 : 9.5,
             fontWeight: 700,
             letterSpacing: '0.02em',
-            color: '#d8d0c0',
+            color: '#f5f8fc',
             textShadow: '0 1px 3px rgba(0, 0, 0, 0.98), 0 0 5px rgba(0, 0, 0, 0.95)',
             paddingRight: 5,
           }}
@@ -522,10 +522,10 @@ export function MinimapPanel({ game }: { game: GameState }) {
     fontSize: 9.5,
     fontWeight: 700,
     lineHeight: 1,
-    color: '#c9b796',
+    color: 'var(--accent-text)',
     textShadow: '0 1px 4px rgba(0, 0, 0, 0.98)',
-    background: 'radial-gradient(circle, #171411 0%, #050507 100%)',
-    border: '1px solid rgba(110, 90, 62, 0.65)',
+    background: 'radial-gradient(circle, var(--slate-mid) 0%, var(--void) 100%)',
+    border: '1px solid var(--grimoire-border)',
     borderRadius: '50%',
     width: 16,
     height: 16,
@@ -556,9 +556,9 @@ export function MinimapPanel({ game }: { game: GameState }) {
         <div className="crest-ribbon">
           <span
             aria-hidden="true"
-            style={{ width: 28, height: 1, background: 'linear-gradient(90deg, transparent, rgba(140,114,76,0.62))', flexShrink: 0 }}
+            style={{ width: 28, height: 1, background: 'linear-gradient(90deg, transparent, var(--divider-line))', flexShrink: 0 }}
           />
-          <span aria-hidden="true" style={{ fontSize: 7, color: '#9a7f56', flexShrink: 0 }}>
+          <span aria-hidden="true" style={{ fontSize: 7, color: 'var(--eyebrow-color)', flexShrink: 0 }}>
             ◆
           </span>
           <span
@@ -568,21 +568,21 @@ export function MinimapPanel({ game }: { game: GameState }) {
               fontWeight: 700,
               letterSpacing: '0.1em',
               textTransform: 'uppercase',
-              color: '#d8d0c0',
+              color: 'var(--text-heading)',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
-              textShadow: '0 2px 10px rgba(0, 0, 0, 0.98)',
+              textShadow: 'var(--display-shadow)',
             }}
           >
             {getPlayerSectorLabel(game)}
           </span>
-          <span aria-hidden="true" style={{ fontSize: 7, color: '#9a7f56', flexShrink: 0 }}>
+          <span aria-hidden="true" style={{ fontSize: 7, color: 'var(--eyebrow-color)', flexShrink: 0 }}>
             ◆
           </span>
           <span
             aria-hidden="true"
-            style={{ width: 28, height: 1, background: 'linear-gradient(90deg, rgba(140,114,76,0.62), transparent)', flexShrink: 0 }}
+            style={{ width: 28, height: 1, background: 'linear-gradient(90deg, var(--divider-line), transparent)', flexShrink: 0 }}
           />
         </div>
 
@@ -600,9 +600,9 @@ export function MinimapPanel({ game }: { game: GameState }) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'rgba(6, 7, 10, 0.88)',
-            border: '1px solid rgba(110, 90, 62, 0.42)',
-            color: muted ? '#6e6557' : '#9a7f56',
+            background: 'var(--ui-bg)',
+            border: '1px solid var(--pill-border)',
+            color: muted ? 'var(--text-muted)' : 'var(--eyebrow-color)',
             flexShrink: 0,
             transition: 'border-color 140ms ease, color 140ms ease',
           }}
@@ -906,7 +906,7 @@ export function CombatLogPanel({ game }: { game: GameState }) {
           fontWeight: 700,
           letterSpacing: '0.16em',
           textTransform: 'uppercase',
-          color: 'rgba(154, 127, 86, 0.86)',
+          color: 'var(--eyebrow-color)',
           marginBottom: 4,
           textShadow: '0 1px 4px rgba(0, 0, 0, 0.98)',
           display: 'flex',
@@ -920,7 +920,7 @@ export function CombatLogPanel({ game }: { game: GameState }) {
           style={{
             flex: 1,
             height: 1,
-            background: 'linear-gradient(90deg, rgba(140, 114, 76, 0.34), transparent)',
+            background: 'linear-gradient(90deg, var(--divider-line), transparent)',
           }}
         />
       </div>

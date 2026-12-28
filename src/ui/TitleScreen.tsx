@@ -1,6 +1,7 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { DIFFICULTIES } from '../content/difficulty.ts';
 import { countDormantDiscovered } from '../core/narrative/chronicles.ts';
+import { assets } from '../render/assets.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { HeroPortraitCanvas } from './CharacterCreationModal.tsx';
 import type { DifficultyId } from '../core/types/index.ts';
@@ -37,6 +38,7 @@ export function TitleScreen() {
     hasSavedRun,
     savedRunDifficulty,
     savedRunTurn,
+    visualStyle,
     startNewRun,
     continueSavedRun,
     setModal,
@@ -44,6 +46,19 @@ export function TitleScreen() {
   const [selected, setSelected] = useState<DifficultyId>('true');
   const [bgFailed, setBgFailed] = useState(false);
   const [bgLoaded, setBgLoaded] = useState(false);
+  const [, setAssetTick] = useState(0);
+
+  useEffect(() => {
+    return assets.onChange(() => setAssetTick((n) => n + 1));
+  }, []);
+
+  const titleBgUrl = assets.getTitleBgUrl();
+
+  useEffect(() => {
+    setBgFailed(false);
+    setBgLoaded(false);
+  }, [titleBgUrl, visualStyle]);
+
   const dormant = countDormantDiscovered(chronicles);
   const isTrue = selected === 'true';
 
@@ -58,28 +73,61 @@ export function TitleScreen() {
         width: '100vw',
         height: '100vh',
         overflow: 'hidden',
-        background:
-          'radial-gradient(circle at 74% 44%, rgba(112, 100, 84, 0.12) 0%, rgba(26, 22, 19, 0.24) 26%, rgba(5, 5, 7, 0.94) 58%, #040507 90%)',
-        color: '#d8d0c0',
+        background: 'var(--title-bg)',
+        color: 'var(--text-primary)',
+        transition: 'background 220ms ease, color 180ms ease',
       }}
     >
-      {/* Subtle atmospheric base fallback behind key art */}
+      {/* Subtle atmospheric base fallback behind key art (or medieval arch/torchlight glow for pixel style) */}
       <div
         aria-hidden="true"
         style={{
           position: 'absolute',
           inset: 0,
-          backgroundImage:
-            'radial-gradient(circle at 76% 36%, rgba(140, 114, 76, 0.06) 0%, transparent 45%), ' +
-            'radial-gradient(circle at 18% 82%, rgba(110, 38, 16, 0.08) 0%, transparent 52%)',
+          backgroundImage: 'var(--title-fallback-bg)',
           pointerEvents: 'none',
         }}
       />
 
+      {/* Classic medieval dungeon-arch silhouette rendered when no painterly key art is active (e.g. pixel theme) */}
+      {(!titleBgUrl || bgFailed) && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            right: '8%',
+            bottom: 0,
+            width: 'clamp(280px, 38vw, 520px)',
+            height: '86vh',
+            pointerEvents: 'none',
+            borderRadius: '50% 50% 0 0 / 42% 42% 0 0',
+            border: '2px solid rgba(200, 158, 78, 0.22)',
+            borderBottom: 'none',
+            background:
+              'radial-gradient(ellipse 64% 58% at 50% 62%, rgba(224, 134, 48, 0.18) 0%, rgba(76, 46, 20, 0.26) 44%, rgba(14, 11, 8, 0.90) 80%)',
+            boxShadow:
+              'inset 0 0 80px rgba(0, 0, 0, 0.85), inset 0 18px 46px rgba(200, 158, 78, 0.12), 0 0 90px rgba(214, 126, 44, 0.16)',
+          }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              inset: '28px 28px 0',
+              borderRadius: '50% 50% 0 0 / 42% 42% 0 0',
+              border: '1px solid rgba(200, 158, 78, 0.18)',
+              borderBottom: 'none',
+              background:
+                'radial-gradient(circle at 50% 58%, rgba(255, 198, 110, 0.14) 0%, rgba(36, 22, 12, 0.55) 45%, rgba(10, 8, 6, 0.96) 82%)',
+            }}
+          />
+        </div>
+      )}
+
       {/* Full-bleed painterly key art */}
-      {!bgFailed && (
+      {titleBgUrl && !bgFailed && (
         <img
-          src="/assets/title_bg_manhwa.png"
+          key={titleBgUrl}
+          src={titleBgUrl}
           alt=""
           className="manhwa-art"
           onLoad={() => setBgLoaded(true)}
@@ -99,7 +147,7 @@ export function TitleScreen() {
         />
       )}
 
-      {/* Drifting smoldering coal-orange ember motes */}
+      {/* Drifting ember / mana motes */}
       <div aria-hidden="true" style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 1 }}>
         {EMBER_MOTES.map((m, i) => (
           <span
@@ -121,29 +169,26 @@ export function TitleScreen() {
         ))}
       </div>
 
-      {/* Brooding asymmetric pitch-soot vignette — deep left legibility, cathedral gate open on right */}
+      {/* Brooding asymmetric vignette — deep left legibility, cathedral gate open on right */}
       <div
         aria-hidden="true"
         style={{
           position: 'absolute',
           inset: 0,
           zIndex: 1,
-          background:
-            'linear-gradient(94deg, rgba(4, 5, 7, 0.94) 0%, rgba(4, 5, 7, 0.84) 28%, rgba(4, 5, 7, 0.35) 54%, rgba(5, 5, 7, 0.14) 76%, rgba(4, 5, 7, 0.36) 100%)',
+          background: 'var(--title-vignette)',
           pointerEvents: 'none',
         }}
       />
 
-      {/* Smoldering bottom coal-mist glow + cinematic top & bottom pitch-soot framing fade */}
+      {/* Bottom mist glow + cinematic top & bottom framing fade */}
       <div
         aria-hidden="true"
         style={{
           position: 'absolute',
           inset: 0,
           zIndex: 1,
-          background:
-            'radial-gradient(ellipse 68% 36% at 32% 102%, rgba(110, 38, 16, 0.14) 0%, transparent 72%), ' +
-            'linear-gradient(180deg, rgba(4, 5, 7, 0.72) 0%, transparent 20%, transparent 70%, rgba(4, 5, 7, 0.94) 100%)',
+          background: 'var(--title-frame-fade)',
           pointerEvents: 'none',
         }}
       />
@@ -169,12 +214,12 @@ export function TitleScreen() {
               className="sys-eyebrow sys-pulse"
               style={{
                 marginBottom: 14,
-                color: '#9a7f56',
+                color: 'var(--eyebrow-color)',
                 fontSize: 10.5,
                 letterSpacing: '0.24em',
               }}
             >
-              <span style={{ fontSize: 8, color: '#a82430' }}>◆</span>
+              <span style={{ fontSize: 8, color: 'var(--crimson-bright)' }}>◆</span>
               ХРОНИКИ ПЕРВОГО ЭТАЖА
             </div>
 
@@ -184,12 +229,11 @@ export function TitleScreen() {
                 fontSize: 'clamp(36px, 4.8vw, 58px)',
                 fontWeight: 700,
                 margin: 0,
-                color: '#dfd7c8',
+                color: 'var(--text-heading)',
                 textTransform: 'uppercase',
                 letterSpacing: '0.075em',
                 lineHeight: 1.04,
-                textShadow:
-                  '0 4px 18px rgba(0, 0, 0, 0.98), 0 0 28px rgba(0, 0, 0, 0.92), 0 0 18px rgba(140, 114, 76, 0.14)',
+                textShadow: 'var(--display-shadow)',
               }}
             >
               ЛАБИРИНТ
@@ -204,7 +248,7 @@ export function TitleScreen() {
             <p
               className="font-ui"
               style={{
-                color: '#9c9282',
+                color: 'var(--text-secondary)',
                 margin: 0,
                 maxWidth: 380,
                 fontSize: 'clamp(13px, 1.15vw, 14.5px)',
@@ -225,11 +269,11 @@ export function TitleScreen() {
               {(['true', 'normal'] as DifficultyId[]).map((id) => {
                 const d = DIFFICULTIES[id];
                 const active = selected === id;
-                const activeColor = id === 'true' ? '#c96f78' : '#d8d0c0';
+                const activeColor = id === 'true' ? 'var(--crimson-soft)' : 'var(--text-primary)';
                 const underline =
                   id === 'true'
-                    ? 'linear-gradient(90deg, #5c0f18 0%, #a82430 50%, #5c0f18 100%)'
-                    : 'linear-gradient(90deg, #463b2d 0%, #8c724c 50%, #463b2d 100%)';
+                    ? 'linear-gradient(90deg, var(--vital-hp-start) 0%, var(--crimson-bright) 50%, var(--vital-hp-start) 100%)'
+                    : 'linear-gradient(90deg, var(--accent-dim) 0%, var(--accent-main) 50%, var(--accent-dim) 100%)';
                 return (
                   <button
                     key={id}
@@ -247,9 +291,9 @@ export function TitleScreen() {
                       fontWeight: 700,
                       letterSpacing: '0.12em',
                       textTransform: 'uppercase',
-                      color: active ? activeColor : '#6e6557',
+                      color: active ? activeColor : 'var(--text-muted)',
                       textShadow: active
-                        ? `0 2px 12px rgba(0,0,0,0.98), 0 0 12px ${id === 'true' ? 'rgba(168,36,48,0.40)' : 'rgba(140,114,76,0.26)'}`
+                        ? 'var(--display-shadow)'
                         : '0 1px 6px rgba(0,0,0,0.96)',
                       transition: 'color 180ms ease',
                     }}
@@ -410,7 +454,7 @@ export function TitleScreen() {
                   className="font-display"
                   style={{
                     fontSize: 17,
-                    color: '#dfd7c8',
+                    color: 'var(--text-heading)',
                     letterSpacing: '0.04em',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
@@ -424,7 +468,7 @@ export function TitleScreen() {
                   className="font-ui"
                   style={{
                     fontSize: 11,
-                    color: '#807667',
+                    color: 'var(--text-secondary)',
                     whiteSpace: 'nowrap',
                     textShadow: '0 1px 6px rgba(0,0,0,0.98)',
                   }}
@@ -442,19 +486,19 @@ export function TitleScreen() {
                   gap: '2px 12px',
                   marginTop: 5,
                   fontSize: 11,
-                  color: '#807667',
+                  color: 'var(--text-secondary)',
                   textShadow: '0 1px 6px rgba(0,0,0,0.98)',
                 }}
               >
                 <span>
-                  Смертей <strong style={{ color: '#c96f78' }}>{chronicles.totalDeaths}</strong>
+                  Смертей <strong style={{ color: 'var(--crimson-soft)' }}>{chronicles.totalDeaths}</strong>
                 </span>
                 <span>
-                  Этаж <strong style={{ color: '#9a7f56' }}>{chronicles.maxFloorReached || '—'}</strong>
+                  Этаж <strong style={{ color: 'var(--accent-soft)' }}>{chronicles.maxFloorReached || '—'}</strong>
                 </span>
                 <span>
                   Навыков{' '}
-                  <strong style={{ color: '#6d9aa8' }}>
+                  <strong style={{ color: 'var(--jade-bright)' }}>
                     {dormant.found}/{dormant.total}
                   </strong>
                 </span>

@@ -2,7 +2,7 @@ import { ITEMS } from '../content/items.ts';
 import type { GameEvent, GameState, TileKind } from '../core/types/index.ts';
 import { getActiveWeapon } from '../core/combat/stats.ts';
 import { hasStatus } from '../core/combat/statuses.ts';
-import { assets } from './assets.ts';
+import { assets, type VisualStyle } from './assets.ts';
 import { drawHeroMapSprite } from './heroSprite.ts';
 
 interface FloatingText {
@@ -198,6 +198,7 @@ export class GameRenderer {
   private comboToggle = false;
   private lastAttackDir = { dx: 1, dy: 0 };
   private bowNoStringCanvas: HTMLCanvasElement | null = null;
+  private lastTheme: VisualStyle = assets.theme;
 
   private lightCanvas: HTMLCanvasElement;
   private lightCtx: CanvasRenderingContext2D | null;
@@ -324,11 +325,12 @@ export class GameRenderer {
             maxLife: 0.22,
             crit: !!ev.crit,
           });
+          const theme = assets.theme;
           if (ev.crit) {
             this.shockwaves.push({
               x: ev.x,
               y: ev.y,
-              color: '#9e1c28',
+              color: theme === 'pixel' ? '#f5cc53' : theme === 'manhwa' ? '#38e8ff' : '#9e1c28',
               maxRadius: 1.45,
               life: 0.34,
               maxLife: 0.34,
@@ -336,7 +338,7 @@ export class GameRenderer {
             this.shockwaves.push({
               x: ev.x,
               y: ev.y,
-              color: '#d8d0c0',
+              color: theme === 'pixel' ? '#fff2b2' : theme === 'manhwa' ? '#e8fdff' : '#d8d0c0',
               maxRadius: 0.98,
               life: 0.24,
               maxLife: 0.24,
@@ -345,7 +347,7 @@ export class GameRenderer {
             this.shockwaves.push({
               x: ev.x,
               y: ev.y,
-              color: '#7a8694',
+              color: theme === 'pixel' ? '#d8b454' : theme === 'manhwa' ? '#38e8ff' : '#7a8694',
               maxRadius: 0.78,
               life: 0.22,
               maxLife: 0.22,
@@ -355,14 +357,24 @@ export class GameRenderer {
           for (let i = 0; i < count; i++) {
             const ang = Math.random() * Math.PI * 2;
             const spd = 0.8 + Math.random() * 2.2;
+            const sparkColor =
+              theme === 'pixel'
+                ? ev.crit
+                  ? i % 3 === 0 ? '#fff2b2' : i % 3 === 1 ? '#f5cc53' : '#d96b27'
+                  : i % 2 === 0 ? '#f5cc53' : '#e6e8ec'
+                : theme === 'manhwa'
+                  ? ev.crit
+                    ? i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#38e8ff' : '#ff2e63'
+                    : i % 2 === 0 ? '#38e8ff' : '#d8fbff'
+                  : ev.crit
+                    ? i % 3 === 0 ? '#d8d0c0' : i % 3 === 1 ? '#c9323e' : '#9e1c28'
+                    : i % 2 === 0 ? '#9e1c28' : '#b4bec8';
             this.sparks.push({
               x: ev.x + 0.5,
               y: ev.y + 0.45,
               vx: Math.cos(ang) * spd,
               vy: Math.sin(ang) * spd - 0.6,
-              color: ev.crit
-                ? i % 3 === 0 ? '#d8d0c0' : i % 3 === 1 ? '#c9323e' : '#9e1c28'
-                : i % 2 === 0 ? '#9e1c28' : '#b4bec8',
+              color: sparkColor,
               size: ev.crit ? 3 : 2,
               life: 0.25 + Math.random() * 0.2,
               maxLife: 0.45,
@@ -376,7 +388,7 @@ export class GameRenderer {
           if (ev.crit) {
             this.speedLinesLife = 0.36;
             this.speedLinesMax = 0.36;
-            this.speedLinesColor = '#c9323e';
+            this.speedLinesColor = assets.theme === 'manhwa' ? '#38e8ff' : assets.theme === 'pixel' ? '#f5cc53' : '#c9323e';
           }
         }
       } else if (
@@ -751,14 +763,23 @@ export class GameRenderer {
       }
     }
 
+    const theme = assets.theme;
+    if (theme !== this.lastTheme) {
+      this.bowNoStringCanvas = null;
+      this.lastTheme = theme;
+    }
+    const isPixel = theme === 'pixel';
+    const isManhwa = theme === 'manhwa';
+    const isDarkFantasy = theme === 'dark-fantasy';
+
     const w = ctx.canvas.width;
     const h = ctx.canvas.height;
     this.scale = w >= 1650 ? 3 : 2;
     const step = this.tileSize * this.scale;
 
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.fillStyle = '#060912';
+    ctx.imageSmoothingEnabled = !isPixel;
+    if (!isPixel) ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = isPixel ? '#0d0b12' : isManhwa ? '#060a16' : '#060912';
     ctx.fillRect(0, 0, w, h);
 
     const pTileKind = state.tiles[state.player.y]?.[state.player.x]?.kind;
@@ -1506,9 +1527,21 @@ export class GameRenderer {
       ctx.translate(cx, cy);
       ctx.rotate(sl.angle);
       const alpha = Math.max(0, 1 - t);
-      const outer = sl.crit ? '#9e1c28' : '#7a8694';
-      const mid = sl.crit ? '#c9323e' : '#b4bec8';
-      const core = sl.crit ? '#d8d0c0' : '#e2ddd2';
+      const outer = isPixel
+        ? (sl.crit ? '#d96b27' : '#b8963e')
+        : isManhwa
+          ? (sl.crit ? '#ff2e63' : '#1c8cff')
+          : (sl.crit ? '#9e1c28' : '#7a8694');
+      const mid = isPixel
+        ? '#f5cc53'
+        : isManhwa
+          ? '#38e8ff'
+          : (sl.crit ? '#c9323e' : '#b4bec8');
+      const core = isPixel
+        ? (sl.crit ? '#fff8d6' : '#fff2b2')
+        : isManhwa
+          ? (sl.crit ? '#ffffff' : '#d8fbff')
+          : (sl.crit ? '#d8d0c0' : '#e2ddd2');
       const maxW = (sl.crit ? 6.5 : 4.5) * this.scale * (1 - t * 0.38);
       this.drawCrescentSlash(
         ctx,
@@ -1557,6 +1590,16 @@ export class GameRenderer {
     ctx.globalAlpha = 1;
 
     // Pass 6A: Soft explored fog (fog === 1) + feathered boundary rim near fog === 0
+    const fogFill = isPixel
+      ? 'rgba(12, 10, 16, 0.64)'
+      : isManhwa
+        ? 'rgba(6, 10, 22, 0.68)'
+        : 'rgba(3, 4, 8, 0.70)';
+    const fogEdgeFill = isPixel
+      ? 'rgba(12, 10, 16, 0.54)'
+      : isManhwa
+        ? 'rgba(6, 10, 22, 0.56)'
+        : 'rgba(3, 4, 8, 0.58)';
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
         const t = state.tiles[y]![x]!;
@@ -1564,25 +1607,25 @@ export class GameRenderer {
         const px = x * step + offX;
         const py = y * step + offY;
         if (t.fog === 1 && !(state.currentSector === 'village' && t.sector === 'village')) {
-          ctx.fillStyle = 'rgba(3, 4, 8, 0.70)';
+          ctx.fillStyle = fogFill;
           ctx.fillRect(px, py, step, step);
         }
         // Soft edge feather toward unexplored void
         const edge = 6 * this.scale;
         if (state.tiles[y - 1]?.[x]?.fog === 0) {
-          ctx.fillStyle = 'rgba(3, 4, 8, 0.58)';
+          ctx.fillStyle = fogEdgeFill;
           ctx.fillRect(px, py, step, edge);
         }
         if (state.tiles[y + 1]?.[x]?.fog === 0) {
-          ctx.fillStyle = 'rgba(3, 4, 8, 0.58)';
+          ctx.fillStyle = fogEdgeFill;
           ctx.fillRect(px, py + step - edge, step, edge);
         }
         if (state.tiles[y]?.[x - 1]?.fog === 0) {
-          ctx.fillStyle = 'rgba(3, 4, 8, 0.58)';
+          ctx.fillStyle = fogEdgeFill;
           ctx.fillRect(px, py, edge, step);
         }
         if (state.tiles[y]?.[x + 1]?.fog === 0) {
-          ctx.fillStyle = 'rgba(3, 4, 8, 0.58)';
+          ctx.fillStyle = fogEdgeFill;
           ctx.fillRect(px + step - edge, py, edge, step);
         }
       }
@@ -1599,13 +1642,19 @@ export class GameRenderer {
     if (lctx) {
       const sx = lw / w;
       const sy = lh / h;
-      // Sector ambient base (brooding gothic dark-fantasy chiaroscuro, clear wall/enemy readability)
-      let ambient = 'rgb(68, 74, 92)';
-      if (state.currentSector === 'village') ambient = 'rgb(112, 118, 134)';
-      else if (state.currentSector === 'life_spring') ambient = 'rgb(88, 140, 142)';
-      else if (state.currentSector === 'deep_warrens') ambient = 'rgb(60, 50, 72)';
-      else if (state.currentSector === 'boss_arena' || state.currentSector === 'boss_antechamber') ambient = 'rgb(96, 36, 46)';
-      else if (state.currentSector === 'shop') ambient = 'rgb(118, 102, 90)';
+      // Sector ambient base tailored to active visual theme
+      let ambient = isPixel ? 'rgb(108, 100, 116)' : isManhwa ? 'rgb(88, 108, 148)' : 'rgb(68, 74, 92)';
+      if (state.currentSector === 'village') {
+        ambient = isPixel ? 'rgb(186, 172, 146)' : isManhwa ? 'rgb(156, 178, 214)' : 'rgb(112, 118, 134)';
+      } else if (state.currentSector === 'life_spring') {
+        ambient = isPixel ? 'rgb(110, 178, 186)' : isManhwa ? 'rgb(116, 194, 198)' : 'rgb(88, 140, 142)';
+      } else if (state.currentSector === 'deep_warrens') {
+        ambient = isPixel ? 'rgb(88, 76, 102)' : isManhwa ? 'rgb(86, 72, 126)' : 'rgb(60, 50, 72)';
+      } else if (state.currentSector === 'boss_arena' || state.currentSector === 'boss_antechamber') {
+        ambient = isPixel ? 'rgb(132, 68, 72)' : isManhwa ? 'rgb(128, 56, 84)' : 'rgb(96, 36, 46)';
+      } else if (state.currentSector === 'shop') {
+        ambient = isPixel ? 'rgb(172, 152, 128)' : isManhwa ? 'rgb(154, 142, 152)' : 'rgb(118, 102, 90)';
+      }
 
       lctx.globalCompositeOperation = 'source-over';
       lctx.fillStyle = ambient;
@@ -1633,8 +1682,8 @@ export class GameRenderer {
         pVis.x * step + offX + step * 0.5,
         pVis.y * step + offY + step * 0.4,
         4.8 * step * pFlick,
-        'rgba(168, 118, 66, 0.88)',
-        'rgba(68, 42, 22, 0.36)'
+        isPixel ? 'rgba(204, 158, 88, 0.90)' : isManhwa ? 'rgba(136, 178, 224, 0.85)' : 'rgba(168, 118, 66, 0.88)',
+        isPixel ? 'rgba(98, 72, 34, 0.36)' : isManhwa ? 'rgba(54, 78, 128, 0.34)' : 'rgba(68, 42, 22, 0.36)'
       );
 
       // Map lights (torches, village lanterns, Life Spring, Boss Door, Mural)
@@ -1656,15 +1705,27 @@ export class GameRenderer {
         } else if (l.color === 'mural') {
           drawPool(cx, cy, rad, 'rgba(155, 130, 220, 0.78)', 'rgba(65, 52, 115, 0.36)');
         } else if (l.color === 'village') {
-          drawPool(cx, cy, rad, 'rgba(208, 122, 48, 0.86)', 'rgba(112, 58, 24, 0.38)');
+          if (isPixel) {
+            drawPool(cx, cy, rad, 'rgba(245, 198, 108, 0.90)', 'rgba(148, 102, 40, 0.42)');
+          } else if (isManhwa) {
+            drawPool(cx, cy, rad, 'rgba(92, 232, 255, 0.88)', 'rgba(34, 118, 168, 0.42)');
+          } else {
+            drawPool(cx, cy, rad, 'rgba(208, 122, 48, 0.86)', 'rgba(112, 58, 24, 0.38)');
+          }
         } else {
           drawPool(cx, cy, rad, 'rgba(235, 162, 74, 0.92)', 'rgba(118, 68, 28, 0.46)');
         }
       }
 
-      // Brooding smoldering ember glow spilling from cottage windows & doorways
+      // Cottage window & doorway glow tailored to theme
       for (const win of glowingWindows) {
-        drawPool(win.px, win.py, 2.2 * step, 'rgba(208, 122, 48, 0.56)', 'rgba(92, 46, 18, 0.24)');
+        if (isPixel) {
+          drawPool(win.px, win.py, 2.2 * step, 'rgba(245, 198, 108, 0.62)', 'rgba(128, 86, 32, 0.26)');
+        } else if (isManhwa) {
+          drawPool(win.px, win.py, 2.2 * step, 'rgba(92, 232, 255, 0.48)', 'rgba(34, 108, 156, 0.22)');
+        } else {
+          drawPool(win.px, win.py, 2.2 * step, 'rgba(208, 122, 48, 0.56)', 'rgba(92, 46, 18, 0.24)');
+        }
       }
 
       // Fireballs in flight
@@ -1679,8 +1740,8 @@ export class GameRenderer {
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(this.lightCanvas, 0, 0, w, h);
       ctx.restore();
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
+      ctx.imageSmoothingEnabled = !isPixel;
+      if (!isPixel) ctx.imageSmoothingQuality = 'high';
     }
 
     // Pass 6C: Soft additive bloom halos on key light fixtures (screen blend)
@@ -1701,8 +1762,16 @@ export class GameRenderer {
       const cy = l.y * step + offY + (l.color === 'village' ? -0.1 * step : 0.2 * step);
       if (l.color === 'torch') drawHalo(cx, cy, 1.8 * step, 'rgba(245, 165, 65, 0.16)');
       else if (l.color === 'village' && state.tiles[l.y]?.[l.x]?.kind === 'lantern') {
-        drawHalo(cx + 0.18 * step, cy, 2.3 * step, 'rgba(208, 122, 48, 0.24)');
-        drawHalo(cx + 0.18 * step, cy, 1.15 * step, 'rgba(232, 162, 86, 0.20)');
+        if (isPixel) {
+          drawHalo(cx + 0.18 * step, cy, 2.3 * step, 'rgba(245, 198, 108, 0.24)');
+          drawHalo(cx + 0.18 * step, cy, 1.15 * step, 'rgba(255, 232, 156, 0.22)');
+        } else if (isManhwa) {
+          drawHalo(cx + 0.18 * step, cy, 2.3 * step, 'rgba(92, 232, 255, 0.26)');
+          drawHalo(cx + 0.18 * step, cy, 1.15 * step, 'rgba(168, 245, 255, 0.22)');
+        } else {
+          drawHalo(cx + 0.18 * step, cy, 2.3 * step, 'rgba(208, 122, 48, 0.24)');
+          drawHalo(cx + 0.18 * step, cy, 1.15 * step, 'rgba(232, 162, 86, 0.20)');
+        }
       } else if (l.color === 'spring') {
         drawHalo(cx, cy, 3.6 * step, 'rgba(116, 204, 198, 0.16)');
         if (state.tiles[l.y]?.[l.x]?.kind === 'lantern') {
@@ -1712,86 +1781,95 @@ export class GameRenderer {
       else if (l.color === 'boss') drawHalo(cx, cy, 2.2 * step, 'rgba(201, 42, 62, 0.16)');
     }
     for (const win of glowingWindows) {
-      drawHalo(win.px, win.py, 1.35 * step, 'rgba(208, 122, 48, 0.18)');
+      drawHalo(
+        win.px,
+        win.py,
+        1.35 * step,
+        isPixel ? 'rgba(245, 198, 108, 0.20)' : isManhwa ? 'rgba(92, 232, 255, 0.16)' : 'rgba(208, 122, 48, 0.18)'
+      );
     }
 
-    // Ghostly ash-moonlight diagonal light shafts (screen blend, parallax-anchored)
-    const shaftRgb =
-      state.currentSector === 'life_spring'
-        ? '110, 174, 170'
-        : state.currentSector === 'village'
-          ? '186, 146, 104'
-          : state.currentSector === 'boss_arena' || state.currentSector === 'boss_antechamber'
-            ? '164, 72, 76'
-            : '148, 162, 186';
-    const shaftSpan = w * 1.45;
-    const shaftHalfH = Math.hypot(w, h) * 0.72;
-    const shaftSpecs = [
-      { anchor: 0.18, widthFrac: 0.13, speed: 0.21, phase: 0.4, baseAlpha: 0.036, pulse: 0.008, angle: 0.44 },
-      { anchor: 0.56, widthFrac: 0.17, speed: 0.16, phase: 2.3, baseAlpha: 0.032, pulse: 0.006, angle: 0.41 },
-      { anchor: 0.90, widthFrac: 0.11, speed: 0.24, phase: 4.5, baseAlpha: 0.040, pulse: 0.008, angle: 0.46 },
-    ];
-    for (const sh of shaftSpecs) {
-      const swayX = Math.sin(this.animTime * sh.speed + sh.phase) * w * 0.032;
-      const rawX = sh.anchor * shaftSpan - this.camX * 0.08 + this.animTime * 4.2 + swayX;
-      const cx = (((rawX % shaftSpan) + shaftSpan) % shaftSpan) - w * 0.225;
-      const halfW = Math.max(48, w * sh.widthFrac * 0.5);
-      const alpha = Math.max(0.028, Math.min(0.048, sh.baseAlpha + Math.sin(this.animTime * (sh.speed * 1.7) + sh.phase) * sh.pulse));
+    // Ghostly ash-moonlight diagonal light shafts (dark-fantasy only)
+    if (isDarkFantasy) {
+      const shaftRgb =
+        state.currentSector === 'life_spring'
+          ? '110, 174, 170'
+          : state.currentSector === 'village'
+            ? '186, 146, 104'
+            : state.currentSector === 'boss_arena' || state.currentSector === 'boss_antechamber'
+              ? '164, 72, 76'
+              : '148, 162, 186';
+      const shaftSpan = w * 1.45;
+      const shaftHalfH = Math.hypot(w, h) * 0.72;
+      const shaftSpecs = [
+        { anchor: 0.18, widthFrac: 0.13, speed: 0.21, phase: 0.4, baseAlpha: 0.036, pulse: 0.008, angle: 0.44 },
+        { anchor: 0.56, widthFrac: 0.17, speed: 0.16, phase: 2.3, baseAlpha: 0.032, pulse: 0.006, angle: 0.41 },
+        { anchor: 0.90, widthFrac: 0.11, speed: 0.24, phase: 4.5, baseAlpha: 0.040, pulse: 0.008, angle: 0.46 },
+      ];
+      for (const sh of shaftSpecs) {
+        const swayX = Math.sin(this.animTime * sh.speed + sh.phase) * w * 0.032;
+        const rawX = sh.anchor * shaftSpan - this.camX * 0.08 + this.animTime * 4.2 + swayX;
+        const cx = (((rawX % shaftSpan) + shaftSpan) % shaftSpan) - w * 0.225;
+        const halfW = Math.max(48, w * sh.widthFrac * 0.5);
+        const alpha = Math.max(0.028, Math.min(0.048, sh.baseAlpha + Math.sin(this.animTime * (sh.speed * 1.7) + sh.phase) * sh.pulse));
 
-      ctx.save();
-      ctx.translate(cx, h * 0.48);
-      ctx.rotate(sh.angle);
-      const sGrad = ctx.createLinearGradient(-halfW, 0, halfW, 0);
-      sGrad.addColorStop(0, `rgba(${shaftRgb}, 0)`);
-      sGrad.addColorStop(0.24, `rgba(${shaftRgb}, ${(alpha * 0.52).toFixed(4)})`);
-      sGrad.addColorStop(0.5, `rgba(${shaftRgb}, ${alpha.toFixed(4)})`);
-      sGrad.addColorStop(0.76, `rgba(${shaftRgb}, ${(alpha * 0.52).toFixed(4)})`);
-      sGrad.addColorStop(1, `rgba(${shaftRgb}, 0)`);
-      ctx.fillStyle = sGrad;
-      ctx.fillRect(-halfW, -shaftHalfH, halfW * 2, shaftHalfH * 2);
-      ctx.restore();
-    }
-    ctx.restore();
-
-    // Subtle low-lying pale mist/ash wisps drifting across the lower viewport
-    const mistRgb =
-      state.currentSector === 'life_spring'
-        ? '148, 198, 194'
-        : state.currentSector === 'village'
-          ? '164, 168, 182'
-          : state.currentSector === 'boss_arena' || state.currentSector === 'boss_antechamber'
-            ? '146, 98, 102'
-            : '152, 160, 176';
-    const mistSpan = w * 1.7;
-    const mistSpecs = [
-      { anchor: 0.14, yFrac: 0.86, rxFrac: 0.34, ryFrac: 0.11, speed: 5.4, parallax: 0.12, alpha: 0.082, phase: 0.2 },
-      { anchor: 0.48, yFrac: 0.78, rxFrac: 0.40, ryFrac: 0.095, speed: -3.8, parallax: 0.09, alpha: 0.072, phase: 1.9 },
-      { anchor: 0.76, yFrac: 0.91, rxFrac: 0.38, ryFrac: 0.12, speed: 4.2, parallax: 0.16, alpha: 0.088, phase: 3.4 },
-      { anchor: 0.95, yFrac: 0.82, rxFrac: 0.31, ryFrac: 0.09, speed: -4.9, parallax: 0.11, alpha: 0.068, phase: 5.1 },
-    ];
-    ctx.save();
-    for (const ms of mistSpecs) {
-      const driftX = ms.anchor * mistSpan - this.camX * ms.parallax + this.animTime * ms.speed;
-      const mx = (((driftX % mistSpan) + mistSpan) % mistSpan) - w * 0.35;
-      const my = h * ms.yFrac + Math.sin(this.animTime * 0.32 + ms.phase) * h * 0.018;
-      const rx = w * ms.rxFrac;
-      const ry = h * ms.ryFrac;
-      const ma = ms.alpha * (0.86 + 0.14 * Math.sin(this.animTime * 0.45 + ms.phase));
-      ctx.save();
-      ctx.globalAlpha = ma;
-      ctx.translate(mx, my);
-      ctx.scale(1, ry / Math.max(1, rx));
-      const mGrad = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
-      mGrad.addColorStop(0, `rgba(${mistRgb}, 1)`);
-      mGrad.addColorStop(0.5, `rgba(${mistRgb}, 0.45)`);
-      mGrad.addColorStop(1, `rgba(${mistRgb}, 0)`);
-      ctx.fillStyle = mGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, rx, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+        ctx.save();
+        ctx.translate(cx, h * 0.48);
+        ctx.rotate(sh.angle);
+        const sGrad = ctx.createLinearGradient(-halfW, 0, halfW, 0);
+        sGrad.addColorStop(0, `rgba(${shaftRgb}, 0)`);
+        sGrad.addColorStop(0.24, `rgba(${shaftRgb}, ${(alpha * 0.52).toFixed(4)})`);
+        sGrad.addColorStop(0.5, `rgba(${shaftRgb}, ${alpha.toFixed(4)})`);
+        sGrad.addColorStop(0.76, `rgba(${shaftRgb}, ${(alpha * 0.52).toFixed(4)})`);
+        sGrad.addColorStop(1, `rgba(${shaftRgb}, 0)`);
+        ctx.fillStyle = sGrad;
+        ctx.fillRect(-halfW, -shaftHalfH, halfW * 2, shaftHalfH * 2);
+        ctx.restore();
+      }
     }
     ctx.restore();
+
+    // Subtle low-lying pale mist/ash wisps drifting across the lower viewport (dark-fantasy only)
+    if (isDarkFantasy) {
+      const mistRgb =
+        state.currentSector === 'life_spring'
+          ? '148, 198, 194'
+          : state.currentSector === 'village'
+            ? '164, 168, 182'
+            : state.currentSector === 'boss_arena' || state.currentSector === 'boss_antechamber'
+              ? '146, 98, 102'
+              : '152, 160, 176';
+      const mistSpan = w * 1.7;
+      const mistSpecs = [
+        { anchor: 0.14, yFrac: 0.86, rxFrac: 0.34, ryFrac: 0.11, speed: 5.4, parallax: 0.12, alpha: 0.082, phase: 0.2 },
+        { anchor: 0.48, yFrac: 0.78, rxFrac: 0.40, ryFrac: 0.095, speed: -3.8, parallax: 0.09, alpha: 0.072, phase: 1.9 },
+        { anchor: 0.76, yFrac: 0.91, rxFrac: 0.38, ryFrac: 0.12, speed: 4.2, parallax: 0.16, alpha: 0.088, phase: 3.4 },
+        { anchor: 0.95, yFrac: 0.82, rxFrac: 0.31, ryFrac: 0.09, speed: -4.9, parallax: 0.11, alpha: 0.068, phase: 5.1 },
+      ];
+      ctx.save();
+      for (const ms of mistSpecs) {
+        const driftX = ms.anchor * mistSpan - this.camX * ms.parallax + this.animTime * ms.speed;
+        const mx = (((driftX % mistSpan) + mistSpan) % mistSpan) - w * 0.35;
+        const my = h * ms.yFrac + Math.sin(this.animTime * 0.32 + ms.phase) * h * 0.018;
+        const rx = w * ms.rxFrac;
+        const ry = h * ms.ryFrac;
+        const ma = ms.alpha * (0.86 + 0.14 * Math.sin(this.animTime * 0.45 + ms.phase));
+        ctx.save();
+        ctx.globalAlpha = ma;
+        ctx.translate(mx, my);
+        ctx.scale(1, ry / Math.max(1, rx));
+        const mGrad = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
+        mGrad.addColorStop(0, `rgba(${mistRgb}, 1)`);
+        mGrad.addColorStop(0.5, `rgba(${mistRgb}, 0.45)`);
+        mGrad.addColorStop(1, `rgba(${mistRgb}, 0)`);
+        ctx.fillStyle = mGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
 
     // Ambient particles (embers, fireflies, sparkles, chimney smoke)
     for (const p of this.ambient) {
@@ -1817,8 +1895,8 @@ export class GameRenderer {
       }
     }
 
-    // Subtle drifting silver/ash dust motes inside visible dungeon rooms
-    if (state.currentSector !== 'village') {
+    // Subtle drifting silver/ash dust motes inside visible dungeon rooms (skip in pixel mode)
+    if (!isPixel && state.currentSector !== 'village') {
       const moteRgb =
         state.currentSector === 'life_spring'
           ? '172, 228, 224'
@@ -1861,8 +1939,9 @@ export class GameRenderer {
       const x1 = rx + step - inset;
       const y1 = ry + step - inset;
 
+      const reticleRgb = isPixel ? '245, 204, 83' : isManhwa ? '56, 232, 255' : '168, 138, 92';
       ctx.save();
-      ctx.strokeStyle = `rgba(168, 138, 92, ${(pulse * 0.36).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${reticleRgb}, ${(pulse * 0.36).toFixed(2)})`;
       ctx.lineWidth = Math.max(3, 2.4 * this.scale);
       ctx.lineCap = 'square';
       ctx.beginPath();
@@ -1872,7 +1951,7 @@ export class GameRenderer {
       ctx.moveTo(x1 - arm, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - arm);
       ctx.stroke();
 
-      ctx.strokeStyle = `rgba(168, 138, 92, ${pulse.toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${reticleRgb}, ${pulse.toFixed(2)})`;
       ctx.lineWidth = Math.max(1.5, 1.1 * this.scale);
       ctx.beginPath();
       ctx.moveTo(x0, y0 + arm); ctx.lineTo(x0, y0); ctx.lineTo(x0 + arm, y0);
@@ -1900,8 +1979,8 @@ export class GameRenderer {
     }
     ctx.globalAlpha = 1;
 
-    // Webtoon comic radial speed-lines on critical hits, ENDURANCE & BOSS_PHASE
-    if (this.speedLinesLife > 0) {
+    // Webtoon comic radial speed-lines on critical hits, ENDURANCE & BOSS_PHASE (skip in pixel mode)
+    if (!isPixel && this.speedLinesLife > 0) {
       const slAlpha = Math.min(1, this.speedLinesLife / Math.max(0.01, this.speedLinesMax));
       const cx = w * 0.5;
       const cy = h * 0.5;
@@ -1937,9 +2016,19 @@ export class GameRenderer {
       const outerR = Math.hypot(w * 0.5, h * 0.5) * 1.06;
       const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.30, w * 0.5, h * 0.5, outerR);
       grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      grad.addColorStop(0.50, 'rgba(3, 4, 8, 0.12)');
-      grad.addColorStop(0.78, 'rgba(2, 3, 6, 0.44)');
-      grad.addColorStop(1, 'rgba(2, 3, 6, 0.74)');
+      if (isPixel) {
+        grad.addColorStop(0.50, 'rgba(8, 6, 12, 0.04)');
+        grad.addColorStop(0.78, 'rgba(8, 6, 12, 0.18)');
+        grad.addColorStop(1, 'rgba(8, 6, 12, 0.36)');
+      } else if (isManhwa) {
+        grad.addColorStop(0.50, 'rgba(4, 8, 20, 0.05)');
+        grad.addColorStop(0.78, 'rgba(4, 8, 20, 0.20)');
+        grad.addColorStop(1, 'rgba(4, 8, 20, 0.38)');
+      } else {
+        grad.addColorStop(0.50, 'rgba(3, 4, 8, 0.12)');
+        grad.addColorStop(0.78, 'rgba(2, 3, 6, 0.44)');
+        grad.addColorStop(1, 'rgba(2, 3, 6, 0.74)');
+      }
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
     }
@@ -1997,15 +2086,16 @@ export class GameRenderer {
 
   private getBowNoStringCanvas(img: HTMLImageElement): HTMLCanvasElement {
     if (this.bowNoStringCanvas) return this.bowNoStringCanvas;
+    const isPixel = assets.theme === 'pixel';
     const off = document.createElement('canvas');
     off.width = img.width;
     off.height = img.height;
     const g = off.getContext('2d');
     if (g) {
-      g.imageSmoothingEnabled = true;
-      g.imageSmoothingQuality = 'high';
+      g.imageSmoothingEnabled = !isPixel;
+      if (!isPixel) g.imageSmoothingQuality = 'high';
       g.drawImage(img, 0, 0);
-      // Clear the straight taut string column scaled to 4x HD weapon_bow (96x112)
+      // Clear the straight taut string column scaled to either 1x pixel (24x28) or 4x HD (96x112) weapon_bow
       const sx = img.width / 24;
       const sy = img.height / 28;
       g.clearRect(0, Math.floor(6 * sy), Math.ceil(10 * sx), Math.ceil(16 * sy));
@@ -2023,6 +2113,9 @@ export class GameRenderer {
     step: number,
     breathe: number
   ) {
+    const theme = assets.theme;
+    const isPixel = theme === 'pixel';
+    const isManhwa = theme === 'manhwa';
     const s = this.scale;
     const lunge = this.getLungeOffset('player');
     const px = pVis.x * step + offX + lunge.ox;
@@ -2056,8 +2149,8 @@ export class GameRenderer {
     ctx.rotate(strideTilt);
     ctx.scale(this.heroFacingDir, 1);
     ctx.translate(0, -46 * s);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingEnabled = !isPixel;
+    if (!isPixel) ctx.imageSmoothingQuality = 'high';
 
     // Hero body drawn centered at local x = -16..+16
     if (state.player.appearance) {
@@ -2067,22 +2160,24 @@ export class GameRenderer {
       if (img) ctx.drawImage(img, -16 * s, 0, 32 * s, 48 * s);
     }
 
-    // Active weapon anchored to HD hero_body.png forward hand (128x192 pixel 94.3, 98 -> local +7.6, 24.5)
+    // Active weapon anchored to hero_body.png forward hand for active theme
     const active = getActiveWeapon(state.player);
     if (active) {
       const vKind = resolveWeaponVisual(active.itemId);
       const spec = WEAPON_SPECS[vKind];
       const wImg = assets.get(spec.assetKey);
       if (wImg) {
-        const wScale = 0.68 * s;
-        const wDrawW = (wImg.width / 4) * wScale;
-        const wDrawH = (wImg.height / 4) * wScale;
+        const wScale = isPixel ? s : 0.68 * s;
+        const wDrawW = isPixel ? wImg.width * s : (wImg.width / 4) * wScale;
+        const wDrawH = isPixel ? wImg.height * s : (wImg.height / 4) * wScale;
         const swayAmp = walking ? 0.12 : 0.05;
         const sway = Math.sin(this.animTime * (walking ? 9.5 : 2.6)) * swayAmp;
         const bobY = walking ? -pVis.hop * 0.8 * s : Math.sin(this.animTime * 2.6 - 0.6) * 0.6 * s;
 
-        let handX = (6.3 + spec.handOffsetX) * s;
-        let handY = (25.6 + spec.handOffsetY) * s + bobY;
+        const baseHandX = isPixel ? 9 : isManhwa ? 7.4 : 6.3;
+        const baseHandY = isPixel ? 27.5 : isManhwa ? 24.8 : 25.6;
+        let handX = (baseHandX + spec.handOffsetX) * s;
+        let handY = (baseHandY + spec.handOffsetY) * s + bobY;
         let angle = spec.restAngle + sway;
         let drawBowAmt = 0;
         let staffFlare = 0;
@@ -2207,9 +2302,21 @@ export class GameRenderer {
             startAng,
             endAng,
             (trailSlash.crit ? 5.2 : 3.8) * s,
-            trailSlash.crit ? '#9e1c28' : '#7a8694',
-            trailSlash.crit ? '#c9323e' : '#b4bec8',
-            trailSlash.crit ? '#d8d0c0' : '#e2ddd2',
+            isPixel
+              ? (trailSlash.crit ? '#d96b27' : '#b8963e')
+              : isManhwa
+                ? (trailSlash.crit ? '#ff2e63' : '#1c8cff')
+                : (trailSlash.crit ? '#9e1c28' : '#7a8694'),
+            isPixel
+              ? '#f5cc53'
+              : isManhwa
+                ? '#38e8ff'
+                : (trailSlash.crit ? '#c9323e' : '#b4bec8'),
+            isPixel
+              ? (trailSlash.crit ? '#fff8d6' : '#fff2b2')
+              : isManhwa
+                ? (trailSlash.crit ? '#ffffff' : '#d8fbff')
+                : (trailSlash.crit ? '#d8d0c0' : '#e2ddd2'),
             alpha
           );
           ctx.restore();
@@ -2298,21 +2405,23 @@ export class GameRenderer {
       }
     }
 
-    // Off-hand shield anchored to HD hero_body.png near forearm (pixel 52.6, 100.4 -> local -2.9, 25.1)
+    // Off-hand shield anchored to hero_body.png near forearm for active theme
     const offItem = state.player.equipment.offHand?.itemId;
     if (offItem === 'heavy_tower_shield' || offItem === 'wooden_shield') {
       const shKey = offItem === 'heavy_tower_shield' ? 'weapon_shield_tower' : 'weapon_shield_wood';
       const sh = assets.get(shKey) ?? assets.get('weapon_shield');
       if (sh) {
-        const shDrawW = (sh.width / 4) * s;
-        const shDrawH = (sh.height / 4) * s;
+        const shDrawW = isPixel ? sh.width * s : (sh.width / 4) * s;
+        const shDrawH = isPixel ? sh.height * s : (sh.height / 4) * s;
         let recoil = 0;
         if (this.shieldAnim) {
           const st = Math.min(1, this.shieldAnim.elapsed / this.shieldAnim.duration);
           recoil = Math.sin(st * Math.PI) * 3.2 * s;
         }
-        const shX = (-4.8 + this.blockBlend * 8.0) * s - recoil;
-        const shY = (26.1 - this.blockBlend * 2.0) * s - (walking ? pVis.hop * 0.6 * s : 0);
+        const baseShX = isPixel ? -6.5 : isManhwa ? -3.2 : -4.8;
+        const baseShY = isPixel ? 26.5 : isManhwa ? 24.8 : 26.1;
+        const shX = (baseShX + this.blockBlend * 8.0) * s - recoil;
+        const shY = (baseShY - this.blockBlend * 2.0) * s - (walking ? pVis.hop * 0.6 * s : 0);
         const shRot = -0.06 + this.blockBlend * 0.08 + (recoil > 0 ? -0.14 : 0);
         const shScale = 1 + this.blockBlend * 0.08;
 

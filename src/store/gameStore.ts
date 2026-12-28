@@ -21,10 +21,43 @@ import type {
   PlayerCommand,
 } from '../core/types/index.ts';
 import { soundEngine } from '../audio/soundEngine.ts';
+import { assets, type VisualStyle } from '../render/assets.ts';
+import { clearHeroCaches } from '../render/heroSprite.ts';
 
 export type ActiveModal = 'none' | 'inventory' | 'skills' | 'status' | 'community' | 'chronicles' | 'character' | 'help';
 
 const HIDE_GUIDE_KEY = 'labyrinth_skills_hide_start_guide_v1';
+const VISUAL_STYLE_KEY = 'labyrinth_skills_visual_style_v1';
+
+function readVisualStyle(): VisualStyle {
+  try {
+    if (typeof localStorage === 'undefined') return 'dark-fantasy';
+    const raw = localStorage.getItem(VISUAL_STYLE_KEY);
+    if (raw === 'dark-fantasy' || raw === 'manhwa' || raw === 'pixel') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'dark-fantasy';
+}
+
+function writeVisualStyle(style: VisualStyle): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(VISUAL_STYLE_KEY, style);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function applyThemeAttr(style: VisualStyle): void {
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = style;
+  }
+}
+
+const initialStyle = readVisualStyle();
+applyThemeAttr(initialStyle);
+assets.theme = initialStyle;
 
 function readHideGuide(): boolean {
   try {
@@ -57,9 +90,11 @@ interface GameStore {
   lastEvents: GameEvent[];
   versionTick: number;
   muted: boolean;
+  visualStyle: VisualStyle;
   targetingMode: { kind: 'fireball' | 'bow' | 'throw'; slotIndex?: number } | null;
 
   hydrate: () => Promise<void>;
+  setVisualStyle: (style: VisualStyle) => Promise<void>;
   setCharacterProfile: (profile: CharacterAppearance) => Promise<void>;
   setHideStartGuide: (hide: boolean) => void;
   startNewRun: (difficulty: DifficultyId) => Promise<void>;
@@ -86,9 +121,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
   lastEvents: [],
   versionTick: 0,
   muted: false,
+  visualStyle: initialStyle,
   targetingMode: null,
 
   hydrate: async () => {
+    applyThemeAttr(get().visualStyle);
     const [chron, active, profile] = await Promise.all([
       loadChronicles(),
       loadActiveRun(),
@@ -101,6 +138,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
       savedRunDifficulty: active?.difficulty ?? null,
       savedRunTurn: active?.turn ?? 0,
     });
+  },
+
+  setVisualStyle: async (style) => {
+    writeVisualStyle(style);
+    applyThemeAttr(style);
+    set({ visualStyle: style });
+    await assets.loadTheme(style);
+    if (assets.theme === style) {
+      clearHeroCaches();
+      set({ versionTick: get().versionTick + 1 });
+    }
   },
 
   setCharacterProfile: async (profile) => {

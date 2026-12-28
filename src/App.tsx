@@ -18,12 +18,14 @@ import {
 } from './ui/Modals.tsx';
 import { TitleScreen } from './ui/TitleScreen.tsx';
 import { CharacterCreationModal } from './ui/CharacterCreationModal.tsx';
+import { StyleSwitcher } from './ui/StyleSwitcher.tsx';
 
 export default function App() {
   const {
     screen,
     game,
     modal,
+    visualStyle,
     lastEvents,
     targetingMode,
     hydrate,
@@ -42,8 +44,12 @@ export default function App() {
 
   useEffect(() => {
     void hydrate();
-    void assets.loadAll().then(() => setAssetsReady(true));
+    void assets.loadTheme(useGameStore.getState().visualStyle).then(() => setAssetsReady(true));
   }, [hydrate]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = visualStyle;
+  }, [visualStyle]);
 
   useEffect(() => {
     if (lastEvents.length > 0) {
@@ -216,6 +222,7 @@ export default function App() {
     return (
       <>
         <TitleScreen />
+        <StyleSwitcher placement="title" />
         {modal === 'chronicles' && <ChroniclesModal />}
         {modal === 'character' && <CharacterCreationModal />}
       </>
@@ -223,7 +230,7 @@ export default function App() {
   }
 
   return (
-    <div style={{ width: '100vw', height: '100vh', position: 'relative', overflow: 'hidden', background: '#0b0a0e' }}>
+    <div style={{ width: '100vw', height: '100vh', position: 'relative', overflow: 'hidden', background: 'var(--void)' }}>
       <canvas
         ref={canvasRef}
         onClick={onCanvasClick}
@@ -255,6 +262,8 @@ export default function App() {
           {game.floorCleared && <VictoryFloor1Modal game={game} />}
         </>
       )}
+
+      <StyleSwitcher placement="game" />
     </div>
   );
 }

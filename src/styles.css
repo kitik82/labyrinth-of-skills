@@ -1,4 +1,5 @@
-:root {
+:root,
+[data-theme="dark-fantasy"] {
   color-scheme: dark;
   --font-display: 'Philosopher', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
   --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -21,11 +22,18 @@
   --gold-bright: #b0956b;
 
   --text-primary: #d8d0c0;
+  --text-heading: #dfd7c8;
   --text-secondary: #9c9282;
   --text-muted: #696154;
 
   --parchment: #d8d0c0;
   --parchment-dim: #9c9282;
+
+  --accent-main: #8c724c;
+  --accent-bright: #b0956b;
+  --accent-soft: #9a7f56;
+  --accent-dim: #463b2d;
+  --accent-text: #c9b796;
 
   --jade: #325c6e;
   --jade-bright: #6d9aa8;
@@ -41,11 +49,831 @@
   --amber: #8f5c2d;
   --amber-bright: #b85e24;
 
+  /* Vital ribbons */
+  --vital-hp-start: #5c0f18;
+  --vital-hp-end: #941b28;
+  --vital-hp-edge: #c96f78;
+  --vital-mp-start: #193240;
+  --vital-mp-end: #325c6e;
+  --vital-mp-edge: #6d9aa8;
+  --vital-st-start: #203622;
+  --vital-st-end: #3c5c3e;
+  --vital-st-edge: #6d9470;
+  --vital-track-bg: linear-gradient(180deg, rgba(4, 4, 6, 0.94) 0%, rgba(11, 11, 15, 0.90) 55%, rgba(4, 4, 6, 0.96) 100%);
+  --vital-track-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(140, 114, 76, 0.20), inset 0 -1px 0 rgba(70, 59, 45, 0.24);
+  --vital-track-line: rgba(140, 114, 76, 0.30);
+
+  /* Typography / micro tokens */
+  --display-shadow: 0 2px 12px rgba(0, 0, 0, 0.94), 0 0 10px rgba(140, 114, 76, 0.12);
+  --kbd-color: #9a7f56;
+  --eyebrow-color: #9a7f56;
+  --num-badge-color: #d8d0c0;
+  --num-badge-bg: linear-gradient(180deg, #463b2d 0%, #241e17 100%);
+  --num-badge-border: rgba(140, 114, 76, 0.56);
+
+  /* Panel / Grimoire tokens */
+  --grimoire-bg:
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.06) 0%, transparent 58%),
+    linear-gradient(180deg, rgba(11, 11, 15, 0.96) 0%, rgba(6, 7, 10, 0.96) 60%, rgba(5, 5, 7, 0.98) 100%);
+  --grimoire-border: rgba(110, 90, 62, 0.62);
+  --grimoire-outline: rgba(50, 49, 56, 0.62);
+  --grimoire-corner: #8c724c;
+  --grimoire-corner-end: #463b2d;
+  --grimoire-corner-b: #6e5a3e;
+  --grimoire-top-line: rgba(140, 114, 76, 0.34);
+  --grimoire-shadow:
+    inset 0 0 0 1px rgba(140, 114, 76, 0.12),
+    inset 0 1px 0 rgba(176, 149, 107, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.92),
+    inset 0 0 42px rgba(0, 0, 0, 0.72),
+    0 20px 52px rgba(0, 0, 0, 0.88),
+    0 4px 14px rgba(0, 0, 0, 0.78);
+
+  --panel-stone-bg:
+    linear-gradient(135deg, rgba(110, 90, 62, 0.56) 0px, rgba(110, 90, 62, 0.56) 5.6px, transparent 6.2px) top left / 14px 14px no-repeat,
+    linear-gradient(225deg, rgba(110, 90, 62, 0.56) 0px, rgba(110, 90, 62, 0.56) 5.6px, transparent 6.2px) top right / 14px 14px no-repeat,
+    linear-gradient(45deg, rgba(70, 59, 45, 0.52) 0px, rgba(70, 59, 45, 0.52) 5.6px, transparent 6.2px) bottom left / 14px 14px no-repeat,
+    linear-gradient(315deg, rgba(70, 59, 45, 0.52) 0px, rgba(70, 59, 45, 0.52) 5.6px, transparent 6.2px) bottom right / 14px 14px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.04) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(11, 12, 16, 0.94) 0%, rgba(6, 7, 10, 0.96) 100%);
+  --panel-stone-shadow:
+    inset 0 0 0 1px rgba(110, 90, 62, 0.42),
+    inset 0 1px 0 rgba(140, 114, 76, 0.24),
+    inset 0 -1px 0 rgba(70, 59, 45, 0.28),
+    0 12px 32px rgba(0, 0, 0, 0.80);
+
+  --panel-sys-bg:
+    linear-gradient(135deg, #8c724c 0px, #463b2d 6.4px, transparent 7px) top left / 18px 18px no-repeat,
+    linear-gradient(225deg, #8c724c 0px, #463b2d 6.4px, transparent 7px) top right / 18px 18px no-repeat,
+    linear-gradient(45deg, #6e5a3e 0px, #463b2d 6.4px, transparent 7px) bottom left / 18px 18px no-repeat,
+    linear-gradient(315deg, #6e5a3e 0px, #463b2d 6.4px, transparent 7px) bottom right / 18px 18px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.07) 0%, transparent 56%),
+    linear-gradient(180deg, rgba(11, 12, 16, 0.95) 0%, rgba(6, 7, 10, 0.97) 100%);
+  --panel-sys-shadow:
+    inset 0 0 0 1px rgba(110, 90, 62, 0.58),
+    inset 0 0 0 3px rgba(5, 5, 7, 0.85),
+    inset 0 0 0 3.7px rgba(140, 114, 76, 0.14),
+    inset 0 1px 0 rgba(176, 149, 107, 0.24),
+    inset 0 0 34px rgba(0, 0, 0, 0.56),
+    0 14px 36px rgba(0, 0, 0, 0.82);
+  --panel-sys-top-line: rgba(140, 114, 76, 0.52);
+  --panel-sys-bottom-line: rgba(110, 90, 62, 0.34);
+
+  --panel-gold-bg:
+    linear-gradient(135deg, #b0956b 0px, #8c724c 5.8px, transparent 6.4px) top left / 16px 16px no-repeat,
+    linear-gradient(225deg, #b0956b 0px, #8c724c 5.8px, transparent 6.4px) top right / 16px 16px no-repeat,
+    linear-gradient(45deg, #8c724c 0px, #463b2d 5.8px, transparent 6.4px) bottom left / 16px 16px no-repeat,
+    linear-gradient(315deg, #8c724c 0px, #463b2d 5.8px, transparent 6.4px) bottom right / 16px 16px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.12) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(18, 15, 12, 0.96) 0%, rgba(7, 6, 8, 0.98) 100%);
+  --panel-gold-shadow:
+    inset 0 0 0 1px rgba(140, 114, 76, 0.68),
+    inset 0 0 0 3px rgba(6, 5, 5, 0.80),
+    inset 0 0 0 3.7px rgba(176, 149, 107, 0.15),
+    inset 0 1px 0 rgba(216, 208, 192, 0.24),
+    0 14px 36px rgba(0, 0, 0, 0.84);
+
+  --panel-crimson-bg:
+    linear-gradient(135deg, #c96f78 0px, #a82430 5.8px, transparent 6.4px) top left / 16px 16px no-repeat,
+    linear-gradient(225deg, #c96f78 0px, #a82430 5.8px, transparent 6.4px) top right / 16px 16px no-repeat,
+    linear-gradient(45deg, #941b28 0px, #420b12 5.8px, transparent 6.4px) bottom left / 16px 16px no-repeat,
+    linear-gradient(315deg, #941b28 0px, #420b12 5.8px, transparent 6.4px) bottom right / 16px 16px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(168, 36, 48, 0.16) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(20, 9, 12, 0.96) 0%, rgba(7, 5, 7, 0.98) 100%);
+  --panel-crimson-shadow:
+    inset 0 0 0 1px rgba(168, 36, 48, 0.68),
+    inset 0 0 0 3px rgba(8, 5, 6, 0.80),
+    inset 0 0 0 3.7px rgba(201, 111, 120, 0.14),
+    inset 0 1px 0 rgba(201, 111, 120, 0.30),
+    0 14px 36px rgba(0, 0, 0, 0.86);
+
+  /* Glows */
+  --glow-cyan: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.86)) drop-shadow(0 0 1px rgba(110, 90, 62, 0.20));
+  --glow-gold: drop-shadow(0 14px 32px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 10px rgba(140, 114, 76, 0.14));
+  --glow-crimson: drop-shadow(0 14px 32px rgba(0, 0, 0, 0.90)) drop-shadow(0 0 14px rgba(168, 36, 48, 0.28));
+
+  /* Medallion & Compass */
+  --medallion-bg:
+    conic-gradient(from 215deg, #8c724c 0deg, #594935 48deg, #231f1a 108deg, #6e5a3e 162deg, #9e835a 212deg, #3d3326 278deg, #1b1815 325deg, #8c724c 360deg);
+  --medallion-shadow:
+    inset 0 0 0 1px rgba(216, 208, 192, 0.22),
+    inset 0 2px 4px rgba(0, 0, 0, 0.85),
+    0 10px 26px rgba(0, 0, 0, 0.92),
+    0 0 0 1px rgba(5, 5, 7, 0.98),
+    0 0 14px rgba(110, 90, 62, 0.14);
+  --medallion-inner-border: rgba(5, 5, 7, 0.90);
+
+  --compass-bg:
+    repeating-conic-gradient(from -2deg, rgba(154, 127, 86, 0.46) 0deg 1.5deg, transparent 1.5deg 15deg),
+    conic-gradient(from 200deg, #8c724c 0deg, #524330 58deg, #1f1a15 124deg, #6e5a3e 186deg, #9a7f56 248deg, #3b3023 308deg, #8c724c 360deg);
+  --compass-ring-line: rgba(110, 90, 62, 0.48);
+  --compass-shadow:
+    inset 0 0 0 2px rgba(5, 5, 7, 0.94),
+    0 0 0 1px rgba(5, 5, 7, 0.98),
+    0 14px 34px rgba(0, 0, 0, 0.92),
+    0 0 18px rgba(110, 90, 62, 0.12);
+
+  /* Altar Command Dock */
+  --altar-bg:
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.10) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(16, 15, 20, 0.96) 0%, rgba(6, 7, 10, 0.97) 56%, #050507 100%);
+  --altar-border-top: rgba(140, 114, 76, 0.50);
+  --altar-border-bottom: rgba(70, 59, 45, 0.52);
+  --altar-top-line: linear-gradient(90deg, transparent 0%, rgba(140, 114, 76, 0.58) 50%, transparent 100%);
+  --altar-shadow:
+    inset 0 1px 0 rgba(176, 149, 107, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.92),
+    inset 0 12px 24px rgba(0, 0, 0, 0.50);
+
+  --altar-btn-bg: linear-gradient(180deg, rgba(22, 21, 26, 0.94) 0%, rgba(8, 8, 12, 0.98) 100%);
+  --altar-btn-border: rgba(110, 90, 62, 0.34);
+  --altar-btn-color: #c8bfb0;
+  --altar-btn-hover-bg: linear-gradient(180deg, rgba(58, 22, 26, 0.92) 0%, rgba(18, 12, 14, 0.96) 100%);
+  --altar-btn-hover-border: rgba(168, 36, 48, 0.72);
+  --altar-btn-hover-color: #e4dcd0;
+
+  --altar-pedestal-bg:
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.14) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(22, 18, 15, 0.98) 0%, #050507 100%);
+  --altar-pedestal-border: rgba(110, 90, 62, 0.62);
+  --altar-pedestal-border-b: rgba(70, 59, 45, 0.48);
+  --altar-pedestal-shadow:
+    inset 0 1px 0 rgba(176, 149, 107, 0.24),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.92),
+    0 -8px 24px rgba(0, 0, 0, 0.76);
+
+  /* Skill pedestal filter hover */
+  --skill-hover-filter: brightness(1.12);
+
+  /* Crest Ribbon & Iron Pills */
+  --crest-bg: linear-gradient(90deg, transparent 0%, rgba(5, 5, 7, 0.80) 18%, rgba(6, 7, 10, 0.92) 50%, rgba(5, 5, 7, 0.80) 82%, transparent 100%);
+  --crest-line: linear-gradient(90deg, transparent 0%, rgba(140, 114, 76, 0.48) 50%, transparent 100%);
+
+  --pill-bg: linear-gradient(180deg, rgba(14, 14, 19, 0.88) 0%, rgba(6, 7, 10, 0.94) 100%);
+  --pill-border: rgba(110, 90, 62, 0.34);
+  --pill-color: #c8bfb0;
+  --pill-hover-bg: linear-gradient(180deg, rgba(46, 20, 23, 0.90) 0%, rgba(16, 11, 13, 0.96) 100%);
+  --pill-hover-border: rgba(168, 36, 48, 0.72);
+  --pill-hover-color: #e4dcd0;
+
+  /* Filigree */
+  --divider-line: rgba(140, 114, 76, 0.62);
+  --divider-left: linear-gradient(90deg, #8c724c, rgba(110, 90, 62, 0.40));
+  --divider-diamond-bg: linear-gradient(135deg, #c9b796 0%, #8c724c 55%, #463b2d 100%);
+  --divider-diamond-shadow: 0 0 6px rgba(140, 114, 76, 0.36);
+
+  /* Title screen & menu rows */
+  --title-bg: radial-gradient(circle at 74% 44%, rgba(112, 100, 84, 0.12) 0%, rgba(26, 22, 19, 0.24) 26%, rgba(5, 5, 7, 0.94) 58%, #040507 90%);
+  --title-fallback-bg:
+    radial-gradient(circle at 76% 36%, rgba(140, 114, 76, 0.06) 0%, transparent 45%),
+    radial-gradient(circle at 18% 82%, rgba(110, 38, 16, 0.08) 0%, transparent 52%);
+  --title-vignette: linear-gradient(94deg, rgba(4, 5, 7, 0.94) 0%, rgba(4, 5, 7, 0.84) 28%, rgba(4, 5, 7, 0.35) 54%, rgba(5, 5, 7, 0.14) 76%, rgba(4, 5, 7, 0.36) 100%);
+  --title-frame-fade:
+    radial-gradient(ellipse 68% 36% at 32% 102%, rgba(110, 38, 16, 0.14) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(4, 5, 7, 0.72) 0%, transparent 20%, transparent 70%, rgba(4, 5, 7, 0.94) 100%);
+  --ember-bg: radial-gradient(circle, #e28640 0%, #b85e24 44%, rgba(92, 28, 12, 0) 78%);
+  --ember-shadow: 0 0 8px rgba(184, 94, 36, 0.48);
+
+  --menu-color: #b4aa9a;
+  --menu-hover-color: #dfd7c8;
+  --menu-hover-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 16px rgba(140, 114, 76, 0.32);
+  --menu-line: linear-gradient(90deg, rgba(140, 114, 76, 0.80) 0%, rgba(110, 90, 62, 0.24) 56%, transparent 100%);
+  --menu-pip: #a82430;
+  --menu-pip-glow: 0 0 10px rgba(168, 36, 48, 0.72);
+  --menu-primary-color: #dfd7c8;
+  --menu-primary-pip: #9a7f56;
+  --menu-primary-pip-glow: 0 0 10px rgba(154, 127, 86, 0.65);
+  --menu-primary-hover-color: #ece4d6;
+  --menu-primary-hover-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 18px rgba(168, 36, 48, 0.44);
+  --menu-crimson-pip: #a82430;
+  --menu-crimson-line: linear-gradient(90deg, rgba(168, 36, 48, 0.92) 0%, rgba(130, 24, 36, 0.28) 58%, transparent 100%);
+
+  /* Buttons */
+  --btn-bg:
+    linear-gradient(135deg, rgba(110, 90, 62, 0.44) 0px, rgba(110, 90, 62, 0.44) 4.8px, transparent 5.4px) top left / 12px 12px no-repeat,
+    linear-gradient(315deg, rgba(70, 59, 45, 0.42) 0px, rgba(70, 59, 45, 0.42) 4.8px, transparent 5.4px) bottom right / 12px 12px no-repeat,
+    linear-gradient(180deg, rgba(20, 20, 25, 0.94) 0%, rgba(9, 9, 13, 0.98) 100%);
+  --btn-border: rgba(110, 90, 62, 0.46);
+  --btn-color: #d8d0c0;
+  --btn-shadow: inset 0 1px 0 rgba(140, 114, 76, 0.14), inset 0 -1px 0 rgba(0, 0, 0, 0.80);
+  --btn-hover-bg:
+    linear-gradient(135deg, #c96f78 0px, #a82430 5px, transparent 5.6px) top left / 12px 12px no-repeat,
+    linear-gradient(315deg, #c96f78 0px, #8c724c 5px, transparent 5.6px) bottom right / 12px 12px no-repeat,
+    linear-gradient(180deg, rgba(58, 22, 26, 0.94) 0%, rgba(20, 12, 14, 0.98) 100%);
+  --btn-hover-border: #a82430;
+  --btn-hover-color: #ece4d6;
+  --btn-hover-shadow: inset 0 1px 0 rgba(201, 111, 120, 0.24), inset 0 0 16px rgba(168, 36, 48, 0.18);
+
+  --btn-primary-bg:
+    linear-gradient(135deg, #c9b796 0px, #8c724c 5.8px, transparent 6.4px) top left / 14px 14px no-repeat,
+    linear-gradient(315deg, #c9b796 0px, #6e5a3e 5.8px, transparent 6.4px) bottom right / 14px 14px no-repeat,
+    linear-gradient(120deg, rgba(255, 255, 255, 0) 20%, rgba(216, 208, 192, 0.18) 50%, rgba(255, 255, 255, 0) 80%),
+    linear-gradient(180deg, #755b38 0%, #3b2c1a 100%);
+  --btn-primary-border: #8c724c;
+  --btn-primary-color: #e4dcd0;
+  --btn-primary-shadow: inset 0 1px 0 rgba(216, 208, 192, 0.30), inset 0 -2px 0 rgba(16, 11, 6, 0.80);
+  --btn-primary-hover-border: #a82430;
+
+  /* Cards, scrim & scrollbars */
+  --card-bg: linear-gradient(180deg, rgba(13, 14, 18, 0.92) 0%, rgba(6, 7, 10, 0.96) 100%);
+  --card-border: rgba(110, 90, 62, 0.30);
+  --card-shadow: inset 0 1px 0 rgba(140, 114, 76, 0.10), inset 0 -1px 0 rgba(0, 0, 0, 0.65);
+
+  --scrim-bg: linear-gradient(90deg, rgba(5, 5, 7, 0.66) 0%, rgba(5, 5, 7, 0.26) 78%, transparent 100%);
+  --scrim-hover-bg: linear-gradient(90deg, rgba(5, 5, 7, 0.84) 0%, rgba(5, 5, 7, 0.46) 84%, transparent 100%);
+
+  --scroll-track: rgba(5, 5, 7, 0.92);
+  --scroll-thumb: linear-gradient(180deg, #6e5a3e 0%, #463b2d 100%);
+  --scroll-thumb-flat: #463b2d;
+  --scroll-thumb-hover: #8c724c;
+
+  /* Style switcher */
+  --switcher-bg: rgba(8, 8, 12, 0.90);
+  --switcher-border: rgba(110, 90, 62, 0.56);
+  --switcher-shadow: 0 8px 24px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(176, 149, 107, 0.16);
+  --switcher-label: #9a7f56;
+  --switcher-dot: #a82430;
+  --switcher-btn-color: #9c9282;
+  --switcher-btn-hover-color: #e4dcd0;
+  --switcher-active-bg: linear-gradient(180deg, #6e5a3e 0%, #3b2f21 100%);
+  --switcher-active-color: #ece4d6;
+  --switcher-active-border: #9a7f56;
+  --switcher-active-shadow: inset 0 1px 0 rgba(216, 208, 192, 0.24), 0 0 10px rgba(140, 114, 76, 0.24);
+
   /* Refined sleek dark-fantasy chamfered corners (6px–8px) */
   --chamfer-sm: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
   --chamfer-md: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
   --chamfer-lg: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
   --chamfer-btn: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * THEME: MANHWA (Sleek Korean LitRPG Webtoon System Glass & Electric Cyan)
+ * ═══════════════════════════════════════════════════════════════════════════ */
+[data-theme="manhwa"] {
+  --font-display: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  --void: #040914;
+  --outline: #040914;
+  --ui-bg: rgba(8, 15, 32, 0.88);
+  --ui-bg-deep: rgba(5, 11, 24, 0.94);
+  --ui-bg-opaque: rgb(8, 15, 32);
+  --slate-dark: #091327;
+  --slate-mid: #10203e;
+
+  --iron-dim: #122848;
+  --iron: #1e426e;
+  --bronze-dim: #154d6e;
+  --bronze: #269ec4;
+  --bronze-bright: #38e8ff;
+  --gold: #38e8ff;
+  --gold-bright: #9df4ff;
+
+  --text-primary: #eef7ff;
+  --text-heading: #f5fbff;
+  --text-secondary: #a2c7e6;
+  --text-muted: #5c83a8;
+
+  --parchment: #eef7ff;
+  --parchment-dim: #a2c7e6;
+
+  --accent-main: #38e8ff;
+  --accent-bright: #9df4ff;
+  --accent-soft: #59c8ff;
+  --accent-dim: #0f4466;
+  --accent-text: #8eeeff;
+
+  --jade: #1b6e9e;
+  --jade-bright: #38e8ff;
+  --jade-deep: #0b2c47;
+
+  --crimson: #b01842;
+  --crimson-bright: #ff3568;
+  --crimson-soft: #ff8fb0;
+
+  --emerald: #126b5c;
+  --emerald-bright: #32d2a0;
+
+  /* Vibrant LitRPG vital ribbons */
+  --vital-hp-start: #9e1638;
+  --vital-hp-end: #ff3568;
+  --vital-hp-edge: #ff9cb8;
+  --vital-mp-start: #0f68a8;
+  --vital-mp-end: #38e8ff;
+  --vital-mp-edge: #ccfaff;
+  --vital-st-start: #126b5c;
+  --vital-st-end: #32d2a0;
+  --vital-st-edge: #a6ffde;
+  --vital-track-bg: linear-gradient(180deg, rgba(4, 12, 26, 0.92) 0%, rgba(10, 22, 46, 0.88) 55%, rgba(4, 12, 26, 0.94) 100%);
+  --vital-track-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.80), inset 0 0 0 1px rgba(56, 232, 255, 0.28), 0 0 10px rgba(56, 232, 255, 0.12);
+  --vital-track-line: rgba(56, 232, 255, 0.56);
+
+  --display-shadow: 0 2px 14px rgba(0, 8, 22, 0.92), 0 0 16px rgba(56, 232, 255, 0.35);
+  --kbd-color: #38e8ff;
+  --eyebrow-color: #38e8ff;
+  --num-badge-color: #041224;
+  --num-badge-bg: linear-gradient(180deg, #6cf0ff 0%, #24b8dc 100%);
+  --num-badge-border: rgba(180, 248, 255, 0.85);
+
+  --grimoire-bg:
+    radial-gradient(ellipse at 50% 0%, rgba(56, 232, 255, 0.14) 0%, transparent 56%),
+    linear-gradient(180deg, rgba(10, 22, 46, 0.90) 0%, rgba(8, 15, 32, 0.90) 60%, rgba(5, 11, 24, 0.94) 100%);
+  --grimoire-border: rgba(56, 232, 255, 0.68);
+  --grimoire-outline: rgba(56, 232, 255, 0.26);
+  --grimoire-corner: #38e8ff;
+  --grimoire-corner-end: #0f68a8;
+  --grimoire-corner-b: #38e8ff;
+  --grimoire-top-line: rgba(56, 232, 255, 0.66);
+  --grimoire-shadow:
+    inset 0 0 0 1px rgba(56, 232, 255, 0.24),
+    inset 0 1px 0 rgba(168, 245, 255, 0.42),
+    inset 0 0 36px rgba(15, 104, 168, 0.20),
+    0 20px 52px rgba(2, 6, 18, 0.88),
+    0 0 24px rgba(56, 232, 255, 0.18);
+
+  --panel-stone-bg:
+    linear-gradient(135deg, rgba(56, 232, 255, 0.72) 0px, rgba(56, 232, 255, 0.72) 5.6px, transparent 6.2px) top left / 14px 14px no-repeat,
+    linear-gradient(225deg, rgba(56, 232, 255, 0.72) 0px, rgba(56, 232, 255, 0.72) 5.6px, transparent 6.2px) top right / 14px 14px no-repeat,
+    linear-gradient(45deg, rgba(38, 158, 196, 0.56) 0px, rgba(38, 158, 196, 0.56) 5.6px, transparent 6.2px) bottom left / 14px 14px no-repeat,
+    linear-gradient(315deg, rgba(38, 158, 196, 0.56) 0px, rgba(38, 158, 196, 0.56) 5.6px, transparent 6.2px) bottom right / 14px 14px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(56, 232, 255, 0.10) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(10, 22, 46, 0.88) 0%, rgba(8, 15, 32, 0.92) 100%);
+  --panel-stone-shadow:
+    inset 0 0 0 1px rgba(56, 232, 255, 0.50),
+    inset 0 1px 0 rgba(168, 245, 255, 0.36),
+    0 0 18px rgba(56, 232, 255, 0.16),
+    0 12px 32px rgba(2, 6, 18, 0.82);
+
+  --panel-sys-bg:
+    linear-gradient(135deg, #38e8ff 0px, #0f68a8 6.4px, transparent 7px) top left / 18px 18px no-repeat,
+    linear-gradient(225deg, #38e8ff 0px, #0f68a8 6.4px, transparent 7px) top right / 18px 18px no-repeat,
+    linear-gradient(45deg, #38e8ff 0px, #0f68a8 6.4px, transparent 7px) bottom left / 18px 18px no-repeat,
+    linear-gradient(315deg, #38e8ff 0px, #0f68a8 6.4px, transparent 7px) bottom right / 18px 18px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(56, 232, 255, 0.16) 0%, transparent 56%),
+    linear-gradient(180deg, rgba(11, 24, 52, 0.90) 0%, rgba(8, 15, 32, 0.94) 100%);
+  --panel-sys-shadow:
+    inset 0 0 0 1px rgba(56, 232, 255, 0.70),
+    inset 0 0 0 3px rgba(4, 9, 20, 0.78),
+    inset 0 0 0 3.7px rgba(56, 232, 255, 0.24),
+    inset 0 1px 0 rgba(190, 248, 255, 0.42),
+    inset 0 0 36px rgba(15, 104, 168, 0.24),
+    0 14px 36px rgba(2, 6, 18, 0.84);
+  --panel-sys-top-line: rgba(56, 232, 255, 0.80);
+  --panel-sys-bottom-line: rgba(56, 232, 255, 0.48);
+
+  --panel-gold-bg:
+    linear-gradient(135deg, #9df4ff 0px, #38e8ff 5.8px, transparent 6.4px) top left / 16px 16px no-repeat,
+    linear-gradient(225deg, #9df4ff 0px, #38e8ff 5.8px, transparent 6.4px) top right / 16px 16px no-repeat,
+    linear-gradient(45deg, #38e8ff 0px, #0f68a8 5.8px, transparent 6.4px) bottom left / 16px 16px no-repeat,
+    linear-gradient(315deg, #38e8ff 0px, #0f68a8 5.8px, transparent 6.4px) bottom right / 16px 16px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(56, 232, 255, 0.20) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(12, 28, 58, 0.92) 0%, rgba(6, 14, 30, 0.96) 100%);
+  --panel-gold-shadow:
+    inset 0 0 0 1px rgba(56, 232, 255, 0.78),
+    inset 0 0 0 3px rgba(4, 10, 22, 0.78),
+    inset 0 0 0 3.7px rgba(157, 244, 255, 0.24),
+    inset 0 1px 0 rgba(220, 250, 255, 0.45),
+    0 14px 36px rgba(2, 6, 18, 0.86);
+
+  --panel-crimson-bg:
+    linear-gradient(135deg, #ff9cb8 0px, #ff3568 5.8px, transparent 6.4px) top left / 16px 16px no-repeat,
+    linear-gradient(225deg, #ff9cb8 0px, #ff3568 5.8px, transparent 6.4px) top right / 16px 16px no-repeat,
+    linear-gradient(45deg, #ff3568 0px, #7a102c 5.8px, transparent 6.4px) bottom left / 16px 16px no-repeat,
+    linear-gradient(315deg, #ff3568 0px, #7a102c 5.8px, transparent 6.4px) bottom right / 16px 16px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(255, 53, 104, 0.22) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(32, 10, 28, 0.92) 0%, rgba(12, 8, 22, 0.96) 100%);
+  --panel-crimson-shadow:
+    inset 0 0 0 1px rgba(255, 53, 104, 0.78),
+    inset 0 0 0 3px rgba(12, 6, 18, 0.78),
+    inset 0 0 0 3.7px rgba(255, 156, 184, 0.20),
+    0 14px 36px rgba(2, 4, 14, 0.88);
+
+  --glow-cyan: drop-shadow(0 12px 28px rgba(2, 6, 18, 0.86)) drop-shadow(0 0 16px rgba(56, 232, 255, 0.30));
+  --glow-gold: drop-shadow(0 14px 32px rgba(2, 6, 18, 0.88)) drop-shadow(0 0 18px rgba(56, 232, 255, 0.36));
+  --glow-crimson: drop-shadow(0 14px 32px rgba(2, 6, 18, 0.90)) drop-shadow(0 0 18px rgba(255, 53, 104, 0.44));
+
+  --medallion-bg:
+    conic-gradient(from 215deg, #38e8ff 0deg, #0f68a8 56deg, #071933 116deg, #38e8ff 172deg, #9df4ff 216deg, #0e4a7a 280deg, #06152b 326deg, #38e8ff 360deg);
+  --medallion-shadow:
+    inset 0 0 0 1px rgba(220, 250, 255, 0.45),
+    0 10px 26px rgba(2, 6, 18, 0.90),
+    0 0 22px rgba(56, 232, 255, 0.40);
+  --medallion-inner-border: rgba(8, 22, 44, 0.85);
+
+  --compass-bg:
+    repeating-conic-gradient(from -2deg, rgba(56, 232, 255, 0.65) 0deg 1.5deg, transparent 1.5deg 15deg),
+    conic-gradient(from 200deg, #38e8ff 0deg, #0f68a8 64deg, #06152b 128deg, #38e8ff 190deg, #9df4ff 252deg, #0c3d69 312deg, #38e8ff 360deg);
+  --compass-ring-line: rgba(56, 232, 255, 0.65);
+  --compass-shadow:
+    inset 0 0 0 2px rgba(5, 12, 28, 0.92),
+    0 0 0 1px rgba(56, 232, 255, 0.45),
+    0 14px 34px rgba(2, 6, 18, 0.90),
+    0 0 24px rgba(56, 232, 255, 0.34);
+
+  --altar-bg:
+    radial-gradient(ellipse at 50% 0%, rgba(56, 232, 255, 0.18) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(12, 28, 56, 0.90) 0%, rgba(8, 15, 32, 0.94) 56%, rgba(4, 9, 22, 0.98) 100%);
+  --altar-border-top: rgba(56, 232, 255, 0.72);
+  --altar-border-bottom: rgba(56, 232, 255, 0.36);
+  --altar-top-line: linear-gradient(90deg, transparent 0%, rgba(56, 232, 255, 0.92) 50%, transparent 100%);
+  --altar-shadow:
+    inset 0 1px 0 rgba(180, 248, 255, 0.38),
+    inset 0 12px 24px rgba(15, 104, 168, 0.22),
+    0 0 22px rgba(56, 232, 255, 0.18);
+
+  --altar-btn-bg: linear-gradient(180deg, rgba(15, 36, 68, 0.88) 0%, rgba(7, 16, 36, 0.94) 100%);
+  --altar-btn-border: rgba(56, 232, 255, 0.42);
+  --altar-btn-color: #dcf2ff;
+  --altar-btn-hover-bg: linear-gradient(180deg, rgba(22, 82, 128, 0.92) 0%, rgba(10, 32, 62, 0.96) 100%);
+  --altar-btn-hover-border: #38e8ff;
+  --altar-btn-hover-color: #ffffff;
+
+  --altar-pedestal-bg:
+    radial-gradient(ellipse at 50% 0%, rgba(56, 232, 255, 0.24) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(14, 34, 68, 0.94) 0%, rgba(5, 12, 26, 0.98) 100%);
+  --altar-pedestal-border: rgba(56, 232, 255, 0.78);
+  --altar-pedestal-border-b: rgba(56, 232, 255, 0.36);
+  --altar-pedestal-shadow:
+    inset 0 1px 0 rgba(190, 248, 255, 0.45),
+    0 -8px 26px rgba(56, 232, 255, 0.20),
+    0 0 18px rgba(56, 232, 255, 0.18);
+
+  --skill-hover-filter: brightness(1.18) drop-shadow(0 0 10px rgba(56, 232, 255, 0.55));
+
+  --crest-bg: linear-gradient(90deg, transparent 0%, rgba(6, 15, 34, 0.80) 18%, rgba(8, 15, 32, 0.92) 50%, rgba(6, 15, 34, 0.80) 82%, transparent 100%);
+  --crest-line: linear-gradient(90deg, transparent 0%, rgba(56, 232, 255, 0.72) 50%, transparent 100%);
+
+  --pill-bg: linear-gradient(180deg, rgba(14, 30, 60, 0.86) 0%, rgba(8, 15, 32, 0.92) 100%);
+  --pill-border: rgba(56, 232, 255, 0.44);
+  --pill-color: #dcefff;
+  --pill-hover-bg: linear-gradient(180deg, rgba(24, 78, 122, 0.92) 0%, rgba(10, 32, 62, 0.96) 100%);
+  --pill-hover-border: #38e8ff;
+  --pill-hover-color: #ffffff;
+
+  --divider-line: rgba(56, 232, 255, 0.72);
+  --divider-left: linear-gradient(90deg, #38e8ff, rgba(56, 232, 255, 0.36));
+  --divider-diamond-bg: linear-gradient(135deg, #d8fbff 0%, #38e8ff 55%, #0f68a8 100%);
+  --divider-diamond-shadow: 0 0 10px rgba(56, 232, 255, 0.78);
+
+  --title-bg: radial-gradient(circle at 74% 44%, rgba(56, 232, 255, 0.14) 0%, rgba(15, 42, 82, 0.34) 28%, rgba(5, 11, 24, 0.94) 60%, #040914 92%);
+  --title-fallback-bg:
+    radial-gradient(circle at 76% 36%, rgba(56, 232, 255, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 18% 82%, rgba(255, 53, 104, 0.10) 0%, transparent 52%);
+  --title-vignette: linear-gradient(94deg, rgba(4, 9, 22, 0.92) 0%, rgba(6, 14, 30, 0.80) 28%, rgba(8, 15, 32, 0.30) 56%, rgba(6, 15, 34, 0.12) 78%, rgba(4, 9, 22, 0.32) 100%);
+  --title-frame-fade:
+    radial-gradient(ellipse 68% 36% at 32% 102%, rgba(15, 104, 168, 0.22) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(4, 9, 22, 0.68) 0%, transparent 20%, transparent 70%, rgba(4, 9, 22, 0.92) 100%);
+  --ember-bg: radial-gradient(circle, #d4fbff 0%, #38e8ff 44%, rgba(15, 104, 168, 0) 78%);
+  --ember-shadow: 0 0 10px rgba(56, 232, 255, 0.72);
+
+  --menu-color: #9ec4e6;
+  --menu-hover-color: #eef7ff;
+  --menu-hover-shadow: 0 2px 14px rgba(0, 12, 28, 0.95), 0 0 18px rgba(56, 232, 255, 0.62);
+  --menu-line: linear-gradient(90deg, rgba(56, 232, 255, 0.92) 0%, rgba(56, 232, 255, 0.28) 58%, transparent 100%);
+  --menu-pip: #38e8ff;
+  --menu-pip-glow: 0 0 12px rgba(56, 232, 255, 0.92);
+  --menu-primary-color: #eef7ff;
+  --menu-primary-pip: #38e8ff;
+  --menu-primary-pip-glow: 0 0 12px rgba(56, 232, 255, 0.92);
+  --menu-primary-hover-color: #ffffff;
+  --menu-primary-hover-shadow: 0 2px 14px rgba(0, 12, 28, 0.95), 0 0 22px rgba(56, 232, 255, 0.78);
+  --menu-crimson-pip: #ff3568;
+  --menu-crimson-line: linear-gradient(90deg, rgba(255, 53, 104, 0.92) 0%, rgba(56, 232, 255, 0.42) 58%, transparent 100%);
+
+  --btn-bg:
+    linear-gradient(135deg, rgba(56, 232, 255, 0.68) 0px, rgba(56, 232, 255, 0.68) 4.8px, transparent 5.4px) top left / 12px 12px no-repeat,
+    linear-gradient(315deg, rgba(38, 158, 196, 0.56) 0px, rgba(38, 158, 196, 0.56) 4.8px, transparent 5.4px) bottom right / 12px 12px no-repeat,
+    linear-gradient(180deg, rgba(16, 36, 70, 0.90) 0%, rgba(8, 18, 38, 0.96) 100%);
+  --btn-border: rgba(56, 232, 255, 0.52);
+  --btn-color: #e6f5ff;
+  --btn-shadow: inset 0 1px 0 rgba(180, 248, 255, 0.28), 0 0 10px rgba(56, 232, 255, 0.12);
+  --btn-hover-bg:
+    linear-gradient(135deg, #ccfaff 0px, #38e8ff 5px, transparent 5.6px) top left / 12px 12px no-repeat,
+    linear-gradient(315deg, #ccfaff 0px, #0f68a8 5px, transparent 5.6px) bottom right / 12px 12px no-repeat,
+    linear-gradient(180deg, rgba(24, 92, 144, 0.94) 0%, rgba(10, 34, 68, 0.98) 100%);
+  --btn-hover-border: #38e8ff;
+  --btn-hover-color: #ffffff;
+  --btn-hover-shadow: inset 0 1px 0 rgba(210, 250, 255, 0.45), 0 0 18px rgba(56, 232, 255, 0.34);
+
+  --btn-primary-bg:
+    linear-gradient(135deg, #e0fcff 0px, #38e8ff 5.8px, transparent 6.4px) top left / 14px 14px no-repeat,
+    linear-gradient(315deg, #e0fcff 0px, #0f68a8 5.8px, transparent 6.4px) bottom right / 14px 14px no-repeat,
+    linear-gradient(120deg, rgba(255, 255, 255, 0) 20%, rgba(180, 250, 255, 0.28) 50%, rgba(255, 255, 255, 0) 80%),
+    linear-gradient(180deg, #1b9ec8 0%, #0d4b82 100%);
+  --btn-primary-border: #38e8ff;
+  --btn-primary-color: #f4fcff;
+  --btn-primary-shadow: inset 0 1px 0 rgba(220, 252, 255, 0.50), 0 0 18px rgba(56, 232, 255, 0.34);
+  --btn-primary-hover-border: #b8f6ff;
+
+  --card-bg: linear-gradient(180deg, rgba(12, 26, 52, 0.88) 0%, rgba(7, 15, 32, 0.94) 100%);
+  --card-border: rgba(56, 232, 255, 0.32);
+  --card-shadow: inset 0 1px 0 rgba(168, 245, 255, 0.16), 0 0 10px rgba(15, 104, 168, 0.12);
+
+  --scrim-bg: linear-gradient(90deg, rgba(6, 14, 30, 0.72) 0%, rgba(8, 15, 32, 0.28) 78%, transparent 100%);
+  --scrim-hover-bg: linear-gradient(90deg, rgba(6, 14, 30, 0.88) 0%, rgba(8, 15, 32, 0.48) 84%, transparent 100%);
+
+  --scroll-track: rgba(5, 11, 24, 0.92);
+  --scroll-thumb: linear-gradient(180deg, #38e8ff 0%, #0f68a8 100%);
+  --scroll-thumb-flat: #1d86b8;
+  --scroll-thumb-hover: #7df0ff;
+
+  --switcher-bg: rgba(8, 15, 32, 0.88);
+  --switcher-border: rgba(56, 232, 255, 0.62);
+  --switcher-shadow: 0 8px 24px rgba(2, 6, 18, 0.82), 0 0 16px rgba(56, 232, 255, 0.22);
+  --switcher-label: #38e8ff;
+  --switcher-dot: #38e8ff;
+  --switcher-btn-color: #9ec4e6;
+  --switcher-btn-hover-color: #ffffff;
+  --switcher-active-bg: linear-gradient(180deg, #1b9ec8 0%, #0e4c82 100%);
+  --switcher-active-color: #f4fcff;
+  --switcher-active-border: #6cf0ff;
+  --switcher-active-shadow: inset 0 1px 0 rgba(210, 250, 255, 0.45), 0 0 14px rgba(56, 232, 255, 0.48);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * THEME: PIXEL (Warm Medieval Dark-Fantasy Oak, Stone & Antique Gold)
+ * ═══════════════════════════════════════════════════════════════════════════ */
+[data-theme="pixel"] {
+  --font-display: 'Philosopher', Georgia, serif;
+  --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  --void: #0e0b08;
+  --outline: #0e0b08;
+  --ui-bg: rgba(24, 20, 16, 0.94);
+  --ui-bg-deep: rgba(18, 14, 10, 0.97);
+  --ui-bg-opaque: rgb(24, 20, 16);
+  --slate-dark: #1d1813;
+  --slate-mid: #2a221b;
+
+  --iron-dim: #3d3124;
+  --iron: #594632;
+  --bronze-dim: #665032;
+  --bronze: #7a603c;
+  --bronze-bright: #c89e4e;
+  --gold: #c89e4e;
+  --gold-bright: #e4bf74;
+
+  --text-primary: #ece0c8;
+  --text-heading: #f5ebd6;
+  --text-secondary: #bfad8c;
+  --text-muted: #8a795c;
+
+  --parchment: #ece0c8;
+  --parchment-dim: #bfad8c;
+
+  --accent-main: #c89e4e;
+  --accent-bright: #e4bf74;
+  --accent-soft: #d1aa5c;
+  --accent-dim: #5c4628;
+  --accent-text: #e8cd92;
+
+  --jade: #336699;
+  --jade-bright: #66a3e0;
+  --jade-deep: #1c4478;
+
+  --crimson: #8a1d24;
+  --crimson-bright: #c4363c;
+  --crimson-soft: #e68282;
+
+  --emerald: #24562a;
+  --emerald-bright: #52a44c;
+
+  /* Classic warm RPG vital ribbons */
+  --vital-hp-start: #6e161d;
+  --vital-hp-end: #c4363c;
+  --vital-hp-edge: #f08a84;
+  --vital-mp-start: #1c4478;
+  --vital-mp-end: #4488cc;
+  --vital-mp-edge: #99ccff;
+  --vital-st-start: #24562a;
+  --vital-st-end: #52a44c;
+  --vital-st-edge: #a4e09e;
+  --vital-track-bg: linear-gradient(180deg, rgba(14, 11, 8, 0.94) 0%, rgba(28, 22, 16, 0.90) 55%, rgba(14, 11, 8, 0.96) 100%);
+  --vital-track-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.90), inset 0 0 0 1px rgba(122, 96, 60, 0.55);
+  --vital-track-line: rgba(200, 158, 78, 0.44);
+
+  --display-shadow: 0 2px 10px rgba(0, 0, 0, 0.92), 0 0 10px rgba(200, 158, 78, 0.22);
+  --kbd-color: #d8b264;
+  --eyebrow-color: #c89e4e;
+  --num-badge-color: #f5ebd6;
+  --num-badge-bg: linear-gradient(180deg, #7a603c 0%, #3f311f 100%);
+  --num-badge-border: #c89e4e;
+
+  --grimoire-bg:
+    radial-gradient(ellipse at 50% 0%, rgba(200, 158, 78, 0.12) 0%, transparent 58%),
+    linear-gradient(180deg, rgba(36, 29, 22, 0.95) 0%, rgba(24, 20, 16, 0.95) 60%, rgba(18, 14, 10, 0.97) 100%);
+  --grimoire-border: #7a603c;
+  --grimoire-outline: rgba(200, 158, 78, 0.34);
+  --grimoire-corner: #c89e4e;
+  --grimoire-corner-end: #5c4628;
+  --grimoire-corner-b: #a8803c;
+  --grimoire-top-line: rgba(200, 158, 78, 0.48);
+  --grimoire-shadow:
+    inset 0 0 0 1px rgba(200, 158, 78, 0.20),
+    inset 0 1px 0 rgba(236, 224, 200, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.85),
+    inset 0 0 38px rgba(0, 0, 0, 0.56),
+    0 20px 52px rgba(0, 0, 0, 0.86);
+
+  --panel-stone-bg:
+    linear-gradient(135deg, rgba(200, 158, 78, 0.62) 0px, rgba(200, 158, 78, 0.62) 5.6px, transparent 6.2px) top left / 14px 14px no-repeat,
+    linear-gradient(225deg, rgba(200, 158, 78, 0.62) 0px, rgba(200, 158, 78, 0.62) 5.6px, transparent 6.2px) top right / 14px 14px no-repeat,
+    linear-gradient(45deg, rgba(122, 96, 60, 0.58) 0px, rgba(122, 96, 60, 0.58) 5.6px, transparent 6.2px) bottom left / 14px 14px no-repeat,
+    linear-gradient(315deg, rgba(122, 96, 60, 0.58) 0px, rgba(122, 96, 60, 0.58) 5.6px, transparent 6.2px) bottom right / 14px 14px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(200, 158, 78, 0.08) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(34, 27, 21, 0.94) 0%, rgba(24, 20, 16, 0.96) 100%);
+  --panel-stone-shadow:
+    inset 0 0 0 1px rgba(122, 96, 60, 0.72),
+    inset 0 1px 0 rgba(236, 224, 200, 0.20),
+    inset 0 -1px 0 rgba(78, 59, 34, 0.36),
+    0 12px 32px rgba(0, 0, 0, 0.78);
+
+  --panel-sys-bg:
+    linear-gradient(135deg, #c89e4e 0px, #5c4628 6.4px, transparent 7px) top left / 18px 18px no-repeat,
+    linear-gradient(225deg, #c89e4e 0px, #5c4628 6.4px, transparent 7px) top right / 18px 18px no-repeat,
+    linear-gradient(45deg, #a8803c 0px, #5c4628 6.4px, transparent 7px) bottom left / 18px 18px no-repeat,
+    linear-gradient(315deg, #a8803c 0px, #5c4628 6.4px, transparent 7px) bottom right / 18px 18px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(200, 158, 78, 0.12) 0%, transparent 56%),
+    linear-gradient(180deg, rgba(38, 30, 22, 0.95) 0%, rgba(24, 20, 16, 0.97) 100%);
+  --panel-sys-shadow:
+    inset 0 0 0 1px #7a603c,
+    inset 0 0 0 3px rgba(14, 11, 8, 0.85),
+    inset 0 0 0 3.7px rgba(200, 158, 78, 0.28),
+    inset 0 1px 0 rgba(236, 224, 200, 0.26),
+    inset 0 0 30px rgba(0, 0, 0, 0.48),
+    0 14px 36px rgba(0, 0, 0, 0.82);
+  --panel-sys-top-line: rgba(200, 158, 78, 0.68);
+  --panel-sys-bottom-line: rgba(122, 96, 60, 0.54);
+
+  --panel-gold-bg:
+    linear-gradient(135deg, #e4bf74 0px, #c89e4e 5.8px, transparent 6.4px) top left / 16px 16px no-repeat,
+    linear-gradient(225deg, #e4bf74 0px, #c89e4e 5.8px, transparent 6.4px) top right / 16px 16px no-repeat,
+    linear-gradient(45deg, #c89e4e 0px, #5c4628 5.8px, transparent 6.4px) bottom left / 16px 16px no-repeat,
+    linear-gradient(315deg, #c89e4e 0px, #5c4628 5.8px, transparent 6.4px) bottom right / 16px 16px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(200, 158, 78, 0.18) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(44, 34, 22, 0.96) 0%, rgba(24, 18, 12, 0.98) 100%);
+  --panel-gold-shadow:
+    inset 0 0 0 1px #c89e4e,
+    inset 0 0 0 3px rgba(18, 14, 10, 0.82),
+    inset 0 0 0 3.7px rgba(228, 191, 116, 0.24),
+    0 14px 36px rgba(0, 0, 0, 0.84);
+
+  --panel-crimson-bg:
+    linear-gradient(135deg, #f08a84 0px, #c4363c 5.8px, transparent 6.4px) top left / 16px 16px no-repeat,
+    linear-gradient(225deg, #f08a84 0px, #c4363c 5.8px, transparent 6.4px) top right / 16px 16px no-repeat,
+    linear-gradient(45deg, #c4363c 0px, #541418 5.8px, transparent 6.4px) bottom left / 16px 16px no-repeat,
+    linear-gradient(315deg, #c4363c 0px, #541418 5.8px, transparent 6.4px) bottom right / 16px 16px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(196, 54, 60, 0.18) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(40, 20, 18, 0.96) 0%, rgba(22, 12, 10, 0.98) 100%);
+  --panel-crimson-shadow:
+    inset 0 0 0 1px #c4363c,
+    inset 0 0 0 3px rgba(18, 10, 8, 0.80),
+    0 14px 36px rgba(0, 0, 0, 0.84);
+
+  --glow-cyan: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 8px rgba(200, 158, 78, 0.16));
+  --glow-gold: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.86)) drop-shadow(0 0 12px rgba(200, 158, 78, 0.24));
+  --glow-crimson: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 14px rgba(196, 54, 60, 0.34));
+
+  --medallion-bg:
+    conic-gradient(from 215deg, #c89e4e 0deg, #7a603c 52deg, #3b2d1d 112deg, #a8803c 168deg, #e4bf74 218deg, #5c4628 282deg, #2c2115 326deg, #c89e4e 360deg);
+  --medallion-shadow:
+    inset 0 0 0 1px rgba(236, 224, 200, 0.32),
+    0 10px 26px rgba(0, 0, 0, 0.90),
+    0 0 14px rgba(200, 158, 78, 0.24);
+  --medallion-inner-border: rgba(20, 15, 10, 0.92);
+
+  --compass-bg:
+    repeating-conic-gradient(from -2deg, rgba(228, 191, 116, 0.56) 0deg 1.5deg, transparent 1.5deg 15deg),
+    conic-gradient(from 200deg, #c89e4e 0deg, #7a603c 60deg, #3b2d1d 126deg, #a8803c 188deg, #e4bf74 250deg, #5c4628 310deg, #c89e4e 360deg);
+  --compass-ring-line: rgba(200, 158, 78, 0.62);
+  --compass-shadow:
+    inset 0 0 0 2px rgba(18, 14, 10, 0.92),
+    0 0 0 1px rgba(24, 18, 12, 0.98),
+    0 14px 34px rgba(0, 0, 0, 0.90),
+    0 0 16px rgba(200, 158, 78, 0.20);
+
+  --altar-bg:
+    radial-gradient(ellipse at 50% 0%, rgba(200, 158, 78, 0.14) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(38, 30, 22, 0.96) 0%, rgba(24, 20, 16, 0.97) 56%, #14100c 100%);
+  --altar-border-top: #c89e4e;
+  --altar-border-bottom: #7a603c;
+  --altar-top-line: linear-gradient(90deg, transparent 0%, rgba(228, 191, 116, 0.72) 50%, transparent 100%);
+  --altar-shadow:
+    inset 0 1px 0 rgba(236, 224, 200, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.90),
+    inset 0 12px 24px rgba(0, 0, 0, 0.42);
+
+  --altar-btn-bg: linear-gradient(180deg, rgba(46, 36, 26, 0.94) 0%, rgba(24, 19, 14, 0.98) 100%);
+  --altar-btn-border: rgba(122, 96, 60, 0.72);
+  --altar-btn-color: #ece0c8;
+  --altar-btn-hover-bg: linear-gradient(180deg, rgba(102, 72, 34, 0.94) 0%, rgba(52, 36, 18, 0.98) 100%);
+  --altar-btn-hover-border: #e4bf74;
+  --altar-btn-hover-color: #fff6e4;
+
+  --altar-pedestal-bg:
+    radial-gradient(ellipse at 50% 0%, rgba(200, 158, 78, 0.20) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(42, 33, 24, 0.98) 0%, #16120d 100%);
+  --altar-pedestal-border: #c89e4e;
+  --altar-pedestal-border-b: #7a603c;
+  --altar-pedestal-shadow:
+    inset 0 1px 0 rgba(236, 224, 200, 0.28),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.85),
+    0 -8px 24px rgba(0, 0, 0, 0.70);
+
+  --skill-hover-filter: brightness(1.14);
+
+  --crest-bg: linear-gradient(90deg, transparent 0%, rgba(20, 16, 12, 0.82) 18%, rgba(28, 22, 16, 0.94) 50%, rgba(20, 16, 12, 0.82) 82%, transparent 100%);
+  --crest-line: linear-gradient(90deg, transparent 0%, rgba(200, 158, 78, 0.64) 50%, transparent 100%);
+
+  --pill-bg: linear-gradient(180deg, rgba(42, 33, 24, 0.92) 0%, rgba(24, 20, 16, 0.96) 100%);
+  --pill-border: #7a603c;
+  --pill-color: #ece0c8;
+  --pill-hover-bg: linear-gradient(180deg, rgba(92, 66, 32, 0.94) 0%, rgba(44, 32, 16, 0.98) 100%);
+  --pill-hover-border: #c89e4e;
+  --pill-hover-color: #fff6e4;
+
+  --divider-line: rgba(200, 158, 78, 0.68);
+  --divider-left: linear-gradient(90deg, #c89e4e, rgba(122, 96, 60, 0.44));
+  --divider-diamond-bg: linear-gradient(135deg, #f5ebd6 0%, #c89e4e 55%, #5c4628 100%);
+  --divider-diamond-shadow: 0 0 8px rgba(200, 158, 78, 0.48);
+
+  --title-bg: radial-gradient(circle at 72% 42%, rgba(200, 132, 54, 0.18) 0%, rgba(76, 48, 24, 0.30) 28%, rgba(20, 15, 11, 0.94) 62%, #0e0b08 94%);
+  --title-fallback-bg:
+    radial-gradient(ellipse 42% 68% at 74% 58%, rgba(214, 136, 52, 0.22) 0%, rgba(128, 74, 28, 0.12) 40%, transparent 72%),
+    radial-gradient(ellipse 26% 52% at 62% 72%, rgba(196, 98, 34, 0.16) 0%, transparent 65%),
+    radial-gradient(ellipse 26% 52% at 86% 72%, rgba(196, 98, 34, 0.14) 0%, transparent 65%),
+    radial-gradient(circle at 18% 82%, rgba(122, 74, 28, 0.16) 0%, transparent 52%),
+    repeating-linear-gradient(180deg, rgba(255, 224, 168, 0.015) 0px, rgba(255, 224, 168, 0.015) 2px, transparent 2px, transparent 22px);
+  --title-vignette: linear-gradient(94deg, rgba(16, 12, 8, 0.92) 0%, rgba(20, 15, 10, 0.78) 30%, rgba(24, 18, 12, 0.30) 56%, rgba(24, 18, 12, 0.12) 78%, rgba(16, 12, 8, 0.36) 100%);
+  --title-frame-fade:
+    radial-gradient(ellipse 68% 36% at 32% 102%, rgba(168, 92, 28, 0.18) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(16, 12, 8, 0.68) 0%, transparent 20%, transparent 70%, rgba(16, 12, 8, 0.92) 100%);
+  --ember-bg: radial-gradient(circle, #ffd580 0%, #e08230 44%, rgba(122, 46, 12, 0) 78%);
+  --ember-shadow: 0 0 8px rgba(224, 130, 48, 0.56);
+
+  --menu-color: #d6c5a4;
+  --menu-hover-color: #fff3da;
+  --menu-hover-shadow: 0 2px 12px rgba(0, 0, 0, 0.96), 0 0 14px rgba(200, 158, 78, 0.42);
+  --menu-line: linear-gradient(90deg, rgba(200, 158, 78, 0.88) 0%, rgba(122, 96, 60, 0.32) 56%, transparent 100%);
+  --menu-pip: #c4363c;
+  --menu-pip-glow: 0 0 10px rgba(196, 54, 60, 0.78);
+  --menu-primary-color: #f5ebd6;
+  --menu-primary-pip: #c89e4e;
+  --menu-primary-pip-glow: 0 0 10px rgba(200, 158, 78, 0.72);
+  --menu-primary-hover-color: #fff8ea;
+  --menu-primary-hover-shadow: 0 2px 14px rgba(0, 0, 0, 0.96), 0 0 18px rgba(200, 158, 78, 0.52);
+  --menu-crimson-pip: #c4363c;
+  --menu-crimson-line: linear-gradient(90deg, rgba(196, 54, 60, 0.90) 0%, rgba(200, 158, 78, 0.32) 58%, transparent 100%);
+
+  --btn-bg:
+    linear-gradient(135deg, rgba(200, 158, 78, 0.56) 0px, rgba(200, 158, 78, 0.56) 4.8px, transparent 5.4px) top left / 12px 12px no-repeat,
+    linear-gradient(315deg, rgba(122, 96, 60, 0.52) 0px, rgba(122, 96, 60, 0.52) 4.8px, transparent 5.4px) bottom right / 12px 12px no-repeat,
+    linear-gradient(180deg, rgba(44, 34, 24, 0.95) 0%, rgba(24, 19, 14, 0.98) 100%);
+  --btn-border: #7a603c;
+  --btn-color: #ece0c8;
+  --btn-shadow: inset 0 1px 0 rgba(236, 224, 200, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.75);
+  --btn-hover-bg:
+    linear-gradient(135deg, #f5ebd6 0px, #c89e4e 5px, transparent 5.6px) top left / 12px 12px no-repeat,
+    linear-gradient(315deg, #f5ebd6 0px, #7a603c 5px, transparent 5.6px) bottom right / 12px 12px no-repeat,
+    linear-gradient(180deg, rgba(96, 70, 34, 0.95) 0%, rgba(46, 32, 16, 0.98) 100%);
+  --btn-hover-border: #c89e4e;
+  --btn-hover-color: #fff6e4;
+  --btn-hover-shadow: inset 0 1px 0 rgba(245, 235, 214, 0.28), inset 0 0 14px rgba(200, 158, 78, 0.22);
+
+  --btn-primary-bg:
+    linear-gradient(135deg, #f5ebd6 0px, #c89e4e 5.8px, transparent 6.4px) top left / 14px 14px no-repeat,
+    linear-gradient(315deg, #f5ebd6 0px, #7a603c 5.8px, transparent 6.4px) bottom right / 14px 14px no-repeat,
+    linear-gradient(120deg, rgba(255, 255, 255, 0) 20%, rgba(245, 235, 214, 0.22) 50%, rgba(255, 255, 255, 0) 80%),
+    linear-gradient(180deg, #9c7638 0%, #563e1c 100%);
+  --btn-primary-border: #c89e4e;
+  --btn-primary-color: #fff6e4;
+  --btn-primary-shadow: inset 0 1px 0 rgba(245, 235, 214, 0.34), inset 0 -2px 0 rgba(28, 18, 8, 0.78);
+  --btn-primary-hover-border: #f0d088;
+
+  --card-bg: linear-gradient(180deg, rgba(34, 27, 21, 0.92) 0%, rgba(22, 17, 13, 0.96) 100%);
+  --card-border: rgba(122, 96, 60, 0.56);
+  --card-shadow: inset 0 1px 0 rgba(236, 224, 200, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.58);
+
+  --scrim-bg: linear-gradient(90deg, rgba(20, 15, 11, 0.74) 0%, rgba(24, 19, 14, 0.32) 78%, transparent 100%);
+  --scrim-hover-bg: linear-gradient(90deg, rgba(20, 15, 11, 0.88) 0%, rgba(24, 19, 14, 0.52) 84%, transparent 100%);
+
+  --scroll-track: rgba(18, 14, 10, 0.92);
+  --scroll-thumb: linear-gradient(180deg, #c89e4e 0%, #7a603c 100%);
+  --scroll-thumb-flat: #7a603c;
+  --scroll-thumb-hover: #e4bf74;
+
+  --switcher-bg: rgba(24, 20, 16, 0.94);
+  --switcher-border: #7a603c;
+  --switcher-shadow: 0 8px 24px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(228, 191, 116, 0.22);
+  --switcher-label: #c89e4e;
+  --switcher-dot: #c89e4e;
+  --switcher-btn-color: #bfad8c;
+  --switcher-btn-hover-color: #fff6e4;
+  --switcher-active-bg: linear-gradient(180deg, #9c7638 0%, #563e1c 100%);
+  --switcher-active-color: #fff6e4;
+  --switcher-active-border: #e4bf74;
+  --switcher-active-shadow: inset 0 1px 0 rgba(245, 235, 214, 0.32), 0 0 10px rgba(200, 158, 78, 0.30);
 }
 
 * {
@@ -70,13 +898,13 @@ button, input, textarea {
   font-family: var(--font-ui);
 }
 
-/* Engraved gothic serif display typography */
+/* Display typography */
 .font-pixel,
 .font-display {
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: 0.06em;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.94), 0 0 10px rgba(140, 114, 76, 0.12);
+  text-shadow: var(--display-shadow);
 }
 
 /* Clean tabular geometric UI typography */
@@ -93,6 +921,15 @@ button, input, textarea {
   backface-visibility: hidden;
 }
 
+[data-theme="manhwa"] .manhwa-art {
+  image-rendering: auto;
+}
+
+[data-theme="pixel"] .manhwa-art {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
 /* Legacy alias kept strictly for tiny low-res dungeon minimap canvases */
 .pixelated {
   image-rendering: pixelated;
@@ -100,7 +937,7 @@ button, input, textarea {
 }
 
 .kbd-key {
-  color: #9a7f56;
+  color: var(--kbd-color);
   font-weight: 700;
   margin-right: 4px;
   font-variant-numeric: tabular-nums;
@@ -117,7 +954,7 @@ button, input, textarea {
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #9a7f56;
+  color: var(--eyebrow-color);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.96);
 }
 
@@ -133,28 +970,108 @@ button, input, textarea {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: #d8d0c0;
-  background: linear-gradient(180deg, #463b2d 0%, #241e17 100%);
-  border: 1px solid rgba(140, 114, 76, 0.56);
+  color: var(--num-badge-color);
+  background: var(--num-badge-bg);
+  border: 1px solid var(--num-badge-border);
   clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
-  box-shadow: inset 0 1px 0 rgba(216, 208, 192, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
   flex-shrink: 0;
 }
 
 /* Atmospheric elevation wrappers for chamfered panels (filter respects clip-path) */
 .sys-glow-cyan {
-  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.86)) drop-shadow(0 0 1px rgba(110, 90, 62, 0.20));
+  filter: var(--glow-cyan);
 }
 .sys-glow-gold {
-  filter: drop-shadow(0 14px 32px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 10px rgba(140, 114, 76, 0.14));
+  filter: var(--glow-gold);
 }
 .sys-glow-crimson {
-  filter: drop-shadow(0 14px 32px rgba(0, 0, 0, 0.90)) drop-shadow(0 0 14px rgba(168, 36, 48, 0.28));
+  filter: var(--glow-crimson);
 }
 
 /* Legacy utility alias */
 .sys-scanlines {
   background-image: linear-gradient(180deg, rgba(140, 114, 76, 0.015) 0%, transparent 100%);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * STYLE SWITCHER PILL BAR
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+.style-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px 4px 9px;
+  background: var(--switcher-bg);
+  border: 1px solid var(--switcher-border);
+  border-radius: 999px;
+  box-shadow: var(--switcher-shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.style-switcher-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--switcher-label);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.style-switcher-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--switcher-dot);
+  box-shadow: 0 0 6px var(--switcher-dot);
+  flex-shrink: 0;
+}
+
+.style-switcher-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.style-switcher-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--switcher-btn-color);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  padding: 5px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.style-switcher-btn:hover {
+  color: var(--switcher-btn-hover-color);
+}
+
+.style-switcher-btn:focus-visible {
+  outline: none;
+  border-color: var(--switcher-active-border);
+}
+
+.style-switcher-btn-active {
+  background: var(--switcher-active-bg);
+  color: var(--switcher-active-color);
+  border-color: var(--switcher-active-border);
+  box-shadow: var(--switcher-active-shadow);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -230,13 +1147,13 @@ button, input, textarea {
   animation: lowHpBorder 1.35s ease-in-out infinite;
 }
 
-/* Smoldering coal-orange drifting ember motes for Title Screen */
+/* Drifting ember / mana motes for Title Screen */
 .ember-mote {
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
-  background: radial-gradient(circle, #e28640 0%, #b85e24 44%, rgba(92, 28, 12, 0) 78%);
-  box-shadow: 0 0 8px rgba(184, 94, 36, 0.48);
+  background: var(--ember-bg);
+  box-shadow: var(--ember-shadow);
   animation-name: emberFloat;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
@@ -244,28 +1161,20 @@ button, input, textarea {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
- * BLACKENED WROUGHT-IRON & TARNISHED COPPER GOTHIC DESIGN SYSTEM
+ * THEME-AWARE DESIGN SYSTEM SURFACES
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-/* Double-ruled pitch-soot obsidian panel with weathered copper corner brackets */
 .grimoire-panel {
   position: relative;
   overflow-x: hidden;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.06) 0%, transparent 58%),
-    linear-gradient(180deg, rgba(11, 11, 15, 0.96) 0%, rgba(6, 7, 10, 0.96) 60%, rgba(5, 5, 7, 0.98) 100%);
-  border: 1px solid rgba(110, 90, 62, 0.62);
-  outline: 1px solid rgba(50, 49, 56, 0.62);
+  background: var(--grimoire-bg);
+  border: 1px solid var(--grimoire-border);
+  outline: 1px solid var(--grimoire-outline);
   outline-offset: -4px;
-  box-shadow:
-    inset 0 0 0 1px rgba(140, 114, 76, 0.12),
-    inset 0 1px 0 rgba(176, 149, 107, 0.18),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.92),
-    inset 0 0 42px rgba(0, 0, 0, 0.72),
-    0 20px 52px rgba(0, 0, 0, 0.88),
-    0 4px 14px rgba(0, 0, 0, 0.78);
+  box-shadow: var(--grimoire-shadow);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .grimoire-panel::before,
@@ -281,46 +1190,31 @@ button, input, textarea {
 .grimoire-panel::before {
   top: -1px;
   background:
-    linear-gradient(90deg, #8c724c 0, #8c724c 14px, transparent 14px) top left / 100% 2px no-repeat,
-    linear-gradient(270deg, #8c724c 0, #8c724c 14px, transparent 14px) top right / 100% 2px no-repeat,
-    linear-gradient(180deg, #8c724c 0, #463b2d 100%) top left / 2px 10px no-repeat,
-    linear-gradient(180deg, #8c724c 0, #463b2d 100%) top right / 2px 10px no-repeat,
-    linear-gradient(90deg, transparent 18%, rgba(140, 114, 76, 0.34) 50%, transparent 82%) top / 100% 1px no-repeat;
+    linear-gradient(90deg, var(--grimoire-corner) 0, var(--grimoire-corner) 14px, transparent 14px) top left / 100% 2px no-repeat,
+    linear-gradient(270deg, var(--grimoire-corner) 0, var(--grimoire-corner) 14px, transparent 14px) top right / 100% 2px no-repeat,
+    linear-gradient(180deg, var(--grimoire-corner) 0, var(--grimoire-corner-end) 100%) top left / 2px 10px no-repeat,
+    linear-gradient(180deg, var(--grimoire-corner) 0, var(--grimoire-corner-end) 100%) top right / 2px 10px no-repeat,
+    linear-gradient(90deg, transparent 18%, var(--grimoire-top-line) 50%, transparent 82%) top / 100% 1px no-repeat;
 }
 
 .grimoire-panel::after {
   bottom: -1px;
   background:
-    linear-gradient(90deg, #6e5a3e 0, #6e5a3e 14px, transparent 14px) bottom left / 100% 2px no-repeat,
-    linear-gradient(270deg, #6e5a3e 0, #6e5a3e 14px, transparent 14px) bottom right / 100% 2px no-repeat,
-    linear-gradient(0deg, #6e5a3e 0, #463b2d 100%) bottom left / 2px 10px no-repeat,
-    linear-gradient(0deg, #6e5a3e 0, #463b2d 100%) bottom right / 2px 10px no-repeat,
-    linear-gradient(90deg, transparent 22%, rgba(110, 90, 62, 0.28) 50%, transparent 78%) bottom / 100% 1px no-repeat;
+    linear-gradient(90deg, var(--grimoire-corner-b) 0, var(--grimoire-corner-b) 14px, transparent 14px) bottom left / 100% 2px no-repeat,
+    linear-gradient(270deg, var(--grimoire-corner-b) 0, var(--grimoire-corner-b) 14px, transparent 14px) bottom right / 100% 2px no-repeat,
+    linear-gradient(0deg, var(--grimoire-corner-b) 0, var(--grimoire-corner-end) 100%) bottom left / 2px 10px no-repeat,
+    linear-gradient(0deg, var(--grimoire-corner-b) 0, var(--grimoire-corner-end) 100%) bottom right / 2px 10px no-repeat,
+    linear-gradient(90deg, transparent 22%, var(--grimoire-top-line) 50%, transparent 78%) bottom / 100% 1px no-repeat;
 }
 
-/* Circular hammered blackened-iron & tarnished antique-copper portrait frame */
+/* Circular portrait medallion frame */
 .medallion-ring {
   position: relative;
   border-radius: 50%;
   padding: 4px;
-  background:
-    conic-gradient(
-      from 215deg,
-      #8c724c 0deg,
-      #594935 48deg,
-      #231f1a 108deg,
-      #6e5a3e 162deg,
-      #9e835a 212deg,
-      #3d3326 278deg,
-      #1b1815 325deg,
-      #8c724c 360deg
-    );
-  box-shadow:
-    inset 0 0 0 1px rgba(216, 208, 192, 0.22),
-    inset 0 2px 4px rgba(0, 0, 0, 0.85),
-    0 10px 26px rgba(0, 0, 0, 0.92),
-    0 0 0 1px rgba(5, 5, 7, 0.98),
-    0 0 14px rgba(110, 90, 62, 0.14);
+  background: var(--medallion-bg);
+  box-shadow: var(--medallion-shadow);
+  transition: background 180ms ease, box-shadow 180ms ease;
 }
 
 .medallion-ring::before {
@@ -328,7 +1222,7 @@ button, input, textarea {
   position: absolute;
   inset: 2px;
   border-radius: 50%;
-  border: 1px solid rgba(5, 5, 7, 0.90);
+  border: 1px solid var(--medallion-inner-border);
   pointer-events: none;
   z-index: 2;
 }
@@ -357,13 +1251,9 @@ button, input, textarea {
   width: 100%;
   height: 15px;
   overflow: hidden;
-  background:
-    linear-gradient(180deg, rgba(4, 4, 6, 0.94) 0%, rgba(11, 11, 15, 0.90) 55%, rgba(4, 4, 6, 0.96) 100%);
+  background: var(--vital-track-bg);
   clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
-  box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.95),
-    inset 0 1px 0 rgba(140, 114, 76, 0.20),
-    inset 0 -1px 0 rgba(70, 59, 45, 0.24);
+  box-shadow: var(--vital-track-shadow);
 }
 
 .vital-ribbon::after {
@@ -373,7 +1263,7 @@ button, input, textarea {
   pointer-events: none;
   background: linear-gradient(
     90deg,
-    rgba(140, 114, 76, 0.30) 0%,
+    var(--vital-track-line) 0%,
     rgba(110, 90, 62, 0.12) 55%,
     rgba(110, 90, 62, 0) 100%
   ) bottom / 100% 1px no-repeat;
@@ -382,7 +1272,7 @@ button, input, textarea {
 .vital-ribbon-fill {
   position: relative;
   height: 100%;
-  transition: width 210ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 210ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms ease;
   overflow: hidden;
 }
 
@@ -393,11 +1283,11 @@ button, input, textarea {
   left: 0;
   right: 0;
   height: 44%;
-  background: linear-gradient(180deg, rgba(216, 208, 192, 0.18) 0%, rgba(216, 208, 192, 0.02) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.02) 100%);
   pointer-events: none;
 }
 
-/* Sculpted bottom-center blackened wrought-iron & copper command altar */
+/* Sculpted bottom-center command altar */
 .altar-dock {
   position: relative;
   display: inline-flex;
@@ -412,18 +1302,14 @@ button, input, textarea {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.10) 0%, transparent 62%),
-    linear-gradient(180deg, rgba(16, 15, 20, 0.96) 0%, rgba(6, 7, 10, 0.97) 56%, #050507 100%);
-  border-top: 1px solid rgba(140, 114, 76, 0.50);
-  border-bottom: 1px solid rgba(70, 59, 45, 0.52);
+  background: var(--altar-bg);
+  border-top: 1px solid var(--altar-border-top);
+  border-bottom: 1px solid var(--altar-border-bottom);
   clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
-  box-shadow:
-    inset 0 1px 0 rgba(176, 149, 107, 0.18),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.92),
-    inset 0 12px 24px rgba(0, 0, 0, 0.50);
+  box-shadow: var(--altar-shadow);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .altar-dock::after {
@@ -434,7 +1320,7 @@ button, input, textarea {
   top: 0;
   height: 1px;
   z-index: 1;
-  background: linear-gradient(90deg, transparent 0%, rgba(140, 114, 76, 0.58) 50%, transparent 100%);
+  background: var(--altar-top-line);
   pointer-events: none;
 }
 
@@ -457,21 +1343,21 @@ button, input, textarea {
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: #c8bfb0;
+  color: var(--altar-btn-color);
   white-space: nowrap;
   cursor: pointer;
-  background: linear-gradient(180deg, rgba(22, 21, 26, 0.94) 0%, rgba(8, 8, 12, 0.98) 100%);
-  border: 1px solid rgba(110, 90, 62, 0.34);
+  background: var(--altar-btn-bg);
+  border: 1px solid var(--altar-btn-border);
   border-radius: 2px;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
-  box-shadow: inset 0 1px 0 rgba(140, 114, 76, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -1px 0 rgba(0, 0, 0, 0.82);
   transition: border-color 140ms ease, color 140ms ease, background 140ms ease, transform 80ms ease;
 }
 
 .altar-btn:hover:not(:disabled) {
-  border-color: rgba(168, 36, 48, 0.72);
-  color: #e4dcd0;
-  background: linear-gradient(180deg, rgba(58, 22, 26, 0.92) 0%, rgba(18, 12, 14, 0.96) 100%);
+  border-color: var(--altar-btn-hover-border);
+  color: var(--altar-btn-hover-color);
+  background: var(--altar-btn-hover-bg);
 }
 
 .altar-btn:active:not(:disabled) {
@@ -486,19 +1372,15 @@ button, input, textarea {
   gap: 8px;
   margin: -15px 12px 0;
   padding: 6px 10px 5px;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.14) 0%, transparent 65%),
-    linear-gradient(180deg, rgba(22, 18, 15, 0.98) 0%, #050507 100%);
-  border: 1px solid rgba(110, 90, 62, 0.62);
-  border-bottom-color: rgba(70, 59, 45, 0.48);
+  background: var(--altar-pedestal-bg);
+  border: 1px solid var(--altar-pedestal-border);
+  border-bottom-color: var(--altar-pedestal-border-b);
   clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%, 0 9px);
-  box-shadow:
-    inset 0 1px 0 rgba(176, 149, 107, 0.24),
-    inset 0 -2px 8px rgba(0, 0, 0, 0.92),
-    0 -8px 24px rgba(0, 0, 0, 0.76);
+  box-shadow: var(--altar-pedestal-shadow);
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 
-/* Raised tarnished-copper active skill medallion inside altar pedestal */
+/* Raised active skill medallion inside altar pedestal */
 .skill-pedestal {
   position: relative;
   width: 52px;
@@ -515,37 +1397,19 @@ button, input, textarea {
 
 .skill-pedestal:hover:not(:disabled) {
   transform: translateY(-2px);
-  filter: brightness(1.12);
+  filter: var(--skill-hover-filter);
 }
 
-/* Circular weathered-copper cartographer's compass minimap frame */
+/* Circular cartographer's compass minimap frame */
 .compass-ring {
   position: relative;
   width: 144px;
   height: 144px;
   border-radius: 50%;
   padding: 6px;
-  background:
-    repeating-conic-gradient(
-      from -2deg,
-      rgba(154, 127, 86, 0.46) 0deg 1.5deg,
-      transparent 1.5deg 15deg
-    ),
-    conic-gradient(
-      from 200deg,
-      #8c724c 0deg,
-      #524330 58deg,
-      #1f1a15 124deg,
-      #6e5a3e 186deg,
-      #9a7f56 248deg,
-      #3b3023 308deg,
-      #8c724c 360deg
-    );
-  box-shadow:
-    inset 0 0 0 2px rgba(5, 5, 7, 0.94),
-    0 0 0 1px rgba(5, 5, 7, 0.98),
-    0 14px 34px rgba(0, 0, 0, 0.92),
-    0 0 18px rgba(110, 90, 62, 0.12);
+  background: var(--compass-bg);
+  box-shadow: var(--compass-shadow);
+  transition: background 180ms ease, box-shadow 180ms ease;
 }
 
 .compass-ring::after {
@@ -553,7 +1417,7 @@ button, input, textarea {
   position: absolute;
   inset: 4px;
   border-radius: 50%;
-  border: 1px solid rgba(110, 90, 62, 0.48);
+  border: 1px solid var(--compass-ring-line);
   pointer-events: none;
   z-index: 3;
 }
@@ -571,28 +1435,28 @@ button, input, textarea {
   content: '';
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(140, 114, 76, 0.62));
+  background: linear-gradient(90deg, transparent, var(--divider-line));
 }
 
 .filigree-divider::after {
-  background: linear-gradient(90deg, rgba(140, 114, 76, 0.62), transparent);
+  background: linear-gradient(90deg, var(--divider-line), transparent);
 }
 
 .filigree-divider-left::before {
   flex: 0 0 38px;
-  background: linear-gradient(90deg, #8c724c, rgba(110, 90, 62, 0.40));
+  background: var(--divider-left);
 }
 
 .filigree-diamond {
   width: 7px;
   height: 7px;
   transform: rotate(45deg);
-  background: linear-gradient(135deg, #c9b796 0%, #8c724c 55%, #463b2d 100%);
-  box-shadow: 0 0 6px rgba(140, 114, 76, 0.36);
+  background: var(--divider-diamond-bg);
+  box-shadow: var(--divider-diamond-shadow);
   flex-shrink: 0;
 }
 
-/* Gothic editorial floating borderless title screen menu row */
+/* Editorial floating borderless title screen menu row */
 .title-menu-row {
   position: relative;
   display: flex;
@@ -609,7 +1473,7 @@ button, input, textarea {
   font-weight: 700;
   letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: #b4aa9a;
+  color: var(--menu-color);
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.98);
   transition: color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1), text-shadow 180ms ease;
 }
@@ -621,7 +1485,7 @@ button, input, textarea {
   right: 0;
   bottom: 0;
   height: 1px;
-  background: linear-gradient(90deg, rgba(140, 114, 76, 0.80) 0%, rgba(110, 90, 62, 0.24) 56%, transparent 100%);
+  background: var(--menu-line);
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
@@ -633,9 +1497,9 @@ button, input, textarea {
   width: 6px;
   height: 6px;
   transform: rotate(45deg) scale(0.5);
-  background: #a82430;
+  background: var(--menu-pip);
   opacity: 0;
-  box-shadow: 0 0 10px rgba(168, 36, 48, 0.72);
+  box-shadow: var(--menu-pip-glow);
   transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
   flex-shrink: 0;
 }
@@ -643,9 +1507,9 @@ button, input, textarea {
 .title-menu-row:hover,
 .title-menu-row:focus-visible {
   outline: none;
-  color: #dfd7c8;
+  color: var(--menu-hover-color);
   transform: translateX(8px);
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 16px rgba(140, 114, 76, 0.32);
+  text-shadow: var(--menu-hover-shadow);
 }
 
 .title-menu-row:hover::before,
@@ -662,13 +1526,13 @@ button, input, textarea {
 
 .title-menu-row-primary {
   font-size: 22px;
-  color: #dfd7c8;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 16px rgba(140, 114, 76, 0.24);
+  color: var(--menu-primary-color);
+  text-shadow: var(--menu-hover-shadow);
 }
 
 .title-menu-row-primary .menu-pip {
-  background: #9a7f56;
-  box-shadow: 0 0 10px rgba(154, 127, 86, 0.65);
+  background: var(--menu-primary-pip);
+  box-shadow: var(--menu-primary-pip-glow);
   opacity: 0.9;
   transform: rotate(45deg) scale(1);
 }
@@ -680,32 +1544,33 @@ button, input, textarea {
 
 .title-menu-row-primary:hover,
 .title-menu-row-primary:focus-visible {
-  color: #ece4d6;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 18px rgba(168, 36, 48, 0.44);
+  color: var(--menu-primary-hover-color);
+  text-shadow: var(--menu-primary-hover-shadow);
 }
 
 .title-menu-row-crimson {
-  color: #dfd7c8;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 18px rgba(168, 36, 48, 0.38);
+  color: var(--menu-primary-color);
+  text-shadow: var(--menu-primary-hover-shadow);
 }
 
 .title-menu-row-crimson .menu-pip {
-  background: #a82430;
-  box-shadow: 0 0 12px rgba(168, 36, 48, 0.85);
+  background: var(--menu-crimson-pip);
+  box-shadow: 0 0 12px var(--menu-crimson-pip);
 }
 
 .title-menu-row-crimson::before {
-  background: linear-gradient(90deg, rgba(168, 36, 48, 0.92) 0%, rgba(130, 24, 36, 0.28) 58%, transparent 100%);
+  background: var(--menu-crimson-line);
 }
 
-/* Top-center gothic location crest ribbon */
+/* Top-center location crest ribbon */
 .crest-ribbon {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   padding: 5px 22px;
-  background: linear-gradient(90deg, transparent 0%, rgba(5, 5, 7, 0.80) 18%, rgba(6, 7, 10, 0.92) 50%, rgba(5, 5, 7, 0.80) 82%, transparent 100%);
+  background: var(--crest-bg);
   position: relative;
+  transition: background 180ms ease;
 }
 
 .crest-ribbon::before,
@@ -716,7 +1581,7 @@ button, input, textarea {
   right: 10%;
   height: 1px;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, rgba(140, 114, 76, 0.48) 50%, transparent 100%);
+  background: var(--crest-line);
 }
 
 .crest-ribbon::before {
@@ -727,7 +1592,7 @@ button, input, textarea {
   bottom: 0;
 }
 
-/* Slim engraved wrought-iron pill under compass ring */
+/* Slim engraved pill under compass ring */
 .iron-pill {
   display: inline-flex;
   align-items: center;
@@ -737,54 +1602,44 @@ button, input, textarea {
   font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 600;
-  color: #c8bfb0;
+  color: var(--pill-color);
   white-space: nowrap;
   cursor: pointer;
-  background: linear-gradient(180deg, rgba(14, 14, 19, 0.88) 0%, rgba(6, 7, 10, 0.94) 100%);
-  border: 1px solid rgba(110, 90, 62, 0.34);
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
   clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
   transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
 }
 
 .iron-pill:hover {
-  border-color: rgba(168, 36, 48, 0.72);
-  color: #e4dcd0;
-  background: linear-gradient(180deg, rgba(46, 20, 23, 0.90) 0%, rgba(16, 11, 13, 0.96) 100%);
+  border-color: var(--pill-hover-border);
+  color: var(--pill-hover-color);
+  background: var(--pill-hover-bg);
 }
 
 /* Borderless bottom-left chronicle scrim */
 .chronicle-scrim {
-  background: linear-gradient(90deg, rgba(5, 5, 7, 0.66) 0%, rgba(5, 5, 7, 0.26) 78%, transparent 100%);
+  background: var(--scrim-bg);
   transition: background 220ms ease;
 }
 
 .chronicle-scrim:hover {
-  background: linear-gradient(90deg, rgba(5, 5, 7, 0.84) 0%, rgba(5, 5, 7, 0.46) 84%, transparent 100%);
+  background: var(--scrim-hover-bg);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
- * EXISTING MODAL & UTILITY CLASSES (PRESERVED FOR Modals & CharacterCreation)
+ * MODAL & UTILITY PANELS
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-/* Primary pitch-soot obsidian glass panel with tarnished copper hairline */
 .panel-stone {
   position: relative;
   clip-path: var(--chamfer-md);
-  background:
-    linear-gradient(135deg, rgba(110, 90, 62, 0.56) 0px, rgba(110, 90, 62, 0.56) 5.6px, transparent 6.2px) top left / 14px 14px no-repeat,
-    linear-gradient(225deg, rgba(110, 90, 62, 0.56) 0px, rgba(110, 90, 62, 0.56) 5.6px, transparent 6.2px) top right / 14px 14px no-repeat,
-    linear-gradient(45deg, rgba(70, 59, 45, 0.52) 0px, rgba(70, 59, 45, 0.52) 5.6px, transparent 6.2px) bottom left / 14px 14px no-repeat,
-    linear-gradient(315deg, rgba(70, 59, 45, 0.52) 0px, rgba(70, 59, 45, 0.52) 5.6px, transparent 6.2px) bottom right / 14px 14px no-repeat,
-    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.04) 0%, transparent 65%),
-    linear-gradient(180deg, rgba(11, 12, 16, 0.94) 0%, rgba(6, 7, 10, 0.96) 100%);
+  background: var(--panel-stone-bg);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  box-shadow:
-    inset 0 0 0 1px rgba(110, 90, 62, 0.42),
-    inset 0 1px 0 rgba(140, 114, 76, 0.24),
-    inset 0 -1px 0 rgba(70, 59, 45, 0.28),
-    0 12px 32px rgba(0, 0, 0, 0.80);
+  box-shadow: var(--panel-stone-shadow);
+  transition: background 180ms ease, box-shadow 180ms ease;
 }
 
 .panel-stone::before {
@@ -793,32 +1648,20 @@ button, input, textarea {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, transparent 10%, rgba(140, 114, 76, 0.38) 50%, transparent 90%) top / 100% 1px no-repeat,
-    linear-gradient(90deg, transparent 18%, rgba(110, 90, 62, 0.26) 50%, transparent 82%) bottom / 100% 1px no-repeat,
-    linear-gradient(180deg, rgba(140, 114, 76, 0.03) 0%, transparent 24%);
+    linear-gradient(90deg, transparent 10%, var(--grimoire-top-line) 50%, transparent 90%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 18%, var(--panel-sys-bottom-line) 50%, transparent 82%) bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, transparent 24%);
 }
 
-/* Engraved blackened-iron & tarnished-copper obsidian modal / system window */
 .panel-system {
   position: relative;
   overflow-x: hidden;
   clip-path: var(--chamfer-lg);
-  background:
-    linear-gradient(135deg, #8c724c 0px, #463b2d 6.4px, transparent 7px) top left / 18px 18px no-repeat,
-    linear-gradient(225deg, #8c724c 0px, #463b2d 6.4px, transparent 7px) top right / 18px 18px no-repeat,
-    linear-gradient(45deg, #6e5a3e 0px, #463b2d 6.4px, transparent 7px) bottom left / 18px 18px no-repeat,
-    linear-gradient(315deg, #6e5a3e 0px, #463b2d 6.4px, transparent 7px) bottom right / 18px 18px no-repeat,
-    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.07) 0%, transparent 56%),
-    linear-gradient(180deg, rgba(11, 12, 16, 0.95) 0%, rgba(6, 7, 10, 0.97) 100%);
+  background: var(--panel-sys-bg);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  box-shadow:
-    inset 0 0 0 1px rgba(110, 90, 62, 0.58),
-    inset 0 0 0 3px rgba(5, 5, 7, 0.85),
-    inset 0 0 0 3.7px rgba(140, 114, 76, 0.14),
-    inset 0 1px 0 rgba(176, 149, 107, 0.24),
-    inset 0 0 34px rgba(0, 0, 0, 0.56),
-    0 14px 36px rgba(0, 0, 0, 0.82);
+  box-shadow: var(--panel-sys-shadow);
+  transition: background 180ms ease, box-shadow 180ms ease;
 }
 
 .panel-system::before {
@@ -827,31 +1670,19 @@ button, input, textarea {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, transparent 6%, rgba(140, 114, 76, 0.52) 50%, transparent 94%) top / 100% 1px no-repeat,
-    linear-gradient(90deg, transparent 14%, rgba(110, 90, 62, 0.34) 50%, transparent 86%) bottom / 100% 1px no-repeat,
-    linear-gradient(180deg, rgba(140, 114, 76, 0.04) 0%, transparent 22%);
+    linear-gradient(90deg, transparent 6%, var(--panel-sys-top-line) 50%, transparent 94%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 14%, var(--panel-sys-bottom-line) 50%, transparent 86%) bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 22%);
 }
 
-/* Tarnished antique-copper alert window */
 .panel-gold {
   position: relative;
   overflow-x: hidden;
   clip-path: var(--chamfer-md);
-  background:
-    linear-gradient(135deg, #b0956b 0px, #8c724c 5.8px, transparent 6.4px) top left / 16px 16px no-repeat,
-    linear-gradient(225deg, #b0956b 0px, #8c724c 5.8px, transparent 6.4px) top right / 16px 16px no-repeat,
-    linear-gradient(45deg, #8c724c 0px, #463b2d 5.8px, transparent 6.4px) bottom left / 16px 16px no-repeat,
-    linear-gradient(315deg, #8c724c 0px, #463b2d 5.8px, transparent 6.4px) bottom right / 16px 16px no-repeat,
-    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.12) 0%, transparent 62%),
-    linear-gradient(180deg, rgba(18, 15, 12, 0.96) 0%, rgba(7, 6, 8, 0.98) 100%);
+  background: var(--panel-gold-bg);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  box-shadow:
-    inset 0 0 0 1px rgba(140, 114, 76, 0.68),
-    inset 0 0 0 3px rgba(6, 5, 5, 0.80),
-    inset 0 0 0 3.7px rgba(176, 149, 107, 0.15),
-    inset 0 1px 0 rgba(216, 208, 192, 0.24),
-    0 14px 36px rgba(0, 0, 0, 0.84);
+  box-shadow: var(--panel-gold-shadow);
 }
 
 .panel-gold::before {
@@ -860,31 +1691,19 @@ button, input, textarea {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, transparent 8%, rgba(176, 149, 107, 0.56) 50%, transparent 92%) top / 100% 1px no-repeat,
-    linear-gradient(90deg, transparent 16%, rgba(110, 90, 62, 0.36) 50%, transparent 84%) bottom / 100% 1px no-repeat,
-    linear-gradient(180deg, rgba(140, 114, 76, 0.06) 0%, transparent 24%);
+    linear-gradient(90deg, transparent 8%, var(--panel-sys-top-line) 50%, transparent 92%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 16%, var(--panel-sys-bottom-line) 50%, transparent 84%) bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, transparent 24%);
 }
 
-/* Deep dried-blood crimson danger / boss / death window */
 .panel-crimson {
   position: relative;
   overflow-x: hidden;
   clip-path: var(--chamfer-md);
-  background:
-    linear-gradient(135deg, #c96f78 0px, #a82430 5.8px, transparent 6.4px) top left / 16px 16px no-repeat,
-    linear-gradient(225deg, #c96f78 0px, #a82430 5.8px, transparent 6.4px) top right / 16px 16px no-repeat,
-    linear-gradient(45deg, #941b28 0px, #420b12 5.8px, transparent 6.4px) bottom left / 16px 16px no-repeat,
-    linear-gradient(315deg, #941b28 0px, #420b12 5.8px, transparent 6.4px) bottom right / 16px 16px no-repeat,
-    radial-gradient(ellipse at 50% 0%, rgba(168, 36, 48, 0.16) 0%, transparent 60%),
-    linear-gradient(180deg, rgba(20, 9, 12, 0.96) 0%, rgba(7, 5, 7, 0.98) 100%);
+  background: var(--panel-crimson-bg);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  box-shadow:
-    inset 0 0 0 1px rgba(168, 36, 48, 0.68),
-    inset 0 0 0 3px rgba(8, 5, 6, 0.80),
-    inset 0 0 0 3.7px rgba(201, 111, 120, 0.14),
-    inset 0 1px 0 rgba(201, 111, 120, 0.30),
-    0 14px 36px rgba(0, 0, 0, 0.86);
+  box-shadow: var(--panel-crimson-shadow);
 }
 
 .panel-crimson::before {
@@ -893,50 +1712,37 @@ button, input, textarea {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, transparent 8%, rgba(190, 72, 84, 0.54) 50%, transparent 92%) top / 100% 1px no-repeat,
-    linear-gradient(90deg, transparent 16%, rgba(128, 22, 34, 0.42) 50%, transparent 84%) bottom / 100% 1px no-repeat,
-    linear-gradient(180deg, rgba(168, 36, 48, 0.08) 0%, transparent 24%);
+    linear-gradient(90deg, transparent 8%, rgba(255, 110, 130, 0.56) 50%, transparent 92%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 16%, rgba(168, 36, 48, 0.44) 50%, transparent 84%) bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(255, 53, 104, 0.08) 0%, transparent 24%);
 }
 
-/* Blackened wrought-iron button with dried-blood & tarnished-copper hover */
 .btn-stone {
   position: relative;
   font-family: var(--font-ui);
   font-weight: 600;
   letter-spacing: 0.025em;
   clip-path: var(--chamfer-btn);
-  border: 1px solid rgba(110, 90, 62, 0.46);
-  background:
-    linear-gradient(135deg, rgba(110, 90, 62, 0.44) 0px, rgba(110, 90, 62, 0.44) 4.8px, transparent 5.4px) top left / 12px 12px no-repeat,
-    linear-gradient(315deg, rgba(70, 59, 45, 0.42) 0px, rgba(70, 59, 45, 0.42) 4.8px, transparent 5.4px) bottom right / 12px 12px no-repeat,
-    linear-gradient(180deg, rgba(20, 20, 25, 0.94) 0%, rgba(9, 9, 13, 0.98) 100%);
-  color: #d8d0c0;
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--btn-color);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
-  box-shadow:
-    inset 0 1px 0 rgba(140, 114, 76, 0.14),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.80);
+  box-shadow: var(--btn-shadow);
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 80ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
 
 .btn-stone:hover:not(:disabled) {
-  border-color: #a82430;
-  color: #ece4d6;
-  background:
-    linear-gradient(135deg, #c96f78 0px, #a82430 5px, transparent 5.6px) top left / 12px 12px no-repeat,
-    linear-gradient(315deg, #c96f78 0px, #8c724c 5px, transparent 5.6px) bottom right / 12px 12px no-repeat,
-    linear-gradient(180deg, rgba(58, 22, 26, 0.94) 0%, rgba(20, 12, 14, 0.98) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(201, 111, 120, 0.24),
-    inset 0 0 16px rgba(168, 36, 48, 0.18);
+  border-color: var(--btn-hover-border);
+  color: var(--btn-hover-color);
+  background: var(--btn-hover-bg);
+  box-shadow: var(--btn-hover-shadow);
   filter: brightness(1.06);
 }
 
 .btn-stone:focus-visible {
   outline: none;
-  border-color: #a82430;
-  box-shadow:
-    inset 0 0 0 1px #8c724c,
-    inset 0 0 16px rgba(168, 36, 48, 0.24);
+  border-color: var(--btn-hover-border);
+  box-shadow: inset 0 0 0 1px var(--accent-main), var(--btn-hover-shadow);
 }
 
 .btn-stone:active:not(:disabled) {
@@ -949,7 +1755,6 @@ button, input, textarea {
   cursor: not-allowed;
 }
 
-/* Primary hammered tarnished-copper / iron-bronze CTA button */
 .btn-sys-primary {
   position: relative;
   font-family: var(--font-display);
@@ -957,23 +1762,19 @@ button, input, textarea {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
-  border: 1px solid #8c724c;
-  background:
-    linear-gradient(135deg, #c9b796 0px, #8c724c 5.8px, transparent 6.4px) top left / 14px 14px no-repeat,
-    linear-gradient(315deg, #c9b796 0px, #6e5a3e 5.8px, transparent 6.4px) bottom right / 14px 14px no-repeat,
-    linear-gradient(120deg, rgba(255, 255, 255, 0) 20%, rgba(216, 208, 192, 0.18) 50%, rgba(255, 255, 255, 0) 80%),
-    linear-gradient(180deg, #755b38 0%, #3b2c1a 100%);
+  border: 1px solid var(--btn-primary-border);
+  background: var(--btn-primary-bg);
   background-size: 14px 14px, 14px 14px, 220% 100%, 100% 100%;
   background-position: top left, bottom right, -120% 0, 0 0;
-  color: #e4dcd0;
+  color: var(--btn-primary-color);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.94);
-  box-shadow: inset 0 1px 0 rgba(216, 208, 192, 0.30), inset 0 -2px 0 rgba(16, 11, 6, 0.80);
+  box-shadow: var(--btn-primary-shadow);
   transition: background-position 380ms ease, transform 90ms ease, filter 150ms ease, border-color 150ms ease;
 }
 
 .btn-sys-primary:hover:not(:disabled) {
   background-position: top left, bottom right, 140% 0, 0 0;
-  border-color: #a82430;
+  border-color: var(--btn-primary-hover-border);
   filter: brightness(1.12);
 }
 
@@ -1014,41 +1815,38 @@ button, input, textarea {
   filter: brightness(0.97);
 }
 
-/* Inner soot-slate card inside modals */
 .sys-card {
-  background: linear-gradient(180deg, rgba(13, 14, 18, 0.92) 0%, rgba(6, 7, 10, 0.96) 100%);
-  border: 1px solid rgba(110, 90, 62, 0.30);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
   clip-path: var(--chamfer-sm);
-  box-shadow: inset 0 1px 0 rgba(140, 114, 76, 0.10), inset 0 -1px 0 rgba(0, 0, 0, 0.65);
+  box-shadow: var(--card-shadow);
+  transition: background 180ms ease, border-color 180ms ease;
 }
 
-/* Smooth engraved obsidian gauge bar */
 .hud-bar-bevel {
-  background:
-    linear-gradient(180deg, #040406 0%, rgba(11, 11, 15, 0.96) 55%, #050507 100%);
-  border: 1px solid rgba(110, 90, 62, 0.42);
+  background: var(--vital-track-bg);
+  border: 1px solid var(--card-border);
   clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px);
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.94), inset 0 -1px 0 rgba(140, 114, 76, 0.08);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.94), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 }
 
-/* Weathered copper-iron scrollbar */
 .scroll-dark {
   scrollbar-width: thin;
-  scrollbar-color: #463b2d #050507;
+  scrollbar-color: var(--scroll-thumb-flat) var(--scroll-track);
 }
 .scroll-dark::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 .scroll-dark::-webkit-scrollbar-track {
-  background: rgba(5, 5, 7, 0.92);
+  background: var(--scroll-track);
 }
 .scroll-dark::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #6e5a3e 0%, #463b2d 100%);
+  background: var(--scroll-thumb);
   border-radius: 1px;
 }
 .scroll-dark::-webkit-scrollbar-thumb:hover {
-  background: #8c724c;
+  background: var(--scroll-thumb-hover);
 }
 
 /* Lift chronicle feed cleanly above the Command Altar on narrower viewports */
