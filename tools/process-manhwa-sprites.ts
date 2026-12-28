@@ -2,13 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
-const RAW_DIR = path.resolve('raw-assets/manhwa');
+const cliSourceArg = process.argv[2]?.trim();
+const RAW_DIR = path.resolve(cliSourceArg && cliSourceArg.length > 0 ? cliSourceArg : 'raw-assets/dark-fantasy');
+const FALLBACK_RAW_DIR = path.resolve('raw-assets/manhwa');
 const OUT_SPRITES = path.resolve('public/assets/sprites');
 const OUT_PORTRAITS = path.resolve('public/assets/portraits');
 const OUT_ASSETS = path.resolve('public/assets');
 
+const CONTOUR_RGB: RGB = [11, 12, 16]; // #0b0c10 deep gothic dark-fantasy edge
+
 interface SpriteJob {
   src: string;
+  fallbackSrc: string;
   out: string;
   flashOut: string;
   width: number;
@@ -21,13 +26,15 @@ interface SpriteJob {
 
 interface PortraitJob {
   src: string;
+  fallbackSrc: string;
   out: string;
   size: number;
 }
 
 const SPRITE_JOBS: SpriteJob[] = [
   {
-    src: 'hero_manhwa.png',
+    src: 'hero_df.png',
+    fallbackSrc: 'hero_manhwa.png',
     out: 'hero_body.png',
     flashOut: 'hero_body_flash.png',
     width: 128,
@@ -38,7 +45,8 @@ const SPRITE_JOBS: SpriteJob[] = [
     alignBottom: true,
   },
   {
-    src: 'broken_man_manhwa.png',
+    src: 'broken_man_df.png',
+    fallbackSrc: 'broken_man_manhwa.png',
     out: 'broken_man.png',
     flashOut: 'broken_man_flash.png',
     width: 128,
@@ -49,7 +57,8 @@ const SPRITE_JOBS: SpriteJob[] = [
     alignBottom: true,
   },
   {
-    src: 'dwarf_king_manhwa.png',
+    src: 'dwarf_king_df.png',
+    fallbackSrc: 'dwarf_king_manhwa.png',
     out: 'dwarf_king.png',
     flashOut: 'dwarf_king_flash.png',
     width: 128,
@@ -60,7 +69,8 @@ const SPRITE_JOBS: SpriteJob[] = [
     alignBottom: true,
   },
   {
-    src: 'ainshar_manhwa.png',
+    src: 'ainshar_df.png',
+    fallbackSrc: 'ainshar_manhwa.png',
     out: 'ainshar.png',
     flashOut: 'ainshar_flash.png',
     width: 128,
@@ -71,7 +81,8 @@ const SPRITE_JOBS: SpriteJob[] = [
     alignBottom: true,
   },
   {
-    src: 'big_rat_manhwa.png',
+    src: 'big_rat_df.png',
+    fallbackSrc: 'big_rat_manhwa.png',
     out: 'big_rat.png',
     flashOut: 'big_rat_flash.png',
     width: 128,
@@ -82,7 +93,8 @@ const SPRITE_JOBS: SpriteJob[] = [
     alignBottom: true,
   },
   {
-    src: 'giant_rat_boss_manhwa.png',
+    src: 'giant_rat_boss_df.png',
+    fallbackSrc: 'giant_rat_boss_manhwa.png',
     out: 'giant_rat_boss.png',
     flashOut: 'giant_rat_boss_flash.png',
     width: 256,
@@ -95,11 +107,219 @@ const SPRITE_JOBS: SpriteJob[] = [
 ];
 
 const PORTRAIT_JOBS: PortraitJob[] = [
-  { src: 'portrait_hero_manhwa.png', out: 'portrait_hero.png', size: 256 },
-  { src: 'portrait_broken_man_manhwa.png', out: 'portrait_broken_man.png', size: 256 },
-  { src: 'portrait_dwarf_manhwa.png', out: 'portrait_dwarf.png', size: 256 },
-  { src: 'portrait_ainshar_manhwa.png', out: 'portrait_ainshar.png', size: 256 },
+  { src: 'portrait_hero_df.png', fallbackSrc: 'portrait_hero_manhwa.png', out: 'portrait_hero.png', size: 256 },
+  { src: 'portrait_broken_man_df.png', fallbackSrc: 'portrait_broken_man_manhwa.png', out: 'portrait_broken_man.png', size: 256 },
+  { src: 'portrait_dwarf_df.png', fallbackSrc: 'portrait_dwarf_manhwa.png', out: 'portrait_dwarf.png', size: 256 },
+  { src: 'portrait_ainshar_df.png', fallbackSrc: 'portrait_ainshar_manhwa.png', out: 'portrait_ainshar.png', size: 256 },
 ];
+
+function resolveSourceFile(primary: string, fallback: string): { filePath: string; fileName: string; fromFallback: boolean } | null {
+  const primaryPath = path.join(RAW_DIR, primary);
+  if (fs.existsSync(primaryPath)) {
+    return { filePath: primaryPath, fileName: primary, fromFallback: false };
+  }
+  const sameDirFallback = path.join(RAW_DIR, fallback);
+  if (fs.existsSync(sameDirFallback)) {
+    return { filePath: sameDirFallback, fileName: fallback, fromFallback: true };
+  }
+  const globalFallback = path.join(FALLBACK_RAW_DIR, fallback);
+  if (fs.existsSync(globalFallback)) {
+    return { filePath: globalFallback, fileName: `manhwa/${fallback}`, fromFallback: true };
+  }
+  return null;
+}
+
+/**
+ * Cohesive painterly dark-fantasy color-grade pass for fallback webtoon sources:
+ * tones down glossy neon cyan toward tarnished gold / aged jade / smoky slate & adds gentle grain.
+ */
+function applyDarkFantasyGrade(png: PNG, isTitleArt = false): void {
+  const w = png.width;
+  const h = png.height;
+  const d = png.data;
+  const satKeep = isTitleArt ? 0.52 : 0.72;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const a = d[idx + 3] ?? 0;
+      if (a === 0) continue;
+
+      let r = d[idx] ?? 0;
+      let g = d[idx + 1] ?? 0;
+      let b = d[idx + 2] ?? 0;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+      // Shift bright neon cyan/electric blue hues into moody silver-gold / aged-slate
+      const cyanExcess = Math.min(g, b) - r;
+      if (cyanExcess > 14) {
+        const k = clamp((cyanExcess - 14) / 100, 0, 1);
+        if (isTitleArt) {
+          // Glowing cyan runes & shafts -> eerie pale antique-gold / moonlight silver
+          const nr = lum * 1.12;
+          const ng = lum * 1.02;
+          const nb = lum * 0.84;
+          r = r * (1 - k * 0.85) + nr * (k * 0.85);
+          g = g * (1 - k * 0.85) + ng * (k * 0.85);
+          b = b * (1 - k * 0.85) + nb * (k * 0.85);
+        } else {
+          // Soften cyan rim highlights into cool smoky slate-silver
+          const nr = lum * 0.96;
+          const ng = lum * 1.0;
+          const nb = lum * 1.02;
+          r = r * (1 - k * 0.68) + nr * (k * 0.68);
+          g = g * (1 - k * 0.68) + ng * (k * 0.68);
+          b = b * (1 - k * 0.68) + nb * (k * 0.68);
+        }
+      }
+
+      // Desaturate slightly for grounded dark-fantasy palette
+      r = lum + (r - lum) * satKeep;
+      g = lum + (g - lum) * satKeep;
+      b = lum + (b - lum) * satKeep;
+
+      // Deeper gothic shadow crush with cold ash-silver & smoky ember undertones
+      const normL = lum / 255;
+      const shadowW = Math.pow(1 - clamp(normL, 0, 1), 2.2);
+      r = r * 0.86 + shadowW * 7;
+      g = g * 0.84 + shadowW * 4;
+      b = b * 0.82 + shadowW * 5;
+
+      // Subtle fine painterly canvas grain
+      let hash = Math.imul(x * 374761393 + y * 668265263, 1274126177) >>> 0;
+      hash = (hash ^ (hash >>> 13)) >>> 0;
+      const grain = ((hash & 0xff) / 255 - 0.5) * (isTitleArt ? 8.5 : 6.0);
+
+      d[idx] = clampByte(r + grain);
+      d[idx + 1] = clampByte(g + grain);
+      d[idx + 2] = clampByte(b + grain);
+    }
+  }
+}
+
+/**
+ * Generates a crisp 256x256 bust portrait directly from a fresh dark-fantasy full-body sprite
+ * composited over a smoky charcoal-slate gradient with subtle amber/silver dust motes.
+ */
+function buildBustPortraitFromSprite(
+  spriteFileName: string,
+  outName: string,
+  size: number,
+  seedOffset: number
+): boolean {
+  const spritePath = path.join(RAW_DIR, spriteFileName);
+  if (!fs.existsSync(spritePath)) return false;
+
+  const raw = readPngFile(spritePath);
+  const { png: keyed } = removeChromaBackground(raw);
+  pruneStraySpecks(keyed);
+  const bbox = getOpaqueBBox(keyed, 20);
+  if (!bbox) return false;
+
+  // Estimate head horizontal center using top 14% of sprite opaque pixels
+  const headEndY = bbox.minY + Math.max(10, Math.round(bbox.height * 0.14));
+  let sumX = 0;
+  let cnt = 0;
+  for (let y = bbox.minY; y < headEndY; y++) {
+    for (let x = bbox.minX; x <= bbox.maxX; x++) {
+      const a = keyed.data[(y * keyed.width + x) * 4 + 3] ?? 0;
+      if (a > 120) {
+        sumX += x;
+        cnt++;
+      }
+    }
+  }
+  const headCenterX = cnt > 0 ? sumX / cnt : bbox.minX + bbox.width * 0.5;
+
+  // Tight square bust framing (head + collar + upper shoulders)
+  const cropSide = Math.round(bbox.height * 0.34);
+  const half = Math.floor(cropSide / 2);
+  const sx = Math.round(headCenterX - half);
+  const sy = Math.max(0, bbox.minY - Math.round(cropSide * 0.1));
+
+  const bust = createPng(cropSide, cropSide);
+  for (let y = 0; y < cropSide; y++) {
+    const srcY = sy + y;
+    if (srcY < 0 || srcY >= keyed.height) continue;
+    for (let x = 0; x < cropSide; x++) {
+      const srcX = sx + x;
+      if (srcX < 0 || srcX >= keyed.width) continue;
+      const si = (srcY * keyed.width + srcX) * 4;
+      const di = (y * cropSide + x) * 4;
+      bust.data[di] = keyed.data[si] ?? 0;
+      bust.data[di + 1] = keyed.data[si + 1] ?? 0;
+      bust.data[di + 2] = keyed.data[si + 2] ?? 0;
+      bust.data[di + 3] = keyed.data[si + 3] ?? 0;
+    }
+  }
+
+  const fg = resizeSmooth(bust, size, size);
+  const out = createPng(size, size);
+
+  // Deep soot dark-fantasy backdrop (#18171c -> #050608) behind bust
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const nx = (x / size - 0.5) * 2;
+      const ny = (y / size - 0.42) * 2;
+      const dist = Math.hypot(nx * 0.95, ny * 0.95);
+      const t = clamp(dist / 1.38, 0, 1);
+      const bgR = 24 * (1 - t) + 5 * t;
+      const bgG = 23 * (1 - t) + 6 * t;
+      const bgB = 28 * (1 - t) + 8 * t;
+      const di = (y * size + x) * 4;
+      out.data[di] = clampByte(bgR);
+      out.data[di + 1] = clampByte(bgG);
+      out.data[di + 2] = clampByte(bgB);
+      out.data[di + 3] = 255;
+    }
+  }
+
+  // Faint drifting smoldering ember (#a85c28) & cold ash-silver dust motes in backdrop
+  let rng = (seedOffset * 2654435761) >>> 0;
+  const nextRand = () => {
+    rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
+    return rng / 0x100000000;
+  };
+  for (let i = 0; i < 16; i++) {
+    const mx = Math.floor(nextRand() * size);
+    const my = Math.floor(nextRand() * size);
+    const mr = 2 + Math.floor(nextRand() * 4);
+    const isWarm = i % 3 !== 0;
+    const er = isWarm ? 168 : 136;
+    const eg = isWarm ? 92 : 146;
+    const eb = isWarm ? 40 : 158;
+    for (let dy = -mr; dy <= mr; dy++) {
+      const py = my + dy;
+      if (py < 0 || py >= size) continue;
+      for (let dx = -mr; dx <= mr; dx++) {
+        const px = mx + dx;
+        if (px < 0 || px >= size) continue;
+        const dd = Math.hypot(dx, dy) / mr;
+        if (dd >= 1) continue;
+        const alpha = (1 - dd) * (1 - dd) * 0.24;
+        const di = (py * size + px) * 4;
+        out.data[di] = clampByte((out.data[di] ?? 0) + er * alpha);
+        out.data[di + 1] = clampByte((out.data[di + 1] ?? 0) + eg * alpha);
+        out.data[di + 2] = clampByte((out.data[di + 2] ?? 0) + eb * alpha);
+      }
+    }
+  }
+
+  // Composite foreground bust smoothly over smoky backdrop
+  for (let i = 0; i < size * size * 4; i += 4) {
+    const fa = (fg.data[i + 3] ?? 0) / 255;
+    if (fa <= 0) continue;
+    const inv = 1 - fa;
+    out.data[i] = clampByte((fg.data[i] ?? 0) * fa + (out.data[i] ?? 0) * inv);
+    out.data[i + 1] = clampByte((fg.data[i + 1] ?? 0) * fa + (out.data[i + 1] ?? 0) * inv);
+    out.data[i + 2] = clampByte((fg.data[i + 2] ?? 0) * fa + (out.data[i + 2] ?? 0) * inv);
+    out.data[i + 3] = 255;
+  }
+
+  writePngFile(path.join(OUT_PORTRAITS, outName), out);
+  console.log(`[OK] ${outName} (bust crop from ${spriteFileName}) -> out ${size}x${size}`);
+  return true;
+}
 
 type RGB = [number, number, number];
 
@@ -342,10 +562,8 @@ function removeChromaBackground(src: PNG): { png: PNG; keyColor: RGB; removedPct
     }
   }
 
-  // Edge despill & smooth alpha feathering against #090c16 dark ink
-  const inkR = 9;
-  const inkG = 12;
-  const inkB = 22;
+  // Edge despill & smooth alpha feathering against subtle #101116 dark-fantasy edge
+  const [inkR, inkG, inkB] = CONTOUR_RGB;
 
   for (let p = 0; p < total; p++) {
     const flag = nearBg[p] ?? 0;
@@ -368,8 +586,8 @@ function removeChromaBackground(src: PNG): { png: PNG; keyColor: RGB; removedPct
       const despR = Math.min(r, targetMax + (r > b ? Math.min(24, (r - b) * 0.35) : 0));
       const despB = Math.min(b, targetMax + (b > r ? Math.min(24, (b - r) * 0.35) : 0));
 
-      // Blend despilled edge pixels slightly toward crisp #090c16 dark ink when strongly fringe-tinted
-      const inkMix = clamp((spill - 18) / 95, 0, flag === 1 ? 0.58 : 0.28);
+      // Gently blend despilled edge pixels toward #101116 when strongly fringe-tinted
+      const inkMix = clamp((spill - 20) / 100, 0, flag === 1 ? 0.48 : 0.22);
       d[idx] = clampByte(despR * (1 - inkMix) + inkR * inkMix);
       d[idx + 1] = clampByte(g * (1 - inkMix) + inkG * inkMix);
       d[idx + 2] = clampByte(despB * (1 - inkMix) + inkB * inkMix);
@@ -615,22 +833,20 @@ function resizeSmooth(src: PNG, dstW: number, dstH: number): PNG {
 }
 
 /**
- * Adds a subtle anti-aliased 1px #090c16 dark ink contour underneath the sprite silhouette.
+ * Adds a refined, subtle anti-aliased #101116 edge contour underneath painterly silhouettes.
  */
 function applySubtleInkContour(png: PNG): void {
   const w = png.width;
   const h = png.height;
   const orig = new Uint8Array(png.data);
   const d = png.data;
-  const inkR = 9;
-  const inkG = 12;
-  const inkB = 22;
+  const [inkR, inkG, inkB] = CONTOUR_RGB;
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const idx = (y * w + x) * 4;
       const curA = (orig[idx + 3] ?? 0) / 255;
-      if (curA > 0.92) continue;
+      if (curA > 0.88) continue;
 
       let maxCardinal = 0;
       if (x > 0) maxCardinal = Math.max(maxCardinal, (orig[idx - 4 + 3] ?? 0) / 255);
@@ -644,10 +860,10 @@ function applySubtleInkContour(png: PNG): void {
       if (x > 0 && y + 1 < h) maxDiag = Math.max(maxDiag, (orig[idx + w * 4 - 4 + 3] ?? 0) / 255);
       if (x + 1 < w && y + 1 < h) maxDiag = Math.max(maxDiag, (orig[idx + w * 4 + 4 + 3] ?? 0) / 255);
 
-      const underA = clamp(Math.max(maxCardinal * 0.72, maxDiag * 0.36), 0, 0.78);
+      const underA = clamp(Math.max(maxCardinal * 0.44, maxDiag * 0.2), 0, 0.52);
       if (underA <= 0.04) continue;
 
-      // Porter-Duff source-over: original pixel over dark ink contour
+      // Porter-Duff source-over: original pixel over subtle dark contour
       const outA = curA + underA * (1 - curA);
       if (outA <= 1e-6) continue;
       const r = ((orig[idx] ?? 0) * curA + inkR * underA * (1 - curA)) / outA;
@@ -681,19 +897,19 @@ function buildFlashSilhouette(src: PNG): PNG {
 }
 
 function processSprite(job: SpriteJob): boolean {
-  const srcPath = path.join(RAW_DIR, job.src);
-  if (!fs.existsSync(srcPath)) {
-    console.warn(`[WARN] Missing sprite source: ${srcPath}`);
+  const resolved = resolveSourceFile(job.src, job.fallbackSrc);
+  if (!resolved) {
+    console.warn(`[WARN] Missing sprite source: ${job.src} (fallback: ${job.fallbackSrc}) in ${RAW_DIR}`);
     return false;
   }
 
-  const raw = readPngFile(srcPath);
+  const raw = readPngFile(resolved.filePath);
   const { png: keyed, keyColor, removedPct } = removeChromaBackground(raw);
   pruneStraySpecks(keyed);
 
   const bbox = getOpaqueBBox(keyed, 20);
   if (!bbox) {
-    console.warn(`[WARN] Entire image became transparent for ${job.src} — skipped`);
+    console.warn(`[WARN] Entire image became transparent for ${resolved.fileName} — skipped`);
     return false;
   }
 
@@ -733,6 +949,9 @@ function processSprite(job: SpriteJob): boolean {
   }
 
   applySubtleInkContour(canvas);
+  if (resolved.fromFallback) {
+    applyDarkFantasyGrade(canvas, false);
+  }
   const flash = buildFlashSilhouette(canvas);
 
   writePngFile(path.join(OUT_SPRITES, job.out), canvas);
@@ -747,25 +966,41 @@ function processSprite(job: SpriteJob): boolean {
     : 'empty';
 
   console.log(
-    `[OK] ${job.out} (+flash) | src ${raw.width}x${raw.height} key=(${keyColor.join(',')}) bg=${removedPct.toFixed(1)}% -> out ${job.width}x${job.height} bbox=${boxStr} cov=${covPct}%`
+    `[OK] ${job.out} (+flash) <- ${resolved.fileName} | src ${raw.width}x${raw.height} key=(${keyColor.join(',')}) bg=${removedPct.toFixed(1)}% -> out ${job.width}x${job.height} bbox=${boxStr} cov=${covPct}%`
   );
   return true;
 }
 
+const PORTRAIT_AUTO_CROP: Record<string, string> = {
+  'portrait_hero.png': 'hero_df.png',
+  'portrait_broken_man.png': 'broken_man_df.png',
+};
+
 function processPortrait(job: PortraitJob): boolean {
-  const srcPath = path.join(RAW_DIR, job.src);
-  if (!fs.existsSync(srcPath)) {
-    console.warn(`[WARN] Missing portrait source: ${srcPath}`);
+  const primaryPath = path.join(RAW_DIR, job.src);
+  if (!fs.existsSync(primaryPath)) {
+    const autoSrc = PORTRAIT_AUTO_CROP[job.out];
+    if (autoSrc && buildBustPortraitFromSprite(autoSrc, job.out, job.size, job.out.length * 17)) {
+      return true;
+    }
+  }
+
+  const resolved = resolveSourceFile(job.src, job.fallbackSrc);
+  if (!resolved) {
+    console.warn(`[WARN] Missing portrait source: ${job.src} (fallback: ${job.fallbackSrc}) in ${RAW_DIR}`);
     return false;
   }
 
-  const raw = readPngFile(srcPath);
+  const raw = readPngFile(resolved.filePath);
   const sq = Math.min(raw.width, raw.height);
   const sx = Math.floor((raw.width - sq) / 2);
   const sy = Math.floor((raw.height - sq) / 2);
 
   const cropped = cropPng(raw, sx, sy, sq, sq);
   const resized = resizeSmooth(cropped, job.size, job.size);
+  if (resolved.fromFallback) {
+    applyDarkFantasyGrade(resized, false);
+  }
   writePngFile(path.join(OUT_PORTRAITS, job.out), resized);
 
   const box = getOpaqueBBox(resized, 20);
@@ -773,33 +1008,39 @@ function processPortrait(job: PortraitJob): boolean {
     ? (((box.width * box.height) / (job.size * job.size)) * 100).toFixed(1)
     : '0.0';
   console.log(
-    `[OK] ${job.out} | src ${raw.width}x${raw.height} crop=${sq}x${sq} -> out ${job.size}x${job.size} cov=${covPct}%`
+    `[OK] ${job.out} <- ${resolved.fileName}${resolved.fromFallback ? ' [graded]' : ''} | src ${raw.width}x${raw.height} crop=${sq}x${sq} -> out ${job.size}x${job.size} cov=${covPct}%`
   );
   return true;
 }
 
 function copyTitleArt(): boolean {
-  const srcPath = path.join(RAW_DIR, 'title_bg_manhwa.png');
-  if (!fs.existsSync(srcPath)) {
-    console.warn(`[WARN] Missing title art source: ${srcPath}`);
+  const resolved = resolveSourceFile('title_bg_df.png', 'title_bg_manhwa.png');
+  if (!resolved) {
+    console.warn(`[WARN] Missing title art source: title_bg_df.png (fallback: title_bg_manhwa.png) in ${RAW_DIR}`);
     return false;
   }
   const destPath = path.join(OUT_ASSETS, 'title_bg_manhwa.png');
   fs.mkdirSync(OUT_ASSETS, { recursive: true });
-  fs.copyFileSync(srcPath, destPath);
+  if (resolved.fromFallback) {
+    const img = readPngFile(resolved.filePath);
+    applyDarkFantasyGrade(img, true);
+    writePngFile(destPath, img);
+  } else {
+    fs.copyFileSync(resolved.filePath, destPath);
+  }
   const info = readPngFile(destPath);
   const stats = fs.statSync(destPath);
   console.log(
-    `[OK] title_bg_manhwa.png copied | ${info.width}x${info.height} (${(stats.size / 1024).toFixed(1)} KB)`
+    `[OK] title_bg_manhwa.png <- ${resolved.fileName}${resolved.fromFallback ? ' [graded]' : ''} | ${info.width}x${info.height} (${(stats.size / 1024).toFixed(1)} KB)`
   );
   return true;
 }
 
 function main(): void {
-  console.log(`Processing manhwa sprites & portraits from ${RAW_DIR}`);
+  console.log(`Processing dark-fantasy painterly sprites & portraits from ${RAW_DIR}`);
   if (!fs.existsSync(RAW_DIR)) {
     console.warn(`[WARN] Source directory does not exist yet: ${RAW_DIR}`);
-    console.warn('       Place raw manhwa PNGs there and re-run this script.');
+    console.warn('       Place raw dark-fantasy PNGs there (or pass a directory arg) and re-run this script.');
     return;
   }
 

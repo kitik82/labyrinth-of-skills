@@ -1,36 +1,51 @@
 :root {
   color-scheme: dark;
-  --font-display: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Philosopher', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
   --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
 
-  --void: #050811;
-  --outline: #070b14;
-  --ui-bg: rgba(8, 14, 28, 0.84);
-  --ui-bg-deep: rgba(5, 10, 22, 0.92);
-  --slate-dark: #0b1428;
-  --slate-mid: #162646;
-  --iron: #285282;
-  --iron-warm: #1f3c62;
+  /* Pitch-Soot Obsidian, Blackened Wrought-Iron, Tarnished Copper & Bone-Ivory */
+  --void: #050507;
+  --outline: #050507;
+  --ui-bg: rgba(6, 7, 10, 0.94);
+  --ui-bg-deep: rgba(5, 5, 7, 0.97);
+  --ui-bg-opaque: rgb(9, 10, 15);
+  --slate-dark: #0a0b0f;
+  --slate-mid: #121318;
 
-  --text-primary: #edf5ff;
-  --text-secondary: #9bb4d4;
-  --text-muted: #6580a4;
+  --iron-dim: #1d1c22;
+  --iron: #323138;
+  --bronze-dim: #463b2d;
+  --bronze: #6e5a3e;
+  --bronze-bright: #8c724c;
+  --gold: #8c724c;
+  --gold-bright: #b0956b;
 
-  --parchment: #edf5ff;
-  --parchment-dim: #9bb4d4;
-  --gold: #ffb830;
-  --gold-bright: #ffe17d;
-  --cyan: #1cb5e0;
-  --cyan-bright: #38e8ff;
-  --cyan-ice: #b5f8ff;
-  --crimson: #c71f4a;
-  --crimson-bright: #ff3568;
-  --emerald: #2ed69b;
+  --text-primary: #d8d0c0;
+  --text-secondary: #9c9282;
+  --text-muted: #696154;
 
-  --chamfer-sm: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
-  --chamfer-md: polygon(11px 0, calc(100% - 11px) 0, 100% 11px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 11px 100%, 0 calc(100% - 11px), 0 11px);
-  --chamfer-lg: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px);
-  --chamfer-btn: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  --parchment: #d8d0c0;
+  --parchment-dim: #9c9282;
+
+  --jade: #325c6e;
+  --jade-bright: #6d9aa8;
+  --jade-deep: #193240;
+
+  --crimson: #821824;
+  --crimson-bright: #a82430;
+  --crimson-soft: #c96f78;
+
+  --emerald: #3c5c3e;
+  --emerald-bright: #6d9470;
+
+  --amber: #8f5c2d;
+  --amber-bright: #b85e24;
+
+  /* Refined sleek dark-fantasy chamfered corners (6px–8px) */
+  --chamfer-sm: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+  --chamfer-md: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+  --chamfer-lg: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+  --chamfer-btn: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
 }
 
 * {
@@ -55,16 +70,16 @@ button, input, textarea {
   font-family: var(--font-ui);
 }
 
-/* Crisp geometric LitRPG System display typography */
+/* Engraved gothic serif display typography */
 .font-pixel,
 .font-display {
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.06em;
-  text-shadow: 0 0 14px rgba(56, 232, 255, 0.28);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.94), 0 0 10px rgba(140, 114, 76, 0.12);
 }
 
-/* Clean tabular UI typography */
+/* Clean tabular geometric UI typography */
 .font-ui {
   font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
@@ -85,25 +100,25 @@ button, input, textarea {
 }
 
 .kbd-key {
-  color: #38e8ff;
-  font-weight: 800;
-  margin-right: 5px;
+  color: #9a7f56;
+  font-weight: 700;
+  margin-right: 4px;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 8px rgba(56, 232, 255, 0.48);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96);
 }
 
-/* System eyebrow micro-tag */
+/* Engraved eyebrow micro-tag */
 .sys-eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   font-family: var(--font-ui);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #38e8ff;
-  text-shadow: 0 0 10px rgba(56, 232, 255, 0.58);
+  color: #9a7f56;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.96);
 }
 
 /* Numbered choice badge pill */
@@ -115,70 +130,88 @@ button, input, textarea {
   height: 20px;
   padding: 0 5px;
   font-family: var(--font-ui);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 10.5px;
+  font-weight: 700;
   letter-spacing: 0.06em;
-  color: #051120;
-  background: linear-gradient(135deg, #b5f8ff 0%, #38e8ff 100%);
+  color: #d8d0c0;
+  background: linear-gradient(180deg, #463b2d 0%, #241e17 100%);
+  border: 1px solid rgba(140, 114, 76, 0.56);
   clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+  box-shadow: inset 0 1px 0 rgba(216, 208, 192, 0.16);
   flex-shrink: 0;
 }
 
-/* Crisp ambient glow wrapper for chamfered panels (filter respects clip-path) */
+/* Atmospheric elevation wrappers for chamfered panels (filter respects clip-path) */
 .sys-glow-cyan {
-  filter: drop-shadow(0 0 14px rgba(56, 232, 255, 0.24)) drop-shadow(0 12px 28px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.86)) drop-shadow(0 0 1px rgba(110, 90, 62, 0.20));
 }
 .sys-glow-gold {
-  filter: drop-shadow(0 0 16px rgba(255, 184, 48, 0.28)) drop-shadow(0 12px 28px rgba(0, 0, 0, 0.74));
+  filter: drop-shadow(0 14px 32px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 10px rgba(140, 114, 76, 0.14));
 }
 .sys-glow-crimson {
-  filter: drop-shadow(0 0 18px rgba(255, 53, 104, 0.34)) drop-shadow(0 12px 28px rgba(0, 0, 0, 0.76));
+  filter: drop-shadow(0 14px 32px rgba(0, 0, 0, 0.90)) drop-shadow(0 0 14px rgba(168, 36, 48, 0.28));
 }
 
-/* Scanline holographic overlay utility */
+/* Legacy utility alias */
 .sys-scanlines {
-  background-image: repeating-linear-gradient(
-    0deg,
-    rgba(120, 238, 255, 0.04) 0px,
-    rgba(120, 238, 255, 0.04) 1px,
-    transparent 1px,
-    transparent 4px
-  );
+  background-image: linear-gradient(180deg, rgba(140, 114, 76, 0.015) 0%, transparent 100%);
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * KEYFRAMES
+ * ═══════════════════════════════════════════════════════════════════════════ */
 
 @keyframes bleedPulse {
   0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(1.45) drop-shadow(0 0 5px rgba(255, 53, 104, 0.9)); }
+  50% { filter: brightness(1.32) drop-shadow(0 0 5px rgba(168, 36, 48, 0.88)); }
 }
 
 @keyframes toastLife {
-  0% { opacity: 0; transform: translateY(-14px) scale(0.95); }
+  0% { opacity: 0; transform: translateY(-12px) scale(0.97); }
   7% { opacity: 1; transform: translateY(0) scale(1); }
   84% { opacity: 1; transform: translateY(0) scale(1); }
-  100% { opacity: 0; transform: translateY(-10px) scale(0.97); }
+  100% { opacity: 0; transform: translateY(-8px) scale(0.98); }
 }
 
 @keyframes dlgRise {
-  0% { opacity: 0; transform: translate(-50%, 18px); }
+  0% { opacity: 0; transform: translate(-50%, 16px); }
   100% { opacity: 1; transform: translate(-50%, 0); }
 }
 
 @keyframes sysPulse {
-  0%, 100% { opacity: 0.78; }
-  50% { opacity: 1; }
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 0.98; }
 }
 
 @keyframes lowHpBorder {
   0%, 100% {
-    filter: drop-shadow(0 0 8px rgba(255, 53, 104, 0.28)) drop-shadow(0 12px 26px rgba(0, 0, 0, 0.78));
+    filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.90)) drop-shadow(0 0 6px rgba(148, 27, 40, 0.36));
   }
   50% {
-    filter: drop-shadow(0 0 22px rgba(255, 53, 104, 0.72)) drop-shadow(0 12px 28px rgba(0, 0, 0, 0.86));
+    filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.94)) drop-shadow(0 0 20px rgba(168, 36, 48, 0.82));
+  }
+}
+
+@keyframes emberFloat {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.72);
+    opacity: 0;
+  }
+  16% {
+    opacity: var(--ember-opacity, 0.58);
+  }
+  65% {
+    transform: translate3d(var(--ember-drift, 26px), -140px, 0) scale(1.05);
+    opacity: calc(var(--ember-opacity, 0.58) * 0.72);
+  }
+  100% {
+    transform: translate3d(calc(var(--ember-drift, 26px) * 1.6), -290px, 0) scale(0.3);
+    opacity: 0;
   }
 }
 
 .zone-bleeding {
-  animation: bleedPulse 1.15s ease-in-out infinite;
+  animation: bleedPulse 1.2s ease-in-out infinite;
 }
 
 .toast-item {
@@ -190,31 +223,568 @@ button, input, textarea {
 }
 
 .sys-pulse {
-  animation: sysPulse 2.4s ease-in-out infinite;
+  animation: sysPulse 2.8s ease-in-out infinite;
 }
 
 .hud-danger-pulse {
   animation: lowHpBorder 1.35s ease-in-out infinite;
 }
 
-/* Primary chamfered obsidian-navy System glass panel */
+/* Smoldering coal-orange drifting ember motes for Title Screen */
+.ember-mote {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, #e28640 0%, #b85e24 44%, rgba(92, 28, 12, 0) 78%);
+  box-shadow: 0 0 8px rgba(184, 94, 36, 0.48);
+  animation-name: emberFloat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * BLACKENED WROUGHT-IRON & TARNISHED COPPER GOTHIC DESIGN SYSTEM
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Double-ruled pitch-soot obsidian panel with weathered copper corner brackets */
+.grimoire-panel {
+  position: relative;
+  overflow-x: hidden;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.06) 0%, transparent 58%),
+    linear-gradient(180deg, rgba(11, 11, 15, 0.96) 0%, rgba(6, 7, 10, 0.96) 60%, rgba(5, 5, 7, 0.98) 100%);
+  border: 1px solid rgba(110, 90, 62, 0.62);
+  outline: 1px solid rgba(50, 49, 56, 0.62);
+  outline-offset: -4px;
+  box-shadow:
+    inset 0 0 0 1px rgba(140, 114, 76, 0.12),
+    inset 0 1px 0 rgba(176, 149, 107, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.92),
+    inset 0 0 42px rgba(0, 0, 0, 0.72),
+    0 20px 52px rgba(0, 0, 0, 0.88),
+    0 4px 14px rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.grimoire-panel::before,
+.grimoire-panel::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  height: 11px;
+  pointer-events: none;
+}
+
+.grimoire-panel::before {
+  top: -1px;
+  background:
+    linear-gradient(90deg, #8c724c 0, #8c724c 14px, transparent 14px) top left / 100% 2px no-repeat,
+    linear-gradient(270deg, #8c724c 0, #8c724c 14px, transparent 14px) top right / 100% 2px no-repeat,
+    linear-gradient(180deg, #8c724c 0, #463b2d 100%) top left / 2px 10px no-repeat,
+    linear-gradient(180deg, #8c724c 0, #463b2d 100%) top right / 2px 10px no-repeat,
+    linear-gradient(90deg, transparent 18%, rgba(140, 114, 76, 0.34) 50%, transparent 82%) top / 100% 1px no-repeat;
+}
+
+.grimoire-panel::after {
+  bottom: -1px;
+  background:
+    linear-gradient(90deg, #6e5a3e 0, #6e5a3e 14px, transparent 14px) bottom left / 100% 2px no-repeat,
+    linear-gradient(270deg, #6e5a3e 0, #6e5a3e 14px, transparent 14px) bottom right / 100% 2px no-repeat,
+    linear-gradient(0deg, #6e5a3e 0, #463b2d 100%) bottom left / 2px 10px no-repeat,
+    linear-gradient(0deg, #6e5a3e 0, #463b2d 100%) bottom right / 2px 10px no-repeat,
+    linear-gradient(90deg, transparent 22%, rgba(110, 90, 62, 0.28) 50%, transparent 78%) bottom / 100% 1px no-repeat;
+}
+
+/* Circular hammered blackened-iron & tarnished antique-copper portrait frame */
+.medallion-ring {
+  position: relative;
+  border-radius: 50%;
+  padding: 4px;
+  background:
+    conic-gradient(
+      from 215deg,
+      #8c724c 0deg,
+      #594935 48deg,
+      #231f1a 108deg,
+      #6e5a3e 162deg,
+      #9e835a 212deg,
+      #3d3326 278deg,
+      #1b1815 325deg,
+      #8c724c 360deg
+    );
+  box-shadow:
+    inset 0 0 0 1px rgba(216, 208, 192, 0.22),
+    inset 0 2px 4px rgba(0, 0, 0, 0.85),
+    0 10px 26px rgba(0, 0, 0, 0.92),
+    0 0 0 1px rgba(5, 5, 7, 0.98),
+    0 0 14px rgba(110, 90, 62, 0.14);
+}
+
+.medallion-ring::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  border: 1px solid rgba(5, 5, 7, 0.90);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.medallion-ring-danger {
+  background:
+    conic-gradient(
+      from 215deg,
+      #c96f78 0deg,
+      #941b28 60deg,
+      #2e090e 128deg,
+      #a82430 210deg,
+      #b8505a 265deg,
+      #380b11 325deg,
+      #c96f78 360deg
+    );
+  box-shadow:
+    inset 0 0 0 1px rgba(220, 150, 156, 0.30),
+    0 10px 26px rgba(0, 0, 0, 0.94),
+    0 0 18px rgba(168, 36, 48, 0.56);
+}
+
+/* Sleek tapered borderless floating HP/MP/ST ribbon bar */
+.vital-ribbon {
+  position: relative;
+  width: 100%;
+  height: 15px;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, rgba(4, 4, 6, 0.94) 0%, rgba(11, 11, 15, 0.90) 55%, rgba(4, 4, 6, 0.96) 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.95),
+    inset 0 1px 0 rgba(140, 114, 76, 0.20),
+    inset 0 -1px 0 rgba(70, 59, 45, 0.24);
+}
+
+.vital-ribbon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(140, 114, 76, 0.30) 0%,
+    rgba(110, 90, 62, 0.12) 55%,
+    rgba(110, 90, 62, 0) 100%
+  ) bottom / 100% 1px no-repeat;
+}
+
+.vital-ribbon-fill {
+  position: relative;
+  height: 100%;
+  transition: width 210ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.vital-ribbon-fill::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44%;
+  background: linear-gradient(180deg, rgba(216, 208, 192, 0.18) 0%, rgba(216, 208, 192, 0.02) 100%);
+  pointer-events: none;
+}
+
+/* Sculpted bottom-center blackened wrought-iron & copper command altar */
+.altar-dock {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 5px 18px 6px;
+}
+
+.altar-dock::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.10) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(16, 15, 20, 0.96) 0%, rgba(6, 7, 10, 0.97) 56%, #050507 100%);
+  border-top: 1px solid rgba(140, 114, 76, 0.50);
+  border-bottom: 1px solid rgba(70, 59, 45, 0.52);
+  clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
+  box-shadow:
+    inset 0 1px 0 rgba(176, 149, 107, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.92),
+    inset 0 12px 24px rgba(0, 0, 0, 0.50);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.altar-dock::after {
+  content: '';
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: 0;
+  height: 1px;
+  z-index: 1;
+  background: linear-gradient(90deg, transparent 0%, rgba(140, 114, 76, 0.58) 50%, transparent 100%);
+  pointer-events: none;
+}
+
+.altar-wing {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.altar-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 9px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #c8bfb0;
+  white-space: nowrap;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(22, 21, 26, 0.94) 0%, rgba(8, 8, 12, 0.98) 100%);
+  border: 1px solid rgba(110, 90, 62, 0.34);
+  border-radius: 2px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
+  box-shadow: inset 0 1px 0 rgba(140, 114, 76, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.82);
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease, transform 80ms ease;
+}
+
+.altar-btn:hover:not(:disabled) {
+  border-color: rgba(168, 36, 48, 0.72);
+  color: #e4dcd0;
+  background: linear-gradient(180deg, rgba(58, 22, 26, 0.92) 0%, rgba(18, 12, 14, 0.96) 100%);
+}
+
+.altar-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.altar-pedestal {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -15px 12px 0;
+  padding: 6px 10px 5px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.14) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(22, 18, 15, 0.98) 0%, #050507 100%);
+  border: 1px solid rgba(110, 90, 62, 0.62);
+  border-bottom-color: rgba(70, 59, 45, 0.48);
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%, 0 9px);
+  box-shadow:
+    inset 0 1px 0 rgba(176, 149, 107, 0.24),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.92),
+    0 -8px 24px rgba(0, 0, 0, 0.76);
+}
+
+/* Raised tarnished-copper active skill medallion inside altar pedestal */
+.skill-pedestal {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+  transition: transform 120ms ease, filter 140ms ease, border-color 140ms ease;
+}
+
+.skill-pedestal:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
+}
+
+/* Circular weathered-copper cartographer's compass minimap frame */
+.compass-ring {
+  position: relative;
+  width: 144px;
+  height: 144px;
+  border-radius: 50%;
+  padding: 6px;
+  background:
+    repeating-conic-gradient(
+      from -2deg,
+      rgba(154, 127, 86, 0.46) 0deg 1.5deg,
+      transparent 1.5deg 15deg
+    ),
+    conic-gradient(
+      from 200deg,
+      #8c724c 0deg,
+      #524330 58deg,
+      #1f1a15 124deg,
+      #6e5a3e 186deg,
+      #9a7f56 248deg,
+      #3b3023 308deg,
+      #8c724c 360deg
+    );
+  box-shadow:
+    inset 0 0 0 2px rgba(5, 5, 7, 0.94),
+    0 0 0 1px rgba(5, 5, 7, 0.98),
+    0 14px 34px rgba(0, 0, 0, 0.92),
+    0 0 18px rgba(110, 90, 62, 0.12);
+}
+
+.compass-ring::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1px solid rgba(110, 90, 62, 0.48);
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Ornamental horizontal filigree divider with centered diamond */
+.filigree-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.filigree-divider::before,
+.filigree-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(140, 114, 76, 0.62));
+}
+
+.filigree-divider::after {
+  background: linear-gradient(90deg, rgba(140, 114, 76, 0.62), transparent);
+}
+
+.filigree-divider-left::before {
+  flex: 0 0 38px;
+  background: linear-gradient(90deg, #8c724c, rgba(110, 90, 62, 0.40));
+}
+
+.filigree-diamond {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #c9b796 0%, #8c724c 55%, #463b2d 100%);
+  box-shadow: 0 0 6px rgba(140, 114, 76, 0.36);
+  flex-shrink: 0;
+}
+
+/* Gothic editorial floating borderless title screen menu row */
+.title-menu-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 4px 10px 2px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #b4aa9a;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.98);
+  transition: color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1), text-shadow 180ms ease;
+}
+
+.title-menu-row::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(140, 114, 76, 0.80) 0%, rgba(110, 90, 62, 0.24) 56%, transparent 100%);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.title-menu-row .menu-pip {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg) scale(0.5);
+  background: #a82430;
+  opacity: 0;
+  box-shadow: 0 0 10px rgba(168, 36, 48, 0.72);
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  flex-shrink: 0;
+}
+
+.title-menu-row:hover,
+.title-menu-row:focus-visible {
+  outline: none;
+  color: #dfd7c8;
+  transform: translateX(8px);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 16px rgba(140, 114, 76, 0.32);
+}
+
+.title-menu-row:hover::before,
+.title-menu-row:focus-visible::before {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.title-menu-row:hover .menu-pip,
+.title-menu-row:focus-visible .menu-pip {
+  opacity: 1;
+  transform: rotate(45deg) scale(1);
+}
+
+.title-menu-row-primary {
+  font-size: 22px;
+  color: #dfd7c8;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 16px rgba(140, 114, 76, 0.24);
+}
+
+.title-menu-row-primary .menu-pip {
+  background: #9a7f56;
+  box-shadow: 0 0 10px rgba(154, 127, 86, 0.65);
+  opacity: 0.9;
+  transform: rotate(45deg) scale(1);
+}
+
+.title-menu-row-primary::before {
+  transform: scaleX(0.46);
+  opacity: 0.72;
+}
+
+.title-menu-row-primary:hover,
+.title-menu-row-primary:focus-visible {
+  color: #ece4d6;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 18px rgba(168, 36, 48, 0.44);
+}
+
+.title-menu-row-crimson {
+  color: #dfd7c8;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.98), 0 0 18px rgba(168, 36, 48, 0.38);
+}
+
+.title-menu-row-crimson .menu-pip {
+  background: #a82430;
+  box-shadow: 0 0 12px rgba(168, 36, 48, 0.85);
+}
+
+.title-menu-row-crimson::before {
+  background: linear-gradient(90deg, rgba(168, 36, 48, 0.92) 0%, rgba(130, 24, 36, 0.28) 58%, transparent 100%);
+}
+
+/* Top-center gothic location crest ribbon */
+.crest-ribbon {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 22px;
+  background: linear-gradient(90deg, transparent 0%, rgba(5, 5, 7, 0.80) 18%, rgba(6, 7, 10, 0.92) 50%, rgba(5, 5, 7, 0.80) 82%, transparent 100%);
+  position: relative;
+}
+
+.crest-ribbon::before,
+.crest-ribbon::after {
+  content: '';
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(140, 114, 76, 0.48) 50%, transparent 100%);
+}
+
+.crest-ribbon::before {
+  top: 0;
+}
+
+.crest-ribbon::after {
+  bottom: 0;
+}
+
+/* Slim engraved wrought-iron pill under compass ring */
+.iron-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 6px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  color: #c8bfb0;
+  white-space: nowrap;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(14, 14, 19, 0.88) 0%, rgba(6, 7, 10, 0.94) 100%);
+  border: 1px solid rgba(110, 90, 62, 0.34);
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.iron-pill:hover {
+  border-color: rgba(168, 36, 48, 0.72);
+  color: #e4dcd0;
+  background: linear-gradient(180deg, rgba(46, 20, 23, 0.90) 0%, rgba(16, 11, 13, 0.96) 100%);
+}
+
+/* Borderless bottom-left chronicle scrim */
+.chronicle-scrim {
+  background: linear-gradient(90deg, rgba(5, 5, 7, 0.66) 0%, rgba(5, 5, 7, 0.26) 78%, transparent 100%);
+  transition: background 220ms ease;
+}
+
+.chronicle-scrim:hover {
+  background: linear-gradient(90deg, rgba(5, 5, 7, 0.84) 0%, rgba(5, 5, 7, 0.46) 84%, transparent 100%);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * EXISTING MODAL & UTILITY CLASSES (PRESERVED FOR Modals & CharacterCreation)
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Primary pitch-soot obsidian glass panel with tarnished copper hairline */
 .panel-stone {
   position: relative;
   clip-path: var(--chamfer-md);
   background:
-    linear-gradient(135deg, rgba(56, 232, 255, 0.72) 0px, rgba(56, 232, 255, 0.72) 8.6px, transparent 9.2px) top left / 22px 22px no-repeat,
-    linear-gradient(225deg, rgba(56, 232, 255, 0.72) 0px, rgba(56, 232, 255, 0.72) 8.6px, transparent 9.2px) top right / 22px 22px no-repeat,
-    linear-gradient(45deg, rgba(28, 181, 224, 0.62) 0px, rgba(28, 181, 224, 0.62) 8.6px, transparent 9.2px) bottom left / 22px 22px no-repeat,
-    linear-gradient(315deg, rgba(28, 181, 224, 0.62) 0px, rgba(28, 181, 224, 0.62) 8.6px, transparent 9.2px) bottom right / 22px 22px no-repeat,
-    repeating-linear-gradient(0deg, rgba(92, 232, 255, 0.022) 0px, rgba(92, 232, 255, 0.022) 1px, transparent 1px, transparent 4px),
-    linear-gradient(180deg, rgba(12, 22, 42, 0.86) 0%, rgba(6, 12, 25, 0.90) 100%);
-  backdrop-filter: blur(11px);
-  -webkit-backdrop-filter: blur(11px);
+    linear-gradient(135deg, rgba(110, 90, 62, 0.56) 0px, rgba(110, 90, 62, 0.56) 5.6px, transparent 6.2px) top left / 14px 14px no-repeat,
+    linear-gradient(225deg, rgba(110, 90, 62, 0.56) 0px, rgba(110, 90, 62, 0.56) 5.6px, transparent 6.2px) top right / 14px 14px no-repeat,
+    linear-gradient(45deg, rgba(70, 59, 45, 0.52) 0px, rgba(70, 59, 45, 0.52) 5.6px, transparent 6.2px) bottom left / 14px 14px no-repeat,
+    linear-gradient(315deg, rgba(70, 59, 45, 0.52) 0px, rgba(70, 59, 45, 0.52) 5.6px, transparent 6.2px) bottom right / 14px 14px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.04) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(11, 12, 16, 0.94) 0%, rgba(6, 7, 10, 0.96) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   box-shadow:
-    inset 0 0 0 1px rgba(56, 232, 255, 0.36),
-    inset 0 1px 0 rgba(185, 246, 255, 0.45),
-    inset 0 -1px 0 rgba(28, 181, 224, 0.22),
-    inset 0 0 24px rgba(28, 181, 224, 0.08);
+    inset 0 0 0 1px rgba(110, 90, 62, 0.42),
+    inset 0 1px 0 rgba(140, 114, 76, 0.24),
+    inset 0 -1px 0 rgba(70, 59, 45, 0.28),
+    0 12px 32px rgba(0, 0, 0, 0.80);
 }
 
 .panel-stone::before {
@@ -223,30 +793,32 @@ button, input, textarea {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, transparent 8%, rgba(181, 248, 255, 0.52) 50%, transparent 92%) top / 100% 1px no-repeat,
-    linear-gradient(180deg, rgba(56, 232, 255, 0.08) 0%, transparent 28%);
+    linear-gradient(90deg, transparent 10%, rgba(140, 114, 76, 0.38) 50%, transparent 90%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 18%, rgba(110, 90, 62, 0.26) 50%, transparent 82%) bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(140, 114, 76, 0.03) 0%, transparent 24%);
 }
 
-/* High-priority holographic cyan LitRPG System window */
+/* Engraved blackened-iron & tarnished-copper obsidian modal / system window */
 .panel-system {
   position: relative;
+  overflow-x: hidden;
   clip-path: var(--chamfer-lg);
   background:
-    linear-gradient(135deg, #b5f8ff 0px, #38e8ff 10.2px, transparent 11px) top left / 28px 28px no-repeat,
-    linear-gradient(225deg, #b5f8ff 0px, #38e8ff 10.2px, transparent 11px) top right / 28px 28px no-repeat,
-    linear-gradient(45deg, #38e8ff 0px, #1cb5e0 10.2px, transparent 11px) bottom left / 28px 28px no-repeat,
-    linear-gradient(315deg, #38e8ff 0px, #1cb5e0 10.2px, transparent 11px) bottom right / 28px 28px no-repeat,
-    repeating-linear-gradient(0deg, rgba(100, 235, 255, 0.032) 0px, rgba(100, 235, 255, 0.032) 1px, transparent 1px, transparent 4px),
-    radial-gradient(ellipse at 50% 0%, rgba(56, 232, 255, 0.16) 0%, transparent 58%),
-    linear-gradient(180deg, rgba(9, 20, 42, 0.86) 0%, rgba(5, 11, 24, 0.92) 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+    linear-gradient(135deg, #8c724c 0px, #463b2d 6.4px, transparent 7px) top left / 18px 18px no-repeat,
+    linear-gradient(225deg, #8c724c 0px, #463b2d 6.4px, transparent 7px) top right / 18px 18px no-repeat,
+    linear-gradient(45deg, #6e5a3e 0px, #463b2d 6.4px, transparent 7px) bottom left / 18px 18px no-repeat,
+    linear-gradient(315deg, #6e5a3e 0px, #463b2d 6.4px, transparent 7px) bottom right / 18px 18px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.07) 0%, transparent 56%),
+    linear-gradient(180deg, rgba(11, 12, 16, 0.95) 0%, rgba(6, 7, 10, 0.97) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   box-shadow:
-    inset 0 0 0 1.2px rgba(56, 232, 255, 0.72),
-    inset 0 0 0 3px rgba(5, 12, 26, 0.68),
-    inset 0 0 0 3.7px rgba(56, 232, 255, 0.2),
-    inset 0 1px 0 rgba(205, 250, 255, 0.72),
-    inset 0 0 32px rgba(28, 181, 224, 0.14);
+    inset 0 0 0 1px rgba(110, 90, 62, 0.58),
+    inset 0 0 0 3px rgba(5, 5, 7, 0.85),
+    inset 0 0 0 3.7px rgba(140, 114, 76, 0.14),
+    inset 0 1px 0 rgba(176, 149, 107, 0.24),
+    inset 0 0 34px rgba(0, 0, 0, 0.56),
+    0 14px 36px rgba(0, 0, 0, 0.82);
 }
 
 .panel-system::before {
@@ -255,30 +827,31 @@ button, input, textarea {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, transparent 5%, rgba(190, 250, 255, 0.85) 50%, transparent 95%) top / 100% 1.5px no-repeat,
-    linear-gradient(180deg, rgba(56, 232, 255, 0.11) 0%, transparent 24%);
+    linear-gradient(90deg, transparent 6%, rgba(140, 114, 76, 0.52) 50%, transparent 94%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 14%, rgba(110, 90, 62, 0.34) 50%, transparent 86%) bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(140, 114, 76, 0.04) 0%, transparent 22%);
 }
 
-/* Luminous amber-gold System alert window */
+/* Tarnished antique-copper alert window */
 .panel-gold {
   position: relative;
+  overflow-x: hidden;
   clip-path: var(--chamfer-md);
   background:
-    linear-gradient(135deg, #ffe89e 0px, #ffb830 8.8px, transparent 9.4px) top left / 24px 24px no-repeat,
-    linear-gradient(225deg, #ffe89e 0px, #ffb830 8.8px, transparent 9.4px) top right / 24px 24px no-repeat,
-    linear-gradient(45deg, #ffb830 0px, #cc8414 8.8px, transparent 9.4px) bottom left / 24px 24px no-repeat,
-    linear-gradient(315deg, #ffb830 0px, #cc8414 8.8px, transparent 9.4px) bottom right / 24px 24px no-repeat,
-    repeating-linear-gradient(0deg, rgba(255, 208, 74, 0.03) 0px, rgba(255, 208, 74, 0.03) 1px, transparent 1px, transparent 4px),
-    radial-gradient(ellipse at 50% 0%, rgba(255, 184, 48, 0.16) 0%, transparent 60%),
-    linear-gradient(180deg, rgba(24, 18, 12, 0.90) 0%, rgba(12, 10, 14, 0.94) 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+    linear-gradient(135deg, #b0956b 0px, #8c724c 5.8px, transparent 6.4px) top left / 16px 16px no-repeat,
+    linear-gradient(225deg, #b0956b 0px, #8c724c 5.8px, transparent 6.4px) top right / 16px 16px no-repeat,
+    linear-gradient(45deg, #8c724c 0px, #463b2d 5.8px, transparent 6.4px) bottom left / 16px 16px no-repeat,
+    linear-gradient(315deg, #8c724c 0px, #463b2d 5.8px, transparent 6.4px) bottom right / 16px 16px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(140, 114, 76, 0.12) 0%, transparent 62%),
+    linear-gradient(180deg, rgba(18, 15, 12, 0.96) 0%, rgba(7, 6, 8, 0.98) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   box-shadow:
-    inset 0 0 0 1.2px rgba(255, 184, 48, 0.78),
-    inset 0 0 0 3px rgba(12, 9, 8, 0.65),
-    inset 0 0 0 3.7px rgba(255, 208, 74, 0.2),
-    inset 0 1px 0 rgba(255, 232, 158, 0.66),
-    inset 0 0 28px rgba(255, 184, 48, 0.12);
+    inset 0 0 0 1px rgba(140, 114, 76, 0.68),
+    inset 0 0 0 3px rgba(6, 5, 5, 0.80),
+    inset 0 0 0 3.7px rgba(176, 149, 107, 0.15),
+    inset 0 1px 0 rgba(216, 208, 192, 0.24),
+    0 14px 36px rgba(0, 0, 0, 0.84);
 }
 
 .panel-gold::before {
@@ -287,30 +860,31 @@ button, input, textarea {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, transparent 8%, rgba(255, 232, 158, 0.8) 50%, transparent 92%) top / 100% 1.5px no-repeat,
-    linear-gradient(180deg, rgba(255, 184, 48, 0.1) 0%, transparent 26%);
+    linear-gradient(90deg, transparent 8%, rgba(176, 149, 107, 0.56) 50%, transparent 92%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 16%, rgba(110, 90, 62, 0.36) 50%, transparent 84%) bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(140, 114, 76, 0.06) 0%, transparent 24%);
 }
 
-/* Crimson danger / boss / death System window */
+/* Deep dried-blood crimson danger / boss / death window */
 .panel-crimson {
   position: relative;
+  overflow-x: hidden;
   clip-path: var(--chamfer-md);
   background:
-    linear-gradient(135deg, #ff99b3 0px, #ff3568 8.8px, transparent 9.4px) top left / 24px 24px no-repeat,
-    linear-gradient(225deg, #ff99b3 0px, #ff3568 8.8px, transparent 9.4px) top right / 24px 24px no-repeat,
-    linear-gradient(45deg, #ff3568 0px, #b0163e 8.8px, transparent 9.4px) bottom left / 24px 24px no-repeat,
-    linear-gradient(315deg, #ff3568 0px, #b0163e 8.8px, transparent 9.4px) bottom right / 24px 24px no-repeat,
-    repeating-linear-gradient(0deg, rgba(255, 53, 104, 0.036) 0px, rgba(255, 53, 104, 0.036) 1px, transparent 1px, transparent 4px),
-    radial-gradient(ellipse at 50% 0%, rgba(255, 53, 104, 0.18) 0%, transparent 60%),
-    linear-gradient(180deg, rgba(24, 9, 18, 0.90) 0%, rgba(12, 6, 14, 0.94) 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+    linear-gradient(135deg, #c96f78 0px, #a82430 5.8px, transparent 6.4px) top left / 16px 16px no-repeat,
+    linear-gradient(225deg, #c96f78 0px, #a82430 5.8px, transparent 6.4px) top right / 16px 16px no-repeat,
+    linear-gradient(45deg, #941b28 0px, #420b12 5.8px, transparent 6.4px) bottom left / 16px 16px no-repeat,
+    linear-gradient(315deg, #941b28 0px, #420b12 5.8px, transparent 6.4px) bottom right / 16px 16px no-repeat,
+    radial-gradient(ellipse at 50% 0%, rgba(168, 36, 48, 0.16) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(20, 9, 12, 0.96) 0%, rgba(7, 5, 7, 0.98) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   box-shadow:
-    inset 0 0 0 1.2px rgba(255, 53, 104, 0.8),
-    inset 0 0 0 3px rgba(14, 6, 12, 0.65),
-    inset 0 0 0 3.7px rgba(255, 110, 144, 0.2),
-    inset 0 1px 0 rgba(255, 175, 198, 0.62),
-    inset 0 0 28px rgba(255, 53, 104, 0.12);
+    inset 0 0 0 1px rgba(168, 36, 48, 0.68),
+    inset 0 0 0 3px rgba(8, 5, 6, 0.80),
+    inset 0 0 0 3.7px rgba(201, 111, 120, 0.14),
+    inset 0 1px 0 rgba(201, 111, 120, 0.30),
+    0 14px 36px rgba(0, 0, 0, 0.86);
 }
 
 .panel-crimson::before {
@@ -319,49 +893,50 @@ button, input, textarea {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, transparent 8%, rgba(255, 170, 195, 0.8) 50%, transparent 92%) top / 100% 1.5px no-repeat,
-    linear-gradient(180deg, rgba(255, 53, 104, 0.11) 0%, transparent 26%);
+    linear-gradient(90deg, transparent 8%, rgba(190, 72, 84, 0.54) 50%, transparent 92%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 16%, rgba(128, 22, 34, 0.42) 50%, transparent 84%) bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(168, 36, 48, 0.08) 0%, transparent 24%);
 }
 
-/* Chamfered translucent glass button with electric-cyan sweep hover */
+/* Blackened wrought-iron button with dried-blood & tarnished-copper hover */
 .btn-stone {
   position: relative;
   font-family: var(--font-ui);
   font-weight: 600;
   letter-spacing: 0.025em;
   clip-path: var(--chamfer-btn);
-  border: 1px solid rgba(56, 232, 255, 0.34);
+  border: 1px solid rgba(110, 90, 62, 0.46);
   background:
-    linear-gradient(135deg, rgba(56, 232, 255, 0.55) 0px, rgba(56, 232, 255, 0.55) 6.2px, transparent 6.8px) top left / 14px 14px no-repeat,
-    linear-gradient(315deg, rgba(56, 232, 255, 0.45) 0px, rgba(56, 232, 255, 0.45) 6.2px, transparent 6.8px) bottom right / 14px 14px no-repeat,
-    linear-gradient(180deg, rgba(22, 38, 68, 0.90) 0%, rgba(10, 18, 36, 0.94) 100%);
-  color: #e6f3ff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+    linear-gradient(135deg, rgba(110, 90, 62, 0.44) 0px, rgba(110, 90, 62, 0.44) 4.8px, transparent 5.4px) top left / 12px 12px no-repeat,
+    linear-gradient(315deg, rgba(70, 59, 45, 0.42) 0px, rgba(70, 59, 45, 0.42) 4.8px, transparent 5.4px) bottom right / 12px 12px no-repeat,
+    linear-gradient(180deg, rgba(20, 20, 25, 0.94) 0%, rgba(9, 9, 13, 0.98) 100%);
+  color: #d8d0c0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
   box-shadow:
-    inset 0 1px 0 rgba(160, 236, 255, 0.22),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.65);
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 80ms ease, box-shadow 140ms ease, filter 140ms ease;
+    inset 0 1px 0 rgba(140, 114, 76, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.80);
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 80ms ease, box-shadow 150ms ease, filter 150ms ease;
 }
 
 .btn-stone:hover:not(:disabled) {
-  border-color: #38e8ff;
-  color: #ffffff;
+  border-color: #a82430;
+  color: #ece4d6;
   background:
-    linear-gradient(135deg, #b5f8ff 0px, #38e8ff 6.4px, transparent 7px) top left / 14px 14px no-repeat,
-    linear-gradient(315deg, #b5f8ff 0px, #38e8ff 6.4px, transparent 7px) bottom right / 14px 14px no-repeat,
-    linear-gradient(180deg, rgba(30, 62, 108, 0.94) 0%, rgba(14, 28, 56, 0.96) 100%);
+    linear-gradient(135deg, #c96f78 0px, #a82430 5px, transparent 5.6px) top left / 12px 12px no-repeat,
+    linear-gradient(315deg, #c96f78 0px, #8c724c 5px, transparent 5.6px) bottom right / 12px 12px no-repeat,
+    linear-gradient(180deg, rgba(58, 22, 26, 0.94) 0%, rgba(20, 12, 14, 0.98) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(205, 250, 255, 0.45),
-    inset 0 0 18px rgba(56, 232, 255, 0.26);
+    inset 0 1px 0 rgba(201, 111, 120, 0.24),
+    inset 0 0 16px rgba(168, 36, 48, 0.18);
   filter: brightness(1.06);
 }
 
 .btn-stone:focus-visible {
   outline: none;
-  border-color: #b5f8ff;
+  border-color: #a82430;
   box-shadow:
-    inset 0 0 0 1.5px #38e8ff,
-    inset 0 0 18px rgba(56, 232, 255, 0.34);
+    inset 0 0 0 1px #8c724c,
+    inset 0 0 16px rgba(168, 36, 48, 0.24);
 }
 
 .btn-stone:active:not(:disabled) {
@@ -370,109 +945,117 @@ button, input, textarea {
 }
 
 .btn-stone:disabled {
-  opacity: 0.4;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
-/* Primary glowing LitRPG CTA button */
+/* Primary hammered tarnished-copper / iron-bronze CTA button */
 .btn-sys-primary {
   position: relative;
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  clip-path: polygon(11px 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 11px);
-  border: 1.5px solid #6ef0ff;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  border: 1px solid #8c724c;
   background:
-    linear-gradient(135deg, #e0fdff 0px, #38e8ff 8.8px, transparent 9.4px) top left / 20px 20px no-repeat,
-    linear-gradient(315deg, #e0fdff 0px, #38e8ff 8.8px, transparent 9.4px) bottom right / 20px 20px no-repeat,
-    linear-gradient(120deg, rgba(255, 255, 255, 0) 20%, rgba(190, 250, 255, 0.22) 50%, rgba(255, 255, 255, 0) 80%),
-    linear-gradient(180deg, #1aa8d1 0%, #0d587c 100%);
-  background-size: 20px 20px, 20px 20px, 220% 100%, 100% 100%;
+    linear-gradient(135deg, #c9b796 0px, #8c724c 5.8px, transparent 6.4px) top left / 14px 14px no-repeat,
+    linear-gradient(315deg, #c9b796 0px, #6e5a3e 5.8px, transparent 6.4px) bottom right / 14px 14px no-repeat,
+    linear-gradient(120deg, rgba(255, 255, 255, 0) 20%, rgba(216, 208, 192, 0.18) 50%, rgba(255, 255, 255, 0) 80%),
+    linear-gradient(180deg, #755b38 0%, #3b2c1a 100%);
+  background-size: 14px 14px, 14px 14px, 220% 100%, 100% 100%;
   background-position: top left, bottom right, -120% 0, 0 0;
-  color: #f4fbff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7), 0 0 12px rgba(181, 248, 255, 0.45);
-  box-shadow: inset 0 1px 0 rgba(215, 252, 255, 0.65), inset 0 -2px 0 rgba(4, 24, 42, 0.65);
-  transition: background-position 360ms ease, transform 90ms ease, filter 140ms ease, border-color 140ms ease;
+  color: #e4dcd0;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.94);
+  box-shadow: inset 0 1px 0 rgba(216, 208, 192, 0.30), inset 0 -2px 0 rgba(16, 11, 6, 0.80);
+  transition: background-position 380ms ease, transform 90ms ease, filter 150ms ease, border-color 150ms ease;
 }
 
 .btn-sys-primary:hover:not(:disabled) {
   background-position: top left, bottom right, 140% 0, 0 0;
-  border-color: #d6fbff;
+  border-color: #a82430;
   filter: brightness(1.12);
 }
 
 .btn-sys-primary:active:not(:disabled) {
   transform: translateY(1px);
-  filter: brightness(0.98);
+  filter: brightness(0.97);
 }
 
 .btn-sys-crimson {
   position: relative;
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  clip-path: polygon(11px 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 11px);
-  border: 1.5px solid #ff6b91;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  border: 1px solid #a82430;
   background:
-    linear-gradient(135deg, #ffd4e0 0px, #ff3568 8.8px, transparent 9.4px) top left / 20px 20px no-repeat,
-    linear-gradient(315deg, #ffd4e0 0px, #ff3568 8.8px, transparent 9.4px) bottom right / 20px 20px no-repeat,
-    linear-gradient(120deg, rgba(255, 255, 255, 0) 20%, rgba(255, 210, 224, 0.24) 50%, rgba(255, 255, 255, 0) 80%),
-    linear-gradient(180deg, #cf1f4f 0%, #6b0d28 100%);
-  background-size: 20px 20px, 20px 20px, 220% 100%, 100% 100%;
+    linear-gradient(135deg, #d88f96 0px, #a82430 5.8px, transparent 6.4px) top left / 14px 14px no-repeat,
+    linear-gradient(315deg, #d88f96 0px, #941b28 5.8px, transparent 6.4px) bottom right / 14px 14px no-repeat,
+    linear-gradient(120deg, rgba(255, 255, 255, 0) 20%, rgba(220, 175, 180, 0.18) 50%, rgba(255, 255, 255, 0) 80%),
+    linear-gradient(180deg, #8a1b26 0%, #440b12 100%);
+  background-size: 14px 14px, 14px 14px, 220% 100%, 100% 100%;
   background-position: top left, bottom right, -120% 0, 0 0;
-  color: #fff2f6;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 12px rgba(255, 110, 144, 0.45);
-  box-shadow: inset 0 1px 0 rgba(255, 205, 220, 0.58), inset 0 -2px 0 rgba(36, 4, 14, 0.7);
-  transition: background-position 360ms ease, transform 90ms ease, filter 140ms ease, border-color 140ms ease;
+  color: #e8dce0;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.94);
+  box-shadow: inset 0 1px 0 rgba(216, 150, 156, 0.28), inset 0 -2px 0 rgba(18, 4, 6, 0.85);
+  transition: background-position 380ms ease, transform 90ms ease, filter 150ms ease, border-color 150ms ease;
 }
 
 .btn-sys-crimson:hover:not(:disabled) {
   background-position: top left, bottom right, 140% 0, 0 0;
-  border-color: #ffc2d2;
+  border-color: #c96f78;
   filter: brightness(1.12);
 }
 
 .btn-sys-crimson:active:not(:disabled) {
   transform: translateY(1px);
-  filter: brightness(0.98);
+  filter: brightness(0.97);
 }
 
-/* Inner dark glass card inside modals */
+/* Inner soot-slate card inside modals */
 .sys-card {
-  background: linear-gradient(180deg, rgba(10, 20, 40, 0.78) 0%, rgba(6, 12, 26, 0.88) 100%);
-  border: 1px solid rgba(56, 232, 255, 0.24);
+  background: linear-gradient(180deg, rgba(13, 14, 18, 0.92) 0%, rgba(6, 7, 10, 0.96) 100%);
+  border: 1px solid rgba(110, 90, 62, 0.30);
   clip-path: var(--chamfer-sm);
-  box-shadow: inset 0 1px 0 rgba(165, 240, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(140, 114, 76, 0.10), inset 0 -1px 0 rgba(0, 0, 0, 0.65);
 }
 
-/* Crisp dark-navy segmented gauge with angled sheen */
+/* Smooth engraved obsidian gauge bar */
 .hud-bar-bevel {
   background:
-    repeating-linear-gradient(90deg, transparent 0, transparent 19.4%, rgba(3, 6, 14, 0.62) 19.4%, rgba(3, 6, 14, 0.62) 20%),
-    rgba(4, 8, 18, 0.94);
-  border: 1px solid rgba(56, 232, 255, 0.28);
-  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.88);
+    linear-gradient(180deg, #040406 0%, rgba(11, 11, 15, 0.96) 55%, #050507 100%);
+  border: 1px solid rgba(110, 90, 62, 0.42);
+  clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.94), inset 0 -1px 0 rgba(140, 114, 76, 0.08);
 }
 
-/* Sleek cyan scrollbar */
+/* Weathered copper-iron scrollbar */
 .scroll-dark {
   scrollbar-width: thin;
-  scrollbar-color: #285282 #060b16;
+  scrollbar-color: #463b2d #050507;
 }
 .scroll-dark::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 .scroll-dark::-webkit-scrollbar-track {
-  background: rgba(5, 10, 22, 0.8);
+  background: rgba(5, 5, 7, 0.92);
 }
 .scroll-dark::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #38e8ff 0%, #1c5a8a 100%);
+  background: linear-gradient(180deg, #6e5a3e 0%, #463b2d 100%);
   border-radius: 1px;
 }
 .scroll-dark::-webkit-scrollbar-thumb:hover {
-  background: #6ef0ff;
+  background: #8c724c;
+}
+
+/* Lift chronicle feed cleanly above the Command Altar on narrower viewports */
+@media (max-width: 1260px) {
+  .chronicle-feed {
+    bottom: 96px !important;
+    max-height: 118px !important;
+    width: 264px !important;
+  }
 }
