@@ -35,6 +35,7 @@
 **Лидерборд и баланс 1-го этажа:**
 - `src/core/narrative/leaderboard.ts` + `LeaderboardModal`/`EndRunLeaderboardSection` в `src/ui/Modals.tsx` + кнопки в меню/HUD (`[L]`). Правила — в `AGENTS.md` §2.8.
 - Баланс босса и полировка (`1b5d50e`): окно `off_balance` повышено с `1` до `2` ходов (не съедается `tickStatuses`; контратака по боссу снимает `off_balance`, кроме паралича), запрещён телеграф+удар за один ход, добавлен `blockScale` (снижение травм/боли/кровотечения в блоке щитом), бегство `boss_add_*` при смерти босса, яд на оружии работает и на стрелах, границы `SHOVE` (сейф-зоны/арена босса), прозрачность открытых `door_wood`/`door_iron`, русские статусы на hover-карточке врага, индикаторы баффов в `HudPanels.tsx`, `lastDeathPos` в `schemas.ts`. После правок `npm run sim` на «Настоящей» сложности: `tower_shield` `1/30 → 30/30` (AvgTurns 71 → 31), `status_tactician` `17/30 → 30/30`, `oil_bomber` `28/30 → 29/30`, `iyrak_hybrid` `30/30`.
+- Экономика огня: `fire_bomb` подорожала с `60G` до `260G` (продажа `85G`, запас у Гнома `6 → 3`), `oil_flask` — с `40G` до `95G` (продажа `30G`, запас `8 → 4`), чтобы исключить быстрый спидран этажа через дешёвые бомбы.
 
 **Онлайн-бэкенд Cloudflare (`9e4c77c`, `03f0404`):**
 - `worker/` (`schema.sql`, `src/index.ts`, `cloudflare.config.ts`, `README.md`) — D1 лидерборд + SQLite Durable Object `ChatRoomDO` (WebSocket Hibernation + HTTP fallback, SHA-256 хеш IP для rate-limit, CORS, структурные логи).

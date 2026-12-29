@@ -6,6 +6,7 @@ import { addItemToInventory } from '../src/core/combat/inventory.ts';
 import { computeDerivedStats, isSkillUnlocked } from '../src/core/combat/stats.ts';
 import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/combat/anatomy.ts';
 import { FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from '../src/content/floors/floor01.ts';
+import { ITEMS } from '../src/content/items.ts';
 import { MONSTERS } from '../src/content/monsters.ts';
 import { SKILLS } from '../src/content/skills.ts';
 import { createEmptyChronicles, DEFAULT_APPEARANCE, mergeRunIntoChronicles, normalizeAppearance } from '../src/core/narrative/chronicles.ts';
@@ -20,6 +21,7 @@ import {
   mergeChatMessage,
   sanitizeChatHistory,
 } from '../src/core/narrative/onlineApi.ts';
+import { buildDwarfShopStock } from '../src/core/narrative/shop.ts';
 import { unlockSkill } from '../src/core/progression/skillEngine.ts';
 import { isReachable, findPlayerPath, traceLineOfSight } from '../src/core/world/pathfinding.ts';
 import { addOrRefreshStatus, hasStatus } from '../src/core/combat/statuses.ts';
@@ -911,5 +913,18 @@ describe('Core Engine & Locked Design Rules', () => {
     const merged = mergeChatMessage(cleaned, { id: 3, author: 'Боб', text: 'Как дела?', day: 2, turn: 10 });
     expect(merged.map((m) => m.id)).toEqual([1, 2, 3]);
     expect(mergeChatMessage(merged, merged[1]!).length).toBe(3);
+  });
+
+  it('prices fire bombs and oil as scarce expensive tools in the Dwarf shop', () => {
+    const s = createNewGame('true', 88, 1);
+    expect(ITEMS.fire_bomb!.price).toBeGreaterThanOrEqual(240);
+    expect(ITEMS.oil_flask!.price).toBeGreaterThanOrEqual(90);
+    const stock = buildDwarfShopStock(s);
+    const bomb = stock.find((it) => it.itemId === 'fire_bomb');
+    const oil = stock.find((it) => it.itemId === 'oil_flask');
+    expect(bomb?.count).toBeLessThanOrEqual(3);
+    expect(bomb?.price).toBe(ITEMS.fire_bomb!.price);
+    expect(oil?.count).toBeLessThanOrEqual(4);
+    expect(oil?.price).toBe(ITEMS.oil_flask!.price);
   });
 });
