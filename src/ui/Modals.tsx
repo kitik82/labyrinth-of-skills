@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useEffect, useRef, useState } from 'react';
 import { ITEMS } from '../content/items.ts';
 import { DORMANT_FLOOR1_SKILL_IDS, SKILLS, TITLES } from '../content/skills.ts';
@@ -73,7 +74,7 @@ export function InventoryModal({ game }: { game: GameState }) {
                     }}
                   >
                     <div>
-                      <div style={{ fontSize: 11.5, color: '#aba08e' }}>{EQUIP_SLOT_LABELS[slot]}</div>
+                      <div style={{ fontSize: 12, color: '#bfb29c' }}>{EQUIP_SLOT_LABELS[slot]}</div>
                       <div style={{ color: def ? '#efe4cc' : '#78716a', fontWeight: def ? 500 : 400 }}>
                         {def ? `${def.name} ${def.attackBonus ? `(+${def.attackBonus} АТК)` : ''} ${def.defenseBonus ? `(+${def.defenseBonus} ЗАЩ)` : ''} ${def.hpBonus ? `(+${def.hpBonus} HP)` : ''}` : 'Пусто'}
                       </div>
@@ -104,7 +105,7 @@ export function InventoryModal({ game }: { game: GameState }) {
                 </div>
               ))}
               {!d.iyrakActive && (
-                <div style={{ fontSize: 11.5, color: '#a89d8a', marginTop: 5 }}>
+                <div style={{ fontSize: 12, color: '#bfb29c', marginTop: 5 }}>
                   Без Техники Айрак учитывается только активное оружие.
                 </div>
               )}
@@ -140,7 +141,7 @@ export function InventoryModal({ game }: { game: GameState }) {
                         <div style={{ color: it.spoiled ? '#ff8288' : '#efe4cc', fontWeight: 500, fontSize: 12.5, lineHeight: 1.25 }}>
                           {def.name}
                         </div>
-                        <div style={{ color: '#cbbba0', fontSize: 11.5 }}>
+                        <div style={{ color: '#d6c8ad', fontSize: 12 }}>
                           ×{it.count} {it.quality !== undefined ? `• ${it.quality}%` : ''}
                         </div>
                         <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
@@ -148,7 +149,7 @@ export function InventoryModal({ game }: { game: GameState }) {
                             <button
                               className="btn-stone font-ui"
                               onClick={() => sendCommand({ type: 'EQUIP_ITEM', slotIndex: idx })}
-                              style={{ flex: 1, fontSize: 11.5, padding: '3px 5px', cursor: 'pointer' }}
+                              style={{ flex: 1, fontSize: 12, padding: '3px 5px', cursor: 'pointer' }}
                             >
                               Надеть
                             </button>
@@ -157,7 +158,7 @@ export function InventoryModal({ game }: { game: GameState }) {
                             <button
                               className="btn-stone font-ui"
                               onClick={() => sendCommand({ type: 'USE_ITEM', slotIndex: idx })}
-                              style={{ flex: 1, fontSize: 11.5, padding: '3px 5px', cursor: 'pointer' }}
+                              style={{ flex: 1, fontSize: 12, padding: '3px 5px', cursor: 'pointer' }}
                             >
                               Исп.
                             </button>
@@ -169,7 +170,7 @@ export function InventoryModal({ game }: { game: GameState }) {
                                 setModal('none');
                                 setTargetingMode({ kind: 'throw', slotIndex: idx });
                               }}
-                              style={{ flex: 1, fontSize: 11.5, padding: '3px 5px', cursor: 'pointer' }}
+                              style={{ flex: 1, fontSize: 12, padding: '3px 5px', cursor: 'pointer' }}
                             >
                               Бросок
                             </button>
@@ -272,7 +273,7 @@ export function SkillsModal({ game }: { game: GameState }) {
           <div
             className="font-ui"
             style={{
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: 700,
               letterSpacing: '0.07em',
               color: '#f7d469',
@@ -327,7 +328,7 @@ export function SkillsModal({ game }: { game: GameState }) {
                           {slotDef.name}
                         </div>
                         {slotDef.manaCost > 0 && (
-                          <div className="font-ui" style={{ fontSize: 11, color: '#84f0e6' }}>
+                          <div className="font-ui" style={{ fontSize: 12, color: '#84f0e6' }}>
                             {slotDef.manaCost} MP
                           </div>
                         )}
@@ -350,7 +351,7 @@ export function SkillsModal({ game }: { game: GameState }) {
                       </button>
                     </>
                   ) : (
-                    <span className="font-ui" style={{ fontSize: 11.5, lineHeight: 1.3, color: '#87919e' }}>
+                    <span className="font-ui" style={{ fontSize: 12, lineHeight: 1.35, color: '#b4bcc8' }}>
                       Пусто — выберите активный навык ниже
                     </span>
                   )}
@@ -400,9 +401,9 @@ export function SkillsModal({ game }: { game: GameState }) {
                       <span
                         className="font-ui"
                         style={{
-                          fontSize: 10.5,
+                          fontSize: 11.5,
                           fontWeight: 700,
-                          padding: '1px 7px',
+                          padding: '2px 7px',
                           borderRadius: 2,
                           color: modeMeta.color,
                           border: `1px solid ${modeMeta.border}`,
@@ -412,12 +413,12 @@ export function SkillsModal({ game }: { game: GameState }) {
                         {modeMeta.label}
                       </span>
                       {isSlottable && def.manaCost > 0 && (
-                        <span className="font-ui" style={{ fontSize: 11, color: '#8cf2e8', fontWeight: 600 }}>
+                        <span className="font-ui" style={{ fontSize: 12, color: '#8cf2e8', fontWeight: 600 }}>
                           {def.manaCost} MP
                         </span>
                       )}
                       {isSlottable && def.cooldownTurns > 0 && (
-                        <span className="font-ui" style={{ fontSize: 11, color: '#b5a892' }}>
+                        <span className="font-ui" style={{ fontSize: 12, color: '#cbbba0' }}>
                           КД {def.cooldownTurns} х.
                         </span>
                       )}
@@ -446,7 +447,7 @@ export function SkillsModal({ game }: { game: GameState }) {
 
                 {isSlottable && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
-                    <span className="font-ui" style={{ fontSize: 11.5, color: '#b5a892', marginRight: 2 }}>
+                    <span className="font-ui" style={{ fontSize: 12, color: '#cbbba0', marginRight: 2 }}>
                       Слот:
                     </span>
                     {([0, 1, 2] as const).map((sIdx) => {
@@ -741,12 +742,13 @@ export function DialogueModal({ game }: { game: GameState }) {
   const data = getDialogueNodeFiltered(game);
   if (!data) return null;
 
+  const assetsBase = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
   const portrait =
     data.npc.id === 'ainshar'
-      ? '/assets/portraits/portrait_ainshar.png'
+      ? `${assetsBase}assets/portraits/portrait_ainshar.png`
       : data.npc.id === 'lost_king_dwarf'
-        ? '/assets/portraits/portrait_dwarf.png'
-        : '/assets/portraits/portrait_broken_man.png';
+        ? `${assetsBase}assets/portraits/portrait_dwarf.png`
+        : `${assetsBase}assets/portraits/portrait_broken_man.png`;
 
   return (
     <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_DIALOGUE' })}>

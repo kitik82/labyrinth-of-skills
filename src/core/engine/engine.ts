@@ -1112,7 +1112,7 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
           killPlayer(state, 'Сгорел в пламени ловушки', events);
           return;
         }
-      } else if (tile.kind === 'snare_trap') {
+      } else if (tile.kind === 'snare_trap' && !tile.trapTriggered) {
         tile.trapTriggered = true;
         const dmg = Math.max(2, rngInt(state.rngState, state.difficulty === 'true' ? 9 : 6, state.difficulty === 'true' ? 12 : 9) - Math.round(derived.defense * 0.3));
         p.hp = Math.max(0, p.hp - dmg);

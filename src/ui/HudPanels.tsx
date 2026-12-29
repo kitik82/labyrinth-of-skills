@@ -290,7 +290,7 @@ function MiniMeter({ label, val, color, warn }: { label: string; val: number; co
         textAlign: 'center',
       }}
     >
-      <div style={{ fontSize: 11.5, fontWeight: 500, color: warn ? '#ff9d96' : '#c9bba3', marginBottom: 1 }}>
+      <div style={{ fontSize: 12, fontWeight: 500, color: warn ? '#ff9d96' : '#d6c8ad', marginBottom: 1 }}>
         {label}
       </div>
       <div style={{ fontSize: 13.5, fontWeight: 700, color }} className="font-ui">
@@ -527,12 +527,12 @@ export function CombatLogPanel({ game }: { game: GameState }) {
       <div
         className="font-ui"
         style={{
-          padding: '4px 12px',
-          fontSize: 11,
+          padding: '5px 12px',
+          fontSize: 12,
           fontWeight: 700,
-          letterSpacing: '0.1em',
+          letterSpacing: '0.08em',
           textTransform: 'uppercase',
-          color: '#d4b886',
+          color: '#e0c694',
           borderBottom: '1px solid rgba(107, 95, 82, 0.45)',
           background: 'rgba(0,0,0,0.28)',
           display: 'flex',
@@ -540,7 +540,7 @@ export function CombatLogPanel({ game }: { game: GameState }) {
         }}
       >
         <span>Журнал событий</span>
-        <span style={{ color: '#8f8576' }}>Ход {game.turn}</span>
+        <span style={{ color: '#b8ad9d' }}>Ход {game.turn}</span>
       </div>
       <div
         ref={scrollRef}
@@ -553,7 +553,7 @@ export function CombatLogPanel({ game }: { game: GameState }) {
       >
         {recent.map((l, idx) => (
           <div key={l.id} style={{ color: colorFor(l.kind), opacity: idx === 0 ? 1 : 0.84, marginBottom: 3 }}>
-            <span style={{ color: '#958c7d', fontSize: 11.5, marginRight: 5 }}>#{l.turn}</span>
+            <span style={{ color: '#b5a892', fontSize: 12, marginRight: 5 }}>#{l.turn}</span>
             {l.text}
           </div>
         ))}
@@ -835,15 +835,16 @@ export function HotbarDock({ game }: { game: GameState }) {
                     style={{
                       position: 'absolute',
                       top: 2,
-                      left: 3,
-                      fontSize: 9.5,
-                      fontWeight: 700,
-                      lineHeight: '11px',
-                      padding: '0 3px',
+                      left: 2,
+                      fontSize: 11,
+                      fontWeight: 800,
+                      lineHeight: '12px',
+                      padding: '1px 4px',
                       borderRadius: 2,
-                      color: '#b89858',
-                      background: 'rgba(10,9,14,0.88)',
-                      border: '1px solid rgba(184,152,88,0.35)',
+                      color: '#d9ba75',
+                      background: 'rgba(10,9,14,0.92)',
+                      border: '1px solid rgba(184,152,88,0.45)',
+                      textShadow: '0 1px 2px rgba(0,0,0,0.95)',
                     }}
                   >
                     {slotNum}
@@ -967,14 +968,15 @@ export function HotbarDock({ game }: { game: GameState }) {
                     position: 'absolute',
                     top: 2,
                     left: 2,
-                    fontSize: 9.5,
+                    fontSize: 11,
                     fontWeight: 800,
-                    lineHeight: '11px',
-                    padding: '0 3px',
+                    lineHeight: '12px',
+                    padding: '1px 4px',
                     borderRadius: 2,
                     color: '#f7d469',
-                    background: 'rgba(10, 9, 14, 0.9)',
-                    border: '1px solid rgba(212,147,42,0.65)',
+                    background: 'rgba(10, 9, 14, 0.94)',
+                    border: '1px solid rgba(212,147,42,0.72)',
+                    textShadow: '0 1px 2px rgba(0,0,0,0.95)',
                     pointerEvents: 'none',
                   }}
                 >
@@ -989,18 +991,19 @@ export function HotbarDock({ game }: { game: GameState }) {
                       position: 'absolute',
                       bottom: 2,
                       right: 2,
-                      fontSize: 9,
+                      fontSize: 10.5,
                       fontWeight: 700,
-                      lineHeight: '11px',
-                      padding: '0 3px',
+                      lineHeight: '12px',
+                      padding: '1px 3px',
                       borderRadius: 2,
                       color: noMana ? '#ff8a82' : '#8cf2e8',
-                      background: 'rgba(10, 9, 14, 0.9)',
-                      border: `1px solid ${noMana ? 'rgba(235,59,73,0.7)' : 'rgba(60,154,160,0.65)'}`,
+                      background: 'rgba(10, 9, 14, 0.94)',
+                      border: `1px solid ${noMana ? 'rgba(235,59,73,0.75)' : 'rgba(60,154,160,0.7)'}`,
+                      textShadow: '0 1px 2px rgba(0,0,0,0.95)',
                       pointerEvents: 'none',
                     }}
                   >
-                    {def.manaCost}MP
+                    {def.manaCost}
                   </span>
                 )}
               </button>

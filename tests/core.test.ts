@@ -3,11 +3,12 @@ import { createNewGame, dispatch, fireBowSpecificArrow } from '../src/core/engin
 import { addItemToInventory } from '../src/core/combat/inventory.ts';
 import { computeDerivedStats, isSkillUnlocked } from '../src/core/combat/stats.ts';
 import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/combat/anatomy.ts';
-import { FLOOR1_LANDMARKS } from '../src/content/floors/floor01.ts';
+import { FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from '../src/content/floors/floor01.ts';
+import { MONSTERS } from '../src/content/monsters.ts';
 import { createEmptyChronicles, DEFAULT_APPEARANCE, mergeRunIntoChronicles } from '../src/core/narrative/chronicles.ts';
 import { unlockSkill } from '../src/core/progression/skillEngine.ts';
 import { isReachable } from '../src/core/world/pathfinding.ts';
-import { addOrRefreshStatus } from '../src/core/combat/statuses.ts';
+import { addOrRefreshStatus, hasStatus } from '../src/core/combat/statuses.ts';
 
 describe('Core Engine & Locked Design Rules', () => {
   it('has 20 inventory slots and no Soul Ascension skill (nameless newcomer 1В)', () => {
@@ -294,5 +295,120 @@ describe('Core Engine & Locked Design Rules', () => {
     expect(customState.player.appearance.gender).toBe('female');
     expect(customState.player.appearance.hairStyle).toBe('long');
     expect(customState.player.appearance.cloakColor).toBe('#731424');
+  });
+
+  it('triggers snare_trap (bleeding + snared), and next move wrenches free without moving', () => {
+    const s = createNewGame('true', 31, 1);
+    const px = 10;
+    const py = 65;
+    s.player.x = px;
+    s.player.y = py;
+    const tile = s.tiles[py]![px + 1]!;
+    tile.kind = 'snare_trap';
+    tile.walkable = true;
+    tile.trapTriggered = false;
+
+    const hpBefore = s.player.hp;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.player.x).toBe(px + 1);
+    expect(s.player.hp).toBeLessThan(hpBefore);
+    expect(hasStatus(s.player.statuses, 'snared')).toBe(true);
+    expect(hasStatus(s.player.statuses, 'bleeding')).toBe(true);
+
+    // Next move spends turn wrenching free instead of moving
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.player.x).toBe(px + 1);
+    expect(hasStatus(s.player.statuses, 'snared')).toBe(false);
+  });
+
+  it('triggers spike_trap, poison_vent, and flame_jet hazards cleanly', () => {
+    const s = createNewGame('true', 32, 1);
+    const startX = 10;
+    const startY = 65;
+    s.player.x = startX;
+    s.player.y = startY;
+
+    const spike = s.tiles[startY]![startX + 1]!;
+    spike.kind = 'spike_trap';
+    spike.walkable = true;
+    spike.trapTriggered = false;
+    const hp0 = s.player.hp;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(spike.trapTriggered).toBe(true);
+    expect(s.player.hp).toBeLessThan(hp0);
+
+    const poison = s.tiles[startY]![startX + 2]!;
+    poison.kind = 'poison_vent';
+    poison.walkable = true;
+    const hp1 = s.player.hp;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.player.hp).toBeLessThan(hp1);
+    expect(hasStatus(s.player.statuses, 'poison')).toBe(true);
+
+    const flame = s.tiles[startY]![startX + 3]!;
+    flame.kind = 'flame_jet';
+    flame.walkable = true;
+    const hp2 = s.player.hp;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.player.hp).toBeLessThan(hp2);
+    expect(hasStatus(s.player.statuses, 'burn')).toBe(true);
+  });
+
+  it('field_of_vision active skill (Eagle Eye) reveals visible traps on Floor 1', () => {
+    const s = createNewGame('true', 33, 1);
+    unlockSkill(s, 'field_of_vision', []);
+    s.player.mp = 10;
+    const trap = s.tiles[65]![11]!;
+    trap.kind = 'spike_trap';
+    trap.walkable = true;
+    trap.inspected = false;
+    trap.fog = 2;
+    s.player.x = 10;
+    s.player.y = 65;
+
+    dispatch(s, { type: 'USE_SKILL', skillId: 'field_of_vision' });
+    expect(trap.inspected).toBe(true);
+  });
+
+  it('spawns new rat archetypes on walkable 112x86 Floor 1 tiles and armored_rat mitigates physical damage', () => {
+    const s = createNewGame('true', 34, 1);
+    expect(s.width).toBe(FLOOR1_WIDTH);
+    expect(s.height).toBe(FLOOR1_HEIGHT);
+    expect(s.width).toBe(112);
+    expect(s.height).toBe(86);
+
+    for (const defId of ['plague_rat', 'armored_rat', 'alpha_rat'] as const) {
+      expect(MONSTERS[defId]).toBeDefined();
+      const spawned = s.monsters.filter((m) => m.defId === defId);
+      expect(spawned.length).toBeGreaterThan(0);
+      for (const m of spawned) {
+        expect(s.tiles[m.y]?.[m.x]?.walkable).toBe(true);
+      }
+    }
+
+    // Compare physical hit mitigation between unarmored big_rat (DEF 0) and armored_rat (DEF 3)
+    const big = s.monsters.find((m) => m.defId === 'big_rat')!;
+    const armored = s.monsters.find((m) => m.defId === 'armored_rat')!;
+    big.x = 11;
+    big.y = 65;
+    big.hp = big.maxHp;
+    armored.x = 9;
+    armored.y = 65;
+    armored.hp = armored.maxHp;
+    s.player.x = 10;
+    s.player.y = 65;
+    s.player.baseStrength = 25;
+    s.player.baseAgility = 30;
+    s.player.equipment.mainHand = { uid: 't_sw', itemId: 'rusty_sword', count: 1 };
+
+    const bigBefore = big.hp;
+    const armBefore = armored.hp;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: -1, dy: 0 });
+    const bigDmg = bigBefore - big.hp;
+    const armDmg = armBefore - armored.hp;
+    expect(bigDmg).toBeGreaterThan(0);
+    expect(armDmg).toBeGreaterThan(0);
+    expect(armDmg).toBeLessThan(bigDmg);
   });
 });

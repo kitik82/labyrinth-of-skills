@@ -1,3 +1,6 @@
+/// <reference types="vite/client" />
+const ASSETS_BASE = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
+
 export class AssetBank {
   private images = new Map<string, HTMLImageElement>();
   private listeners: Array<() => void> = [];
@@ -17,32 +20,32 @@ export class AssetBank {
   public async loadAll(): Promise<void> {
     const entries: Array<[string, string]> = [];
     for (let i = 0; i < 4; i++) {
-      entries.push([`stone_${i}`, `/assets/tiles/stone_${i}.png`]);
-      entries.push([`moss_${i}`, `/assets/tiles/moss_${i}.png`]);
-      entries.push([`warren_${i}`, `/assets/tiles/warren_${i}.png`]);
-      entries.push([`grass_${i}`, `/assets/tiles/grass_${i}.png`]);
-      entries.push([`cobble_${i}`, `/assets/tiles/cobble_${i}.png`]);
-      entries.push([`dirt_path_${i}`, `/assets/tiles/dirt_path_${i}.png`]);
-      entries.push([`wall_face_${i}`, `/assets/tiles/wall_face_${i}.png`]);
+      entries.push([`stone_${i}`, `${ASSETS_BASE}assets/tiles/stone_${i}.png`]);
+      entries.push([`moss_${i}`, `${ASSETS_BASE}assets/tiles/moss_${i}.png`]);
+      entries.push([`warren_${i}`, `${ASSETS_BASE}assets/tiles/warren_${i}.png`]);
+      entries.push([`grass_${i}`, `${ASSETS_BASE}assets/tiles/grass_${i}.png`]);
+      entries.push([`cobble_${i}`, `${ASSETS_BASE}assets/tiles/cobble_${i}.png`]);
+      entries.push([`dirt_path_${i}`, `${ASSETS_BASE}assets/tiles/dirt_path_${i}.png`]);
+      entries.push([`wall_face_${i}`, `${ASSETS_BASE}assets/tiles/wall_face_${i}.png`]);
     }
-    entries.push(['wall_top_solid', '/assets/tiles/wall_top_solid.png']);
+    entries.push(['wall_top_solid', `${ASSETS_BASE}assets/tiles/wall_top_solid.png`]);
     for (const w of ['wall', 'secret_wall', 'mural_wall', 'arrow_slit_wall', 'house_wall']) {
-      entries.push([`${w}_face`, `/assets/tiles/${w}_face.png`]);
-      entries.push([`${w}_cap`, `/assets/tiles/${w}_cap.png`]);
+      entries.push([`${w}_face`, `${ASSETS_BASE}assets/tiles/${w}_face.png`]);
+      entries.push([`${w}_cap`, `${ASSETS_BASE}assets/tiles/${w}_cap.png`]);
     }
     for (let r = 0; r < 3; r++) {
-      entries.push([`house_roof_${r}`, `/assets/tiles/house_roof_${r}.png`]);
+      entries.push([`house_roof_${r}`, `${ASSETS_BASE}assets/tiles/house_roof_${r}.png`]);
     }
     for (const h of ['house_roof_ridge', 'house_roof_eave', 'house_wall_plaster', 'house_wall_window', 'house_wall_door']) {
-      entries.push([h, `/assets/tiles/${h}.png`]);
+      entries.push([h, `${ASSETS_BASE}assets/tiles/${h}.png`]);
     }
     for (let v = 0; v < 2; v++) {
-      entries.push([`sand_${v}`, `/assets/tiles/sand_${v}.png`]);
-      entries.push([`bush_${v}`, `/assets/tiles/bush_${v}.png`]);
+      entries.push([`sand_${v}`, `${ASSETS_BASE}assets/tiles/sand_${v}.png`]);
+      entries.push([`bush_${v}`, `${ASSETS_BASE}assets/tiles/bush_${v}.png`]);
     }
     for (let f = 0; f < 3; f++) {
-      entries.push([`water_shallow_${f}`, `/assets/tiles/water_shallow_${f}.png`]);
-      entries.push([`water_deep_${f}`, `/assets/tiles/water_deep_${f}.png`]);
+      entries.push([`water_shallow_${f}`, `${ASSETS_BASE}assets/tiles/water_shallow_${f}.png`]);
+      entries.push([`water_deep_${f}`, `${ASSETS_BASE}assets/tiles/water_deep_${f}.png`]);
     }
     for (const k of [
       'door_wood',
@@ -71,7 +74,7 @@ export class AssetBank {
       'fence_v',
       'fence_post',
     ]) {
-      entries.push([k, `/assets/tiles/${k}.png`]);
+      entries.push([k, `${ASSETS_BASE}assets/tiles/${k}.png`]);
     }
     for (const s of [
       'hero_body',
@@ -106,10 +109,10 @@ export class AssetBank {
       'proj_arrow_para',
       'proj_fireball',
     ]) {
-      entries.push([s, `/assets/sprites/${s}.png`]);
+      entries.push([s, `${ASSETS_BASE}assets/sprites/${s}.png`]);
     }
     for (const p of ['portrait_hero', 'portrait_broken_man', 'portrait_ainshar', 'portrait_dwarf']) {
-      entries.push([p, `/assets/portraits/${p}.png`]);
+      entries.push([p, `${ASSETS_BASE}assets/portraits/${p}.png`]);
     }
 
     await Promise.all(
