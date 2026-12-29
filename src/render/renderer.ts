@@ -4,7 +4,7 @@ import type { GameEvent, GameState, TileKind } from '../core/types/index.ts';
 import { getActiveWeapon } from '../core/combat/stats.ts';
 import { hasStatus } from '../core/combat/statuses.ts';
 import { assets } from './assets.ts';
-import { drawHeroMapSprite, type HeroGearVisual } from './heroSprite.ts';
+import { drawHeroMapSprite } from './heroSprite.ts';
 
 interface FloatingText {
   x: number;
@@ -1689,13 +1689,7 @@ export class GameRenderer {
       }
     }
 
-    const heroGear: HeroGearVisual = {
-      armorId: state.player.equipment.armor?.itemId ?? null,
-      wristGuardId: state.player.equipment.wristGuard?.itemId ?? null,
-      glovesId: state.player.equipment.gloves?.itemId ?? null,
-    };
-
-    // Hero body drawn centered at local x = -16..+16
+    // Hero body drawn centered at local x = -16..+16 (armor does not alter sprite appearance)
     if (state.player.appearance) {
       drawHeroMapSprite(
         ctx,
@@ -1706,8 +1700,7 @@ export class GameRenderer {
         48 * s,
         flashing,
         this.heroWalkPhase,
-        walking,
-        heroGear
+        walking
       );
     } else {
       const img = assets.get(flashing ? 'hero_body_flash' : 'hero_body');
@@ -1924,9 +1917,8 @@ export class GameRenderer {
 
         ctx.restore();
 
-        // Crisp 2x2 clenched fist / glove wrap directly over the grip so the hand truly holds the weapon
-        const hasGloves = !!state.player.equipment.gloves;
-        const fistColor = hasGloves ? '#5c3e2b' : state.player.appearance?.skinTone ?? '#c99672';
+        // Crisp 2x2 clenched fist directly over the grip so the hand truly holds the weapon
+        const fistColor = state.player.appearance?.skinTone ?? '#c99672';
         ctx.fillStyle = '#14121a';
         ctx.fillRect(handX - 2 * s, handY - 2 * s, 4 * s, 4 * s);
         ctx.fillStyle = fistColor;
@@ -1951,7 +1943,7 @@ export class GameRenderer {
         }
 
         const sleeveColor = state.player.appearance?.cloakColor ?? '#4a3222';
-        const fistColor = state.player.equipment.gloves ? '#6e4a32' : state.player.appearance?.skinTone ?? '#c99672';
+        const fistColor = state.player.appearance?.skinTone ?? '#c99672';
 
         ctx.save();
         ctx.translate(5 * s, 25 * s);
@@ -1974,10 +1966,6 @@ export class GameRenderer {
           ctx.fillRect(0, -2.5 * s, len, 5 * s);
           ctx.fillStyle = sleeveColor;
           ctx.fillRect(0, -1.5 * s, len, 3 * s);
-          if (state.player.equipment.wristGuard && reach > 5) {
-            ctx.fillStyle = '#8a7356';
-            ctx.fillRect((reach - 4) * s, -2 * s, 2.5 * s, 4 * s);
-          }
         }
 
         // Chunky pixel fist

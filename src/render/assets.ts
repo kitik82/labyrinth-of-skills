@@ -79,6 +79,15 @@ export class AssetBank {
     for (const s of [
       'hero_body',
       'hero_body_flash',
+      'hero_outfits_masks',
+      'hero_wanderer_male',
+      'hero_wanderer_female',
+      'hero_mercenary_male',
+      'hero_mercenary_female',
+      'hero_ranger_male',
+      'hero_ranger_female',
+      'hero_acolyte_male',
+      'hero_acolyte_female',
       'big_rat',
       'big_rat_flash',
       'mature_rat',
@@ -119,7 +128,21 @@ export class AssetBank {
     ]) {
       entries.push([s, `${ASSETS_BASE}assets/sprites/${s}.png`]);
     }
-    for (const p of ['portrait_hero', 'portrait_broken_man', 'portrait_ainshar', 'portrait_dwarf']) {
+    for (const p of [
+      'portrait_hero',
+      'portrait_hero_masks',
+      'portrait_hero_wanderer_male',
+      'portrait_hero_wanderer_female',
+      'portrait_hero_mercenary_male',
+      'portrait_hero_mercenary_female',
+      'portrait_hero_ranger_male',
+      'portrait_hero_ranger_female',
+      'portrait_hero_acolyte_male',
+      'portrait_hero_acolyte_female',
+      'portrait_broken_man',
+      'portrait_ainshar',
+      'portrait_dwarf',
+    ]) {
       entries.push([p, `${ASSETS_BASE}assets/portraits/${p}.png`]);
     }
 

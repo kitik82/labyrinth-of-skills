@@ -12,6 +12,7 @@
     "test": "vitest run",
     "assets:tiles": "tsx tools/generate-tileset.ts",
     "assets:refine": "tsx tools/pixel-refinery.ts",
+    "assets:heroes": "tsx tools/generate-hero-outfits.ts",
     "validate": "tsx tools/validate-content.ts",
     "sim": "tsx tools/simulate-balance.ts"
   },

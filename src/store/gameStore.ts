@@ -8,6 +8,7 @@ import {
   loadCharacterProfile,
   loadChronicles,
   mergeRunIntoChronicles,
+  normalizeAppearance,
   saveActiveRun,
   saveCharacterProfile,
   saveChronicles,
@@ -104,10 +105,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   setCharacterProfile: async (profile) => {
-    const clean: CharacterAppearance = {
-      ...profile,
-      name: profile.name.trim() || DEFAULT_APPEARANCE.name,
-    };
+    const clean = normalizeAppearance(profile);
     await saveCharacterProfile(clean);
     const cur = get().game;
     if (cur) {
@@ -151,6 +149,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!active) return;
     if (!active.community.chatMessages) active.community.chatMessages = [];
     if (!active.player.equippedActiveSkills) active.player.equippedActiveSkills = [null, null, null];
+    active.player.appearance = normalizeAppearance(active.player.appearance);
+    active.player.name = active.player.appearance.name;
     active.community.unreadCount = 0;
     soundEngine.startAmbient();
     soundEngine.setSector?.(active.currentSector);

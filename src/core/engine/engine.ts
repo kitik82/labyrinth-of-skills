@@ -17,7 +17,7 @@ import type {
   PlayerCommand,
   ProjectileEntity,
 } from '../types/index.ts';
-import { DEFAULT_APPEARANCE } from '../narrative/chronicles.ts';
+import { normalizeAppearance } from '../narrative/chronicles.ts';
 import { pickNextRatTarget } from '../ai/ratAI.ts';
 import {
   BODY_ZONE_LABELS,
@@ -76,9 +76,7 @@ export function createNewGame(
 ): GameState {
   const { tiles, lights, monsters, npcs } = buildFloor1(difficulty);
   const diff = DIFFICULTIES[difficulty];
-  const heroAppearance: CharacterAppearance = appearance
-    ? { ...DEFAULT_APPEARANCE, ...appearance, name: appearance.name.trim() || DEFAULT_APPEARANCE.name }
-    : { ...DEFAULT_APPEARANCE };
+  const heroAppearance: CharacterAppearance = normalizeAppearance(appearance);
 
   const state: GameState = {
     version: 1,

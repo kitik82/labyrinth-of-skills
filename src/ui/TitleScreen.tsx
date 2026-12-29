@@ -1,24 +1,66 @@
 import { useEffect, useRef, useState } from 'react';
 import { DIFFICULTIES } from '../content/difficulty.ts';
+import { assets } from '../render/assets.ts';
+import { drawHeroMapSprite, getOutfitLabel } from '../render/heroSprite.ts';
 import { useGameStore } from '../store/gameStore.ts';
-import { HeroPortraitCanvas, HeroSpritePreview } from './CharacterCreationModal.tsx';
-import type { DifficultyId } from '../core/types/index.ts';
+import { HeroPortraitCanvas } from './CharacterCreationModal.tsx';
+import type { CharacterAppearance, DifficultyId } from '../core/types/index.ts';
 
-interface Ember {
+const GRID_COLS = 16;
+const GRID_ROWS = 10;
+const TILE = 32;
+const VIRTUAL_W = GRID_COLS * TILE; // 512
+const VIRTUAL_H = GRID_ROWS * TILE; // 320
+const LIGHT_W = 128;
+const LIGHT_H = 80;
+const LIGHT_SCALE = LIGHT_W / VIRTUAL_W; // 0.25
+
+interface PixelEmber {
+  torchIdx: 0 | 1;
   x: number;
   y: number;
-  vx: number;
   vy: number;
-  r: number;
-  alpha: number;
-  phase: number;
-  isMote: boolean;
+  driftPhase: number;
+  size: 1 | 2;
+  life: number;
+  maxLife: number;
 }
 
-function TitleBackdropCanvas({ mode }: { mode: DifficultyId }) {
+function hash2d(x: number, y: number): number {
+  let n = x * 374761393 + y * 668265263;
+  n = (n ^ (n >> 13)) * 1274126177;
+  return (n ^ (n >> 16)) >>> 0;
+}
+
+function spawnEmber(torchIdx: 0 | 1, randomizeLife = false): PixelEmber {
+  const baseX = (torchIdx === 0 ? 9.5 : 11.5) * TILE;
+  const baseY = 2.38 * TILE;
+  const maxLife = 1.6 + Math.random() * 1.4;
+  const life = randomizeLife ? Math.random() * maxLife : 0;
+  return {
+    torchIdx,
+    x: baseX + (Math.random() - 0.5) * 10,
+    y: baseY - (life / maxLife) * 42,
+    vy: 14 + Math.random() * 14,
+    driftPhase: Math.random() * Math.PI * 2,
+    size: Math.random() < 0.35 ? 2 : 1,
+    life,
+    maxLife,
+  };
+}
+
+function TitleDioramaCanvas({
+  mode,
+  appearance,
+}: {
+  mode: DifficultyId;
+  appearance: CharacterAppearance;
+}) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const modeRef = useRef<DifficultyId>(mode);
+  const appearanceRef = useRef<CharacterAppearance>(appearance);
   modeRef.current = mode;
+  appearanceRef.current = appearance;
 
   useEffect(() => {
     const c = ref.current;
@@ -26,233 +68,260 @@ function TitleBackdropCanvas({ mode }: { mode: DifficultyId }) {
     const ctx = c.getContext('2d');
     if (!ctx) return;
 
-    const embers: Ember[] = Array.from({ length: 48 }, (_, i) => ({
-      x: Math.random(),
-      y: Math.random(),
-      vx: (Math.random() - 0.5) * 0.012,
-      vy: 0.018 + Math.random() * 0.042,
-      r: i % 5 === 0 ? 2.4 : 1.1 + Math.random() * 1.4,
-      alpha: 0.25 + Math.random() * 0.65,
-      phase: Math.random() * Math.PI * 2,
-      isMote: i % 3 === 0,
-    }));
+    const sceneCanvas = document.createElement('canvas');
+    sceneCanvas.width = VIRTUAL_W;
+    sceneCanvas.height = VIRTUAL_H;
+    const vCtx = sceneCanvas.getContext('2d');
+    if (!vCtx) return;
+
+    const lightCanvas = document.createElement('canvas');
+    lightCanvas.width = LIGHT_W;
+    lightCanvas.height = LIGHT_H;
+    const lCtx = lightCanvas.getContext('2d');
+    if (!lCtx) return;
+
+    // Max 14 crisp virtual-pixel embers rising strictly around the two torches
+    const embers: PixelEmber[] = Array.from({ length: 14 }, (_, i) =>
+      spawnEmber((i % 2) as 0 | 1, true)
+    );
+
+    let readyVersion = assets.ready ? 1 : 0;
+    const unsubReady = assets.onReady(() => {
+      readyVersion += 1;
+    });
 
     let raf = 0;
     let last = performance.now();
     let t = 0;
-    let glowBlend = modeRef.current === 'true' ? 1 : 0;
+    let modeBlend = modeRef.current === 'true' ? 1 : 0;
 
-    const drawTorch = (tx: number, ty: number, time: number, seed: number) => {
-      const flick =
-        1 + Math.sin(time * 7.2 + seed) * 0.08 + Math.sin(time * 13.7 + seed * 1.9) * 0.05;
+    const drawTile = (key: string, col: number, row: number, fallback: string) => {
+      const img = assets.get(key);
+      if (img) {
+        vCtx.drawImage(img, col * TILE, row * TILE, TILE, TILE);
+      } else {
+        vCtx.fillStyle = fallback;
+        vCtx.fillRect(col * TILE, row * TILE, TILE, TILE);
+      }
+    };
 
-      // Warm radial light pool on surrounding stone archway
-      const pool = ctx.createRadialGradient(tx, ty - 8, 4, tx, ty - 8, 210 * flick);
-      pool.addColorStop(0, 'rgba(245, 166, 62, 0.26)');
-      pool.addColorStop(0.35, 'rgba(186, 82, 34, 0.11)');
-      pool.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = pool;
-      ctx.beginPath();
-      ctx.arc(tx, ty - 8, 210 * flick, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Iron brazier bowl & stand
-      ctx.fillStyle = '#120f17';
-      ctx.fillRect(tx - 5, ty + 8, 10, 42);
-      ctx.fillStyle = '#2a2430';
-      ctx.fillRect(tx - 3, ty + 8, 4, 42);
-      ctx.fillStyle = '#14111a';
-      ctx.beginPath();
-      ctx.moveTo(tx - 16, ty + 2);
-      ctx.lineTo(tx + 16, ty + 2);
-      ctx.lineTo(tx + 11, ty + 14);
-      ctx.lineTo(tx - 11, ty + 14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#3d333c';
-      ctx.fillRect(tx - 15, ty + 1, 30, 3);
-
-      // Flickering flame tongues
-      const fh = 24 * flick;
-      const sway = Math.sin(time * 9.5 + seed) * 3.5;
-      ctx.fillStyle = 'rgba(218, 72, 32, 0.9)';
-      ctx.beginPath();
-      ctx.moveTo(tx - 11, ty + 2);
-      ctx.quadraticCurveTo(tx - 12, ty - fh * 0.55, tx + sway, ty - fh);
-      ctx.quadraticCurveTo(tx + 12, ty - fh * 0.55, tx + 11, ty + 2);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(250, 198, 76, 0.95)';
-      ctx.beginPath();
-      ctx.moveTo(tx - 6, ty + 2);
-      ctx.quadraticCurveTo(tx - 6, ty - fh * 0.42, tx + sway * 0.6, ty - fh * 0.72);
-      ctx.quadraticCurveTo(tx + 6, ty - fh * 0.42, tx + 6, ty + 2);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#fff5cf';
-      ctx.beginPath();
-      ctx.arc(tx + sway * 0.25, ty - 4, 4 * flick, 0, Math.PI * 2);
-      ctx.fill();
+    const drawTorchLight = (lx: number, ly: number, radius: number, flick: number) => {
+      const g = lCtx.createRadialGradient(lx, ly, 2, lx, ly, radius * flick);
+      g.addColorStop(0, 'rgba(255, 206, 138, 0.96)');
+      g.addColorStop(0.32, 'rgba(232, 148, 72, 0.62)');
+      g.addColorStop(0.68, 'rgba(156, 86, 46, 0.24)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      lCtx.fillStyle = g;
+      lCtx.fillRect(lx - radius * flick, ly - radius * flick, radius * flick * 2, radius * flick * 2);
     };
 
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       t += dt;
+      void readyVersion;
 
       const targetBlend = modeRef.current === 'true' ? 1 : 0;
-      glowBlend += (targetBlend - glowBlend) * Math.min(1, dt * 3.2);
+      modeBlend += (targetBlend - modeBlend) * Math.min(1, dt * 4.5);
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
-        c.width = Math.round(w * dpr);
-        c.height = Math.round(h * dpr);
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const cw = Math.round(vw * dpr);
+      const ch = Math.round(vh * dpr);
+      if (c.width !== cw || c.height !== ch) {
+        c.width = cw;
+        c.height = ch;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#09080d';
+      ctx.fillRect(0, 0, vw, vh);
 
-      // Deep dark-medieval twilight sky gradient
-      const sky = ctx.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, '#07060b');
-      sky.addColorStop(0.45, '#110d18');
-      sky.addColorStop(1, '#1a1117');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, h);
-
-      // Ambient abyss glow behind the Labyrinth archway (shifts teal <-> crimson-gold by difficulty)
-      const cx = w / 2;
-      const archTopY = h * 0.14;
-      const ar = Math.round(36 + (162 - 36) * glowBlend);
-      const ag = Math.round(138 + (38 - 138) * glowBlend);
-      const ab = Math.round(146 + (48 - 146) * glowBlend);
-      const abyss = ctx.createRadialGradient(cx, h * 0.42, 20, cx, h * 0.42, Math.max(w, h) * 0.56);
-      abyss.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, 0.24)`);
-      abyss.addColorStop(0.42, `rgba(${ar}, ${ag}, ${ab}, 0.08)`);
-      abyss.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = abyss;
-      ctx.fillRect(0, 0, w, h);
-
-      // Distant colossal Labyrinth Tower spire silhouette
-      const spireW = Math.min(260, w * 0.24);
-      const spireLeft = cx - spireW / 2;
-      const spireTop = Math.max(20, h * 0.04);
-      ctx.fillStyle = 'rgba(13, 10, 18, 0.85)';
-      ctx.beginPath();
-      ctx.moveTo(spireLeft - 38, h);
-      ctx.lineTo(spireLeft, spireTop + 95);
-      ctx.lineTo(spireLeft + 18, spireTop + 42);
-      ctx.lineTo(cx, spireTop);
-      ctx.lineTo(spireLeft + spireW - 18, spireTop + 42);
-      ctx.lineTo(spireLeft + spireW, spireTop + 95);
-      ctx.lineTo(spireLeft + spireW + 38, h);
-      ctx.closePath();
-      ctx.fill();
-
-      // Tiny warm distant slit windows inside the spire
-      ctx.fillStyle = 'rgba(245, 198, 96, 0.22)';
-      for (let i = 0; i < 6; i++) {
-        const wy = spireTop + 80 + i * 54;
-        const wx = cx + (i % 2 === 0 ? -18 : 14);
-        ctx.fillRect(wx, wy, 4, 12);
+      // Optional key-art override hook if a painted background is ever added
+      const keyArt = assets.get('title_bg');
+      if (keyArt) {
+        const s = Math.max(vw / keyArt.width, vh / keyArt.height);
+        const dw = keyArt.width * s;
+        const dh = keyArt.height * s;
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(keyArt, (vw - dw) * 0.5, (vh - dh) * 0.5, dw, dh);
+        raf = requestAnimationFrame(frame);
+        return;
       }
 
-      // Flanking stone archway pillars & upper vaulted arch
-      const pillarW = Math.max(58, Math.min(180, w * 0.14));
-      const archInnerLeft = Math.max(pillarW * 0.55, cx - 520);
-      const archInnerRight = Math.min(w - pillarW * 0.55, cx + 520);
+      // 1. Render crisp 16x10 dungeon threshold diorama using real engine pixel-art tiles
+      vCtx.imageSmoothingEnabled = false;
+      vCtx.fillStyle = '#0c0a10';
+      vCtx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
 
-      // Outer stone buttress columns
-      ctx.fillStyle = '#0e0c14';
-      ctx.fillRect(0, 0, archInnerLeft, h);
-      ctx.fillRect(archInnerRight, 0, w - archInnerRight, h);
-
-      // Carved stone blocks texture on side pillars
-      ctx.strokeStyle = 'rgba(72, 64, 78, 0.22)';
-      ctx.lineWidth = 1;
-      for (let row = 0; row < Math.ceil(h / 42); row++) {
-        const y = row * 42;
-        const offset = (row % 2) * 26;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(archInnerLeft, y);
-        ctx.moveTo(archInnerRight, y);
-        ctx.lineTo(w, y);
-        ctx.stroke();
-        ctx.fillStyle = row % 3 === 0 ? 'rgba(42, 38, 52, 0.24)' : 'rgba(26, 22, 34, 0.16)';
-        if (archInnerLeft > 20) ctx.fillRect(offset % archInnerLeft, y + 2, 48, 38);
-        if (w - archInnerRight > 20) ctx.fillRect(archInnerRight + (offset % Math.max(20, w - archInnerRight)), y + 2, 48, 38);
-      }
-
-      // Inner bevel trim on archway edges
-      ctx.fillStyle = 'rgba(212, 162, 92, 0.14)';
-      ctx.fillRect(archInnerLeft - 2, archTopY, 2, h);
-      ctx.fillRect(archInnerRight, archTopY, 2, h);
-
-      // Subtle rising subterranean mist along lower edge
-      const mist = ctx.createLinearGradient(0, h * 0.68, 0, h);
-      mist.addColorStop(0, 'rgba(18, 16, 26, 0)');
-      mist.addColorStop(0.55, `rgba(${Math.round(28 + 20 * glowBlend)}, 24, 34, 0.34)`);
-      mist.addColorStop(1, 'rgba(10, 8, 14, 0.78)');
-      ctx.fillStyle = mist;
-      ctx.fillRect(0, h * 0.68, w, h * 0.32);
-
-      // Flanking flickering braziers on wider viewports
-      if (w >= 960) {
-        const torchOffset = Math.min(w * 0.43, 525);
-        const torchY = h * 0.56;
-        drawTorch(cx - torchOffset, torchY, t, 0.4);
-        drawTorch(cx + torchOffset, torchY, t, 2.7);
-      }
-
-      // Floating embers & dust motes
-      for (const em of embers) {
-        em.y -= em.vy * dt;
-        em.x += (em.vx + Math.sin(t * 1.6 + em.phase) * 0.008) * dt;
-        if (em.y < -0.04) {
-          em.y = 1.04;
-          em.x = Math.random();
-        }
-        if (em.x < -0.02) em.x = 1.02;
-        if (em.x > 1.02) em.x = -0.02;
-
-        const fade = Math.sin(Math.min(1, Math.max(0, em.y)) * Math.PI);
-        const px = em.x * w;
-        const py = em.y * h;
-        const a = (em.alpha * fade).toFixed(2);
-        if (em.isMote) {
-          ctx.fillStyle = `rgba(180, 198, 214, ${(em.alpha * fade * 0.45).toFixed(2)})`;
+      for (let col = 0; col < GRID_COLS; col++) {
+        // Row 0: solid ceiling stone
+        drawTile('wall_top_solid', col, 0, '#121018');
+        // Row 1: wall cap lip
+        drawTile('wall_cap', col, 1, '#26222c');
+        // Row 2: textured dungeon masonry wall
+        const wfIdx = hash2d(col, 2) % 4;
+        if (col === 10) {
+          drawTile(modeRef.current === 'true' ? 'door_boss' : 'door_iron', col, 2, '#2d2028');
+        } else if (col === 13) {
+          drawTile('mural_wall_face', col, 2, '#2d2834');
         } else {
-          ctx.fillStyle =
-            glowBlend > 0.5
-              ? `rgba(255, 192, 92, ${a})`
-              : `rgba(132, 240, 230, ${(em.alpha * fade * 0.72).toFixed(2)})`;
+          drawTile(`wall_face_${wfIdx}`, col, 2, '#231f29');
         }
-        ctx.beginPath();
-        ctx.arc(px, py, em.r, 0, Math.PI * 2);
-        ctx.fill();
       }
 
-      // Soft framing vignette keeping UI sharp & readable
-      const vig = ctx.createRadialGradient(cx, h * 0.46, Math.min(w, h) * 0.25, cx, h * 0.5, Math.max(w, h) * 0.72);
-      vig.addColorStop(0, 'rgba(0,0,0,0)');
-      vig.addColorStop(1, 'rgba(5, 4, 8, 0.72)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, w, h);
+      // Rows 3..9: weathered flagstones with subtle moss clusters
+      for (let row = 3; row < GRID_ROWS; row++) {
+        for (let col = 0; col < GRID_COLS; col++) {
+          const h = hash2d(col, row);
+          const isMoss = h % 5 === 0;
+          const variant = (h >>> 3) % 4;
+          drawTile(isMoss ? `moss_${variant}` : `stone_${variant}`, col, row, '#1b1822');
+        }
+      }
+
+      // Floor props & landmarks (descending threshold composition)
+      drawTile('stairs_down', 10, 3, '#100d15');
+      drawTile('stele', 14, 3, '#2d2934');
+      drawTile('pillar', 8, 4, '#292531');
+      drawTile('pillar', 12, 4, '#292531');
+      drawTile('rubble', 14, 5, '#2b2530');
+      drawTile('rubble', 7, 6, '#2b2530');
+
+      // Subtle floor seam fade beneath top wall
+      const wallAO = vCtx.createLinearGradient(0, 3 * TILE, 0, 3 * TILE + 14);
+      wallAO.addColorStop(0, 'rgba(5, 4, 9, 0.56)');
+      wallAO.addColorStop(1, 'rgba(5, 4, 9, 0)');
+      vCtx.fillStyle = wallAO;
+      vCtx.fillRect(0, 3 * TILE, VIRTUAL_W, 14);
+
+      // Animated wall torches (280ms frame swap) flanking the archway
+      const torchKey = Math.floor((t * 1000) / 280) % 2 === 0 ? 'torch_0' : 'torch_1';
+      const torchImg = assets.get(torchKey);
+      if (torchImg) {
+        vCtx.drawImage(torchImg, 9 * TILE, 2 * TILE, TILE, TILE);
+        vCtx.drawImage(torchImg, 11 * TILE, 2 * TILE, TILE, TILE);
+      }
+
+      // Live player hero standing on the threshold facing the viewer
+      const heroX = 10 * TILE;
+      const breathBob = Math.floor(t * 1.1) % 2 === 0 ? 0 : 1;
+      const heroY = Math.round(5.4 * TILE) - 48 + breathBob;
+      vCtx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+      vCtx.fillRect(heroX + 8, Math.round(5.4 * TILE) - 4, 16, 4);
+      vCtx.fillRect(heroX + 6, Math.round(5.4 * TILE) - 3, 20, 2);
+      drawHeroMapSprite(vCtx, appearanceRef.current, heroX, heroY, 32, 48, false, 0, false);
+
+      // 2. Offscreen 128x80 multiply lightmap
+      lCtx.globalCompositeOperation = 'source-over';
+      lCtx.fillStyle = 'rgb(44, 46, 58)';
+      lCtx.fillRect(0, 0, LIGHT_W, LIGHT_H);
+
+      lCtx.globalCompositeOperation = 'lighter';
+      const flickL = 1 + Math.sin(t * 7.4) * 0.045 + Math.sin(t * 13.9) * 0.025;
+      const flickR = 1 + Math.sin(t * 6.8 + 1.9) * 0.045 + Math.sin(t * 12.1 + 0.7) * 0.025;
+
+      // Torch pools at (9.5, 2.5) and (11.5, 2.5)
+      drawTorchLight(9.5 * TILE * LIGHT_SCALE, 2.5 * TILE * LIGHT_SCALE, 40, flickL);
+      drawTorchLight(11.5 * TILE * LIGHT_SCALE, 2.5 * TILE * LIGHT_SCALE, 40, flickR);
+
+      // Soft warm spill lighting hero & threshold flagstones
+      const heroGlow = lCtx.createRadialGradient(
+        10.5 * TILE * LIGHT_SCALE,
+        4.6 * TILE * LIGHT_SCALE,
+        3,
+        10.5 * TILE * LIGHT_SCALE,
+        4.6 * TILE * LIGHT_SCALE,
+        34
+      );
+      heroGlow.addColorStop(0, 'rgba(208, 168, 118, 0.56)');
+      heroGlow.addColorStop(0.55, 'rgba(130, 96, 68, 0.24)');
+      heroGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      lCtx.fillStyle = heroGlow;
+      lCtx.fillRect(0, 0, LIGHT_W, LIGHT_H);
+
+      // Subtle muted archway threshold tint shifting between normal (muted teal) & true (muted ember)
+      const tr = Math.round(54 + (152 - 54) * modeBlend);
+      const tg = Math.round(118 + (52 - 118) * modeBlend);
+      const tb = Math.round(122 + (46 - 122) * modeBlend);
+      const archGlow = lCtx.createRadialGradient(
+        10.5 * TILE * LIGHT_SCALE,
+        2.6 * TILE * LIGHT_SCALE,
+        2,
+        10.5 * TILE * LIGHT_SCALE,
+        2.6 * TILE * LIGHT_SCALE,
+        22
+      );
+      archGlow.addColorStop(0, `rgba(${tr}, ${tg}, ${tb}, 0.5)`);
+      archGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      lCtx.fillStyle = archGlow;
+      lCtx.fillRect(0, 0, LIGHT_W, LIGHT_H);
+
+      // Composite multiply lightmap onto virtual diorama
+      vCtx.save();
+      vCtx.globalCompositeOperation = 'multiply';
+      vCtx.imageSmoothingEnabled = true;
+      vCtx.drawImage(lightCanvas, 0, 0, VIRTUAL_W, VIRTUAL_H);
+      vCtx.restore();
+
+      // Subtle crisp re-draw of torch flame brightness above lightmap so flames glow naturally
+      if (torchImg) {
+        vCtx.save();
+        vCtx.globalAlpha = 0.72;
+        vCtx.drawImage(torchImg, 9 * TILE, 2 * TILE, TILE, TILE);
+        vCtx.drawImage(torchImg, 11 * TILE, 2 * TILE, TILE, TILE);
+        vCtx.restore();
+      }
+
+      // 3. Up to 14 crisp virtual-pixel embers rising solely near the two torches
+      for (let i = 0; i < embers.length; i++) {
+        const em = embers[i]!;
+        em.life += dt;
+        em.y -= em.vy * dt;
+        const sway = Math.sin(t * 2.6 + em.driftPhase) * 6 * dt;
+        em.x += sway;
+        if (em.life >= em.maxLife) {
+          embers[i] = spawnEmber(em.torchIdx, false);
+          continue;
+        }
+        const fade = Math.sin((em.life / em.maxLife) * Math.PI);
+        vCtx.fillStyle =
+          em.size === 2
+            ? `rgba(255, 206, 112, ${(fade * 0.85).toFixed(2)})`
+            : `rgba(232, 134, 58, ${(fade * 0.75).toFixed(2)})`;
+        vCtx.fillRect(Math.round(em.x), Math.round(em.y), em.size, em.size);
+      }
+
+      // 4. Present virtual 512x320 diorama cover-scaled with crisp nearest-neighbor pixels
+      const scale = Math.max(vw / VIRTUAL_W, vh / VIRTUAL_H);
+      const drawW = VIRTUAL_W * scale;
+      const drawH = VIRTUAL_H * scale;
+      const focalX = 10.5 * TILE; // archway & hero center
+      const focalY = 4.3 * TILE;
+      const targetScreenX = vw >= 900 ? vw * 0.69 : vw * 0.5;
+      const targetScreenY = vh * 0.44;
+      const ox = Math.min(0, Math.max(vw - drawW, targetScreenX - focalX * scale));
+      const oy = Math.min(0, Math.max(vh - drawH, targetScreenY - focalY * scale));
+
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sceneCanvas, Math.round(ox), Math.round(oy), Math.round(drawW), Math.round(drawH));
 
       raf = requestAnimationFrame(frame);
     };
 
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      unsubReady();
+    };
   }, []);
 
   return (
     <canvas
       ref={ref}
       aria-hidden="true"
+      className="pixelated"
       style={{
         position: 'fixed',
         inset: 0,
@@ -262,42 +331,6 @@ function TitleBackdropCanvas({ mode }: { mode: DifficultyId }) {
         zIndex: 0,
       }}
     />
-  );
-}
-
-function CrestIcon() {
-  return (
-    <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M14 2L17 7V21H11V7L14 2Z" fill="#d4932a" fillOpacity="0.28" stroke="#f5cc53" strokeWidth="1.4" />
-      <path d="M14 2V26" stroke="#fff2b2" strokeWidth="1.1" />
-      <path d="M7 18H21" stroke="#d4932a" strokeWidth="1.6" strokeLinecap="round" />
-      <circle cx="14" cy="24" r="2" fill="#f5cc53" />
-    </svg>
-  );
-}
-
-function DifficultyEmblem({ id, active }: { id: DifficultyId; active: boolean }) {
-  if (id === 'normal') {
-    const stroke = active ? '#84f0e6' : '#6f9c9f';
-    return (
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
-        <path
-          d="M14 3L23 6.5V13.8C23 19.2 19.1 23.4 14 25.2C8.9 23.4 5 19.2 5 13.8V6.5L14 3Z"
-          fill={active ? 'rgba(50, 181, 184, 0.24)' : 'rgba(50, 181, 184, 0.1)'}
-          stroke={stroke}
-          strokeWidth="1.6"
-        />
-        <path d="M14 7V21M9 13H19" stroke={stroke} strokeWidth="1.3" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  const stroke = active ? '#ff948b' : '#b35b5f';
-  return (
-    <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d="M6 22L21 7M21 7H15.5M21 7V12.5" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M22 22L7 7M7 7H12.5M7 7V12.5" stroke={active ? '#f5cc53' : '#9c7d4b'} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M9 19L12 16M19 19L16 16" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
   );
 }
 
@@ -314,6 +347,10 @@ export function TitleScreen() {
   } = useGameStore();
   const [selected, setSelected] = useState<DifficultyId>('true');
 
+  const isTrue = selected === 'true';
+  const accentBorder = isTrue ? '#9e2b36' : '#2d8a8e';
+  const accentText = isTrue ? '#e6a59e' : '#8fdcd6';
+
   return (
     <div
       className="scroll-dark"
@@ -321,125 +358,103 @@ export function TitleScreen() {
         position: 'relative',
         height: '100vh',
         overflowY: 'auto',
-        background: '#0b0a0e',
-        color: '#dcc8a2',
+        background: '#0a090e',
+        color: '#efe4cc',
       }}
     >
-      <TitleBackdropCanvas mode={selected} />
+      <TitleDioramaCanvas mode={selected} appearance={characterProfile} />
+      <div className="title-scrim" aria-hidden="true" />
 
-      <div
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          minHeight: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '28px 24px 32px',
-        }}
-      >
-        <div className="title-fade-in" style={{ maxWidth: 920, width: '100%' }}>
-          {/* Grand Engraved Header */}
-          <div style={{ textAlign: 'center', marginBottom: 26 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 12,
-                marginBottom: 8,
-              }}
-            >
-              <span style={{ width: 68, height: 1, background: 'linear-gradient(90deg, transparent, #a8772a)' }} />
-              <CrestIcon />
-              <span style={{ width: 68, height: 1, background: 'linear-gradient(90deg, #a8772a, transparent)' }} />
-            </div>
+      <div className="title-layout">
+        <div className="title-column title-fade-in">
+          {/* 1. Masthead */}
+          <header>
             <div
               className="font-ui"
               style={{
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: 600,
-                color: selected === 'true' ? '#e8b674' : '#73ded8',
-                letterSpacing: '0.24em',
+                letterSpacing: '0.22em',
+                color: '#a88c5d',
                 marginBottom: 8,
-                transition: 'color 220ms ease',
               }}
             >
               СТО ЭТАЖЕЙ • ОДИН ПУТЬ ВНИЗ
             </div>
             <h1
-              className="font-display title-heading-gold"
+              className="font-display"
               style={{
-                fontSize: 'clamp(36px, 5vw, 56px)',
+                fontSize: 'clamp(34px, 4.4vw, 48px)',
                 fontWeight: 700,
+                lineHeight: 1.04,
+                letterSpacing: '0.03em',
                 margin: 0,
-                lineHeight: 1.08,
-                letterSpacing: '0.04em',
+                color: '#efe4cc',
+                textShadow: '0 3px 0 #141016, 0 8px 24px rgba(0, 0, 0, 0.85)',
               }}
             >
               ЛАБИРИНТ НАВЫКОВ
             </h1>
             <div
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 12,
-                marginTop: 12,
+                width: 96,
+                height: 1,
+                background: 'linear-gradient(90deg, #b88c42 0%, rgba(184, 140, 66, 0) 100%)',
+                marginTop: 14,
+                marginBottom: 12,
               }}
-            >
-              <span style={{ width: 112, height: 1, background: 'linear-gradient(90deg, transparent, #8c6a38)' }} />
-              <span style={{ color: '#d4932a', fontSize: 10 }}>◆</span>
-              <span style={{ width: 112, height: 1, background: 'linear-gradient(90deg, #8c6a38, transparent)' }} />
-            </div>
+            />
             <p
+              className="font-ui"
               style={{
-                color: '#d8c9ae',
-                marginTop: 12,
-                marginBottom: 0,
-                fontSize: 15.5,
+                fontSize: 14.5,
                 lineHeight: 1.5,
-                textShadow: '0 2px 8px rgba(0, 0, 0, 0.85)',
+                color: '#cbbba0',
+                margin: 0,
+                textShadow: '0 2px 8px rgba(0, 0, 0, 0.9)',
               }}
             >
-              Тьма испытывает тело, разум и волю. Выживет лишь тот, кто познает её законы.
+              Тьма испытывает тело, разум и волю.
             </p>
-          </div>
+          </header>
 
-          {/* Hero Showcase Pedestal */}
+          {/* 2. Compact Character Plaque */}
           <div
-            className="panel-stone"
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '12px 18px',
-              marginBottom: 16,
-              gap: 14,
-              flexWrap: 'wrap',
-              background:
-                'radial-gradient(ellipse at 14% 50%, rgba(212, 147, 42, 0.14) 0%, transparent 45%), linear-gradient(180deg, rgba(36, 31, 44, 0.94) 0%, rgba(16, 13, 21, 0.96) 100%)',
+              gap: 12,
+              padding: '10px 12px',
+              background: 'rgba(20, 17, 25, 0.82)',
+              border: '1px solid #443b34',
+              borderRadius: 3,
+              boxShadow: 'inset 0 1px 0 rgba(255, 240, 210, 0.06), 0 6px 18px rgba(0, 0, 0, 0.45)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div
-                style={{
-                  padding: 2,
-                  borderRadius: 3,
-                  background: 'linear-gradient(135deg, #d4932a 0%, #5e4220 50%, #f5cc53 100%)',
-                  boxShadow: '0 4px 14px rgba(0,0,0,0.65)',
-                }}
-              >
-                <HeroPortraitCanvas appearance={characterProfile} size={56} borderColor="#231c18" />
-              </div>
-              <HeroSpritePreview appearance={characterProfile} width={56} height={68} />
-              <div>
-                <div className="font-display" style={{ fontSize: 21, color: '#fff4d0', lineHeight: 1.15 }} data-testid="title-char-name">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+              <HeroPortraitCanvas appearance={characterProfile} size={48} borderColor="#594a38" />
+              <div style={{ minWidth: 0 }}>
+                <div
+                  className="font-display"
+                  data-testid="title-char-name"
+                  style={{
+                    fontSize: 18,
+                    color: '#f5ebd3',
+                    lineHeight: 1.15,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
                   {characterProfile.name}
                 </div>
-                <div className="font-ui" style={{ fontSize: 13, color: '#c4b59d', marginTop: 3 }}>
-                  {characterProfile.gender === 'female' ? 'Женский' : 'Мужской'} • Облик сохраняется между забегами
+                <div
+                  className="font-ui"
+                  style={{ fontSize: 12.5, color: '#a89a84', marginTop: 2 }}
+                >
+                  {characterProfile.gender === 'female' ? 'Женский' : 'Мужской'} •{' '}
+                  {getOutfitLabel(characterProfile.outfit)}
                 </div>
               </div>
             </div>
@@ -448,164 +463,205 @@ export function TitleScreen() {
               data-testid="btn-character"
               onClick={() => setModal('character')}
               style={{
-                padding: '10px 18px',
-                fontSize: 13.5,
-                fontWeight: 700,
+                padding: '7px 14px',
+                fontSize: 12.5,
+                fontWeight: 600,
                 cursor: 'pointer',
-                borderColor: '#d4932a',
-                color: '#f7d469',
+                flexShrink: 0,
               }}
             >
-              Настроить персонажа
+              Облик
             </button>
           </div>
 
-          {/* Difficulty Selection Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 16, marginBottom: 22 }}>
-            {(['normal', 'true'] as DifficultyId[]).map((id) => {
-              const d = DIFFICULTIES[id];
-              const active = selected === id;
-              const accent = id === 'true' ? '#eb3b49' : '#32b5b8';
-              const cornerColor = active ? (id === 'true' ? '#f5cc53' : '#7cf0e4') : '#59504a';
-              return (
+          {/* 3. Unified Segmented Difficulty Selector */}
+          <div>
+            <div className="title-diff-segment" role="group" aria-label="Сложность">
+              {(['normal', 'true'] as DifficultyId[]).map((id) => {
+                const d = DIFFICULTIES[id];
+                const active = selected === id;
+                const activeBg =
+                  id === 'true'
+                    ? 'linear-gradient(180deg, rgba(112, 24, 34, 0.62) 0%, rgba(44, 14, 20, 0.92) 100%)'
+                    : 'linear-gradient(180deg, rgba(24, 84, 92, 0.56) 0%, rgba(14, 36, 42, 0.92) 100%)';
+                const activeShadow =
+                  id === 'true'
+                    ? 'inset 0 -2px 0 #c9444c, inset 0 1px 0 rgba(255, 224, 196, 0.14)'
+                    : 'inset 0 -2px 0 #3caeb2, inset 0 1px 0 rgba(196, 250, 244, 0.14)';
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`diff-${id}`}
+                    aria-pressed={active}
+                    className="title-diff-tab"
+                    onClick={() => setSelected(id)}
+                    style={{
+                      background: active ? activeBg : undefined,
+                      boxShadow: active ? activeShadow : undefined,
+                      color: active ? '#f7ecd4' : undefined,
+                    }}
+                  >
+                    <div className="font-display" style={{ fontSize: 18, lineHeight: 1.1 }}>
+                      {d.name}
+                    </div>
+                    <div
+                      className="font-ui"
+                      style={{
+                        fontSize: 11,
+                        marginTop: 3,
+                        color: active
+                          ? id === 'true'
+                            ? '#e89d95'
+                            : '#87ded8'
+                          : '#877c6b',
+                      }}
+                    >
+                      {d.subtitle}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div
+              className="font-ui"
+              style={{
+                marginTop: 8,
+                padding: '10px 12px',
+                fontSize: 12.5,
+                lineHeight: 1.5,
+                color: '#c9bba3',
+                background: 'rgba(14, 12, 19, 0.72)',
+                borderLeft: `2px solid ${accentBorder}`,
+                borderRadius: '0 3px 3px 0',
+                transition: 'border-color 180ms ease',
+              }}
+            >
+              {DIFFICULTIES[selected].description}
+            </div>
+          </div>
+
+          {/* 4. Action Buttons */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {hasSavedRun ? (
+              <>
                 <button
-                  key={id}
-                  onClick={() => setSelected(id)}
-                  data-testid={`diff-${id}`}
-                  className="title-diff-card"
+                  type="button"
+                  className="font-ui title-cta-primary"
+                  data-testid="btn-continue-run"
+                  onClick={() => void continueSavedRun()}
                   style={{
-                    textAlign: 'left',
-                    padding: '19px 22px',
-                    color: cornerColor,
-                    background: active
-                      ? id === 'true'
-                        ? 'radial-gradient(ellipse at 50% 0%, rgba(212, 147, 42, 0.14) 0%, transparent 62%), linear-gradient(180deg, rgba(110, 22, 34, 0.48) 0%, rgba(16, 13, 21, 0.96) 100%)'
-                        : 'radial-gradient(ellipse at 50% 0%, rgba(124, 240, 228, 0.14) 0%, transparent 62%), linear-gradient(180deg, rgba(22, 92, 102, 0.44) 0%, rgba(14, 15, 22, 0.96) 100%)'
-                      : 'linear-gradient(180deg, rgba(26, 23, 33, 0.84) 0%, rgba(14, 12, 18, 0.9) 100%)',
-                    border: `2px solid ${active ? accent : '#3e3942'}`,
-                    cursor: 'pointer',
-                    boxShadow: active
-                      ? `0 0 28px ${accent}38, inset 0 1px 0 rgba(255,245,210,0.16), 0 12px 26px rgba(0,0,0,0.6)`
-                      : '0 8px 20px rgba(0,0,0,0.45)',
+                    width: '100%',
+                    padding: '14px 20px',
+                    fontSize: 14.5,
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                    background: 'linear-gradient(180deg, #8b202f 0%, #56121d 100%)',
+                    border: '1px solid #c99a4a',
+                    color: '#fff4d6',
+                    boxShadow: '0 8px 22px rgba(0, 0, 0, 0.6)',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 9, gap: 10 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <DifficultyEmblem id={id} active={active} />
-                      <div>
-                        <div className="font-display" style={{ fontSize: 25, color: active ? '#fff4d0' : '#efe4cc', lineHeight: 1.05 }}>
-                          {d.name}
-                        </div>
-                        <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 600, color: id === 'true' ? '#ff9d96' : '#84f0e6', marginTop: 2 }}>
-                          {d.subtitle}
-                        </div>
-                      </div>
-                    </div>
-                    {active && (
-                      <span
-                        className="font-ui"
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          letterSpacing: '0.08em',
-                          padding: '3px 9px',
-                          borderRadius: 2,
-                          border: `1px solid ${cornerColor}`,
-                          background: 'rgba(10, 8, 14, 0.58)',
-                          color: cornerColor,
-                        }}
-                      >
-                        ВЫБРАНО
-                      </span>
-                    )}
-                  </div>
-                  <p style={{ fontSize: 14, lineHeight: 1.56, color: active ? '#e2d4bb' : '#bfb199', margin: 0 }}>
-                    {d.description}
-                  </p>
+                  ПРОДОЛЖИТЬ СПУСК
+                  <span
+                    style={{
+                      display: 'block',
+                      fontSize: 11,
+                      fontWeight: 500,
+                      letterSpacing: '0.04em',
+                      color: '#e8d2ac',
+                      marginTop: 2,
+                    }}
+                  >
+                    {savedRunDifficulty === 'true' ? 'Настоящая' : 'Обычная'} • ход {savedRunTurn}
+                  </span>
                 </button>
-              );
-            })}
-          </div>
-
-          {/* Action Row */}
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginBottom: 22, flexWrap: 'wrap' }}>
-            <button
-              className="font-ui title-cta-btn"
-              data-testid="btn-start-game"
-              onClick={() => void startNewRun(selected)}
-              style={{
-                padding: '15px 36px',
-                fontSize: 16,
-                fontWeight: 700,
-                letterSpacing: '0.05em',
-                borderRadius: 3,
-                background:
-                  selected === 'true'
-                    ? 'linear-gradient(180deg, #992032 0%, #631320 100%)'
-                    : 'linear-gradient(180deg, #218591 0%, #14535c 100%)',
-                border: `2px solid ${selected === 'true' ? '#f5cc53' : '#7cf0e4'}`,
-                color: '#fff6d8',
-                cursor: 'pointer',
-                boxShadow:
-                  selected === 'true'
-                    ? '0 0 24px rgba(212, 147, 42, 0.34), 0 8px 24px rgba(0, 0, 0, 0.65)'
-                    : '0 0 24px rgba(50, 181, 184, 0.3), 0 8px 24px rgba(0, 0, 0, 0.65)',
-              }}
-            >
-              ВОЙТИ В ЛАБИРИНТ • {DIFFICULTIES[selected].name.toUpperCase()}
-            </button>
-
-            {hasSavedRun && (
+                <button
+                  type="button"
+                  className="btn-stone font-ui"
+                  data-testid="btn-start-game"
+                  onClick={() => void startNewRun(selected)}
+                  style={{
+                    width: '100%',
+                    padding: '11px 18px',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    letterSpacing: '0.06em',
+                    cursor: 'pointer',
+                  }}
+                >
+                  НАЧАТЬ НОВЫЙ СПУСК
+                </button>
+              </>
+            ) : (
               <button
-                className="btn-stone font-ui"
-                data-testid="btn-continue-run"
-                onClick={() => void continueSavedRun()}
-                style={{ padding: '14px 22px', fontSize: 14.5, fontWeight: 700, cursor: 'pointer', borderColor: '#d4932a', color: '#f7d469' }}
+                type="button"
+                className="font-ui title-cta-primary"
+                data-testid="btn-start-game"
+                onClick={() => void startNewRun(selected)}
+                style={{
+                  width: '100%',
+                  padding: '15px 22px',
+                  fontSize: 15,
+                  fontWeight: 700,
+                  letterSpacing: '0.08em',
+                  background: isTrue
+                    ? 'linear-gradient(180deg, #8b202f 0%, #56121d 100%)'
+                    : 'linear-gradient(180deg, #1f747e 0%, #12464d 100%)',
+                  border: `1px solid ${isTrue ? '#c99a4a' : '#5ac0be'}`,
+                  color: '#fff4d6',
+                  boxShadow: '0 8px 22px rgba(0, 0, 0, 0.6)',
+                }}
               >
-                Продолжить ({savedRunDifficulty === 'true' ? 'Настоящая' : 'Обычная'} • ход {savedRunTurn})
+                ВОЙТИ В ЛАБИРИНТ
               </button>
             )}
-
-            <button
-              className="btn-stone font-ui"
-              data-testid="btn-chronicles"
-              onClick={() => setModal('chronicles')}
-              style={{ padding: '14px 20px', fontSize: 14.5, fontWeight: 600, cursor: 'pointer' }}
-            >
-              Хроники Лабиринта ({chronicles.totalAttempts})
-            </button>
           </div>
 
-          {/* Chronicles Stat Bar */}
-          <div
-            className="panel-system"
+          {/* 5. Quiet Inline Ledger Footer */}
+          <footer
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              padding: '13px 10px',
-              textAlign: 'center',
-              fontSize: 12.5,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              paddingTop: 12,
+              borderTop: '1px solid rgba(112, 98, 78, 0.3)',
             }}
           >
-            <div style={{ borderRight: '1px solid rgba(60, 154, 160, 0.28)' }}>
-              <div style={{ color: '#84f0e6', fontSize: 21, fontWeight: 700 }} className="font-ui">
-                {chronicles.totalAttempts}
-              </div>
-              <div style={{ color: '#b8ab95' }}>Попыток</div>
+            <button
+              type="button"
+              data-testid="btn-chronicles"
+              onClick={() => setModal('chronicles')}
+              className="font-ui"
+              style={{
+                background: 'none',
+                border: 0,
+                padding: 0,
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: accentText,
+                cursor: 'pointer',
+                textDecoration: 'underline',
+                textUnderlineOffset: 3,
+                textDecorationColor: 'rgba(203, 187, 160, 0.32)',
+              }}
+            >
+              Хроники Лабиринта
+            </button>
+            <div
+              className="font-ui"
+              style={{
+                fontSize: 12,
+                color: '#9e9382',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              Попыток {chronicles.totalAttempts} · Смертей {chronicles.totalDeaths} · Этаж{' '}
+              {chronicles.maxFloorReached || '—'}
             </div>
-            <div style={{ borderRight: '1px solid rgba(60, 154, 160, 0.28)' }}>
-              <div style={{ color: '#ff8a82', fontSize: 21, fontWeight: 700 }} className="font-ui">
-                {chronicles.totalDeaths}
-              </div>
-              <div style={{ color: '#b8ab95' }}>Смертей</div>
-            </div>
-            <div>
-              <div style={{ color: '#f7d469', fontSize: 21, fontWeight: 700 }} className="font-ui">
-                {chronicles.maxFloorReached || '—'}
-              </div>
-              <div style={{ color: '#b8ab95' }}>Макс. этаж</div>
-            </div>
-          </div>
+          </footer>
         </div>
       </div>
     </div>

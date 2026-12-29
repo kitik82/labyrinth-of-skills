@@ -1,5 +1,5 @@
 import { DORMANT_FLOOR1_SKILL_IDS } from '../../content/skills.ts';
-import type { CharacterAppearance, ChroniclesStats, GameState } from '../types/index.ts';
+import type { CharacterAppearance, ChroniclesStats, GameState, OutfitId } from '../types/index.ts';
 
 const DB_NAME = 'labyrinth_of_skills_db';
 const DB_VERSION = 1;
@@ -7,18 +7,34 @@ const STORE_NAME = 'kv';
 const RUN_KEY = 'active_run';
 const CHRONICLES_KEY = 'chronicles';
 const CHARACTER_KEY = 'character_profile';
+const VALID_OUTFITS: OutfitId[] = ['wanderer', 'mercenary', 'ranger', 'acolyte'];
 
 export const DEFAULT_APPEARANCE: CharacterAppearance = {
   name: 'Искатель',
   gender: 'male',
-  hairStyle: 'hood',
-  hairColor: '#291c15',
+  outfit: 'wanderer',
+  hairColor: '#261b16',
   cloakColor: '#373a42',
   skinTone: '#c99672',
-  eyeColor: '#7a8594',
-  tunicColor: '#4a3222',
-  facialFeature: 'none',
 };
+
+export function normalizeAppearance(raw?: Partial<CharacterAppearance> | null): CharacterAppearance {
+  if (!raw) return { ...DEFAULT_APPEARANCE };
+  let outfit: OutfitId = DEFAULT_APPEARANCE.outfit;
+  if (raw.outfit && VALID_OUTFITS.includes(raw.outfit)) {
+    outfit = raw.outfit;
+  } else if (raw.hairStyle && raw.hairStyle !== 'hood') {
+    outfit = 'mercenary';
+  }
+  return {
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : DEFAULT_APPEARANCE.name,
+    gender: raw.gender === 'female' ? 'female' : 'male',
+    outfit,
+    hairColor: typeof raw.hairColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.hairColor) ? raw.hairColor : DEFAULT_APPEARANCE.hairColor,
+    cloakColor: typeof raw.cloakColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.cloakColor) ? raw.cloakColor : DEFAULT_APPEARANCE.cloakColor,
+    skinTone: typeof raw.skinTone === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.skinTone) ? raw.skinTone : DEFAULT_APPEARANCE.skinTone,
+  };
+}
 
 export function createEmptyChronicles(): ChroniclesStats {
   return {
@@ -118,31 +134,11 @@ export async function saveChronicles(stats: ChroniclesStats): Promise<void> {
 
 export async function loadCharacterProfile(): Promise<CharacterAppearance> {
   const saved = await idbGet<Partial<CharacterAppearance>>(CHARACTER_KEY);
-  if (!saved) return { ...DEFAULT_APPEARANCE };
-  const validHair = ['hood', 'short', 'long', 'braid', 'shaved', 'scar'] as const;
-  const validFeature = ['none', 'stubble', 'beard', 'scar', 'war_paint', 'eyepatch'] as const;
-  return {
-    name: typeof saved.name === 'string' && saved.name.trim() ? saved.name.trim() : DEFAULT_APPEARANCE.name,
-    gender: saved.gender === 'female' ? 'female' : 'male',
-    hairStyle: validHair.includes(saved.hairStyle as (typeof validHair)[number])
-      ? (saved.hairStyle as CharacterAppearance['hairStyle'])
-      : DEFAULT_APPEARANCE.hairStyle,
-    hairColor: typeof saved.hairColor === 'string' ? saved.hairColor : DEFAULT_APPEARANCE.hairColor,
-    cloakColor: typeof saved.cloakColor === 'string' ? saved.cloakColor : DEFAULT_APPEARANCE.cloakColor,
-    skinTone: typeof saved.skinTone === 'string' ? saved.skinTone : DEFAULT_APPEARANCE.skinTone,
-    eyeColor: typeof saved.eyeColor === 'string' ? saved.eyeColor : DEFAULT_APPEARANCE.eyeColor,
-    tunicColor: typeof saved.tunicColor === 'string' ? saved.tunicColor : DEFAULT_APPEARANCE.tunicColor,
-    facialFeature: validFeature.includes(saved.facialFeature as (typeof validFeature)[number])
-      ? (saved.facialFeature as CharacterAppearance['facialFeature'])
-      : DEFAULT_APPEARANCE.facialFeature,
-  };
+  return normalizeAppearance(saved);
 }
 
 export async function saveCharacterProfile(profile: CharacterAppearance): Promise<void> {
-  const clean: CharacterAppearance = {
-    ...profile,
-    name: profile.name.trim() || DEFAULT_APPEARANCE.name,
-  };
+  const clean = normalizeAppearance(profile);
   await idbSet(CHARACTER_KEY, clean);
 }
 

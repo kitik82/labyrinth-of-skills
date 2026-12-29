@@ -1,18 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_APPEARANCE } from '../core/narrative/chronicles.ts';
+import { normalizeAppearance } from '../core/narrative/chronicles.ts';
 import { assets } from '../render/assets.ts';
 import {
   CLOAK_COLORS,
   drawHeroPortrait,
   drawHeroPreviewWithGear,
-  EYE_COLORS,
-  FACIAL_FEATURES,
   GENDERS,
-  getFacialFeatureLabel,
   HAIR_COLORS,
-  HAIR_STYLES,
+  OUTFITS,
   SKIN_TONES,
-  TUNIC_COLORS,
   type HeroGearVisual,
 } from '../render/heroSprite.ts';
 import { useGameStore } from '../store/gameStore.ts';
@@ -33,13 +29,11 @@ function useAssetsReady(): boolean {
 export function HeroPortraitCanvas({
   appearance,
   size = 56,
-  borderColor = '#78543a',
-  armorId = null,
+  borderColor = '#594a38',
 }: {
   appearance: CharacterAppearance;
   size?: number;
   borderColor?: string;
-  armorId?: string | null;
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const ready = useAssetsReady();
@@ -49,8 +43,8 @@ export function HeroPortraitCanvas({
     if (!c) return;
     const ctx = c.getContext('2d');
     if (!ctx) return;
-    drawHeroPortrait(ctx, appearance, size, armorId);
-  }, [appearance, size, armorId, ready]);
+    drawHeroPortrait(ctx, appearance, size);
+  }, [appearance, size, ready]);
 
   return (
     <canvas
@@ -61,10 +55,11 @@ export function HeroPortraitCanvas({
       style={{
         width: size,
         height: size,
-        border: `2px solid ${borderColor}`,
+        border: `1px solid ${borderColor}`,
         background: '#14121a',
         flexShrink: 0,
         display: 'block',
+        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.55)',
       }}
     />
   );
@@ -73,8 +68,8 @@ export function HeroPortraitCanvas({
 export function HeroSpritePreview({
   appearance,
   gear,
-  width = 148,
-  height = 160,
+  width = 196,
+  height = 208,
   animateWalk = false,
 }: {
   appearance: CharacterAppearance;
@@ -112,31 +107,43 @@ export function HeroSpritePreview({
     const ctx = c.getContext('2d');
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#14121a';
+    ctx.fillStyle = '#121018';
     ctx.fillRect(0, 0, c.width, c.height);
 
-    // Warm dark-medieval stone pedestal & radial backdrop glow
-    const bg = ctx.createRadialGradient(c.width / 2, c.height * 0.45, 6, c.width / 2, c.height * 0.45, c.width * 0.65);
-    bg.addColorStop(0, '#2a2433');
-    bg.addColorStop(1, '#121018');
-    ctx.fillStyle = bg;
+    // Subtle warm pedestal spotlight on dark dungeon stone
+    const spot = ctx.createRadialGradient(c.width / 2, c.height * 0.52, 8, c.width / 2, c.height * 0.52, c.width * 0.62);
+    spot.addColorStop(0, 'rgba(212, 154, 78, 0.14)');
+    spot.addColorStop(1, 'rgba(18, 16, 24, 0)');
+    ctx.fillStyle = spot;
     ctx.fillRect(0, 0, c.width, c.height);
 
-    const floorY = c.height - 22;
-    ctx.fillStyle = '#26232e';
-    ctx.fillRect(0, floorY, c.width, 22);
-    ctx.fillStyle = '#47414d';
-    ctx.fillRect(0, floorY, c.width, 2);
+    // Real tiled stone floor strip at base
+    const stone = assets.get('stone_0');
+    const floorY = c.height - 32;
+    if (stone) {
+      for (let fx = 0; fx < c.width; fx += 32) {
+        ctx.drawImage(stone, fx, floorY, 32, 32);
+      }
+      ctx.fillStyle = 'rgba(12, 10, 18, 0.58)';
+      ctx.fillRect(0, floorY, c.width, 32);
+    } else {
+      ctx.fillStyle = '#201d28';
+      ctx.fillRect(0, floorY, c.width, 32);
+    }
+    ctx.fillStyle = '#3c3642';
+    ctx.fillRect(0, floorY, c.width, 1);
 
-    const drawH = Math.round(Math.min(c.height - 24, (c.width - 20) * 1.5));
-    const drawW = Math.round((drawH / 48) * 32);
+    // Strict integer pixel scaling (exact 2x = 128x192 inside 196x208 -> zero mixels!)
+    const intScale = Math.max(1, Math.floor(Math.min((c.width - 12) / 64, (c.height - 12) / 96)));
+    const drawW = 64 * intScale;
+    const drawH = 96 * intScale;
     const drawX = Math.floor((c.width - drawW) / 2);
-    const bob = animateWalk ? Math.round(Math.abs(Math.sin(walkPhase * Math.PI * 2)) * 3) : 0;
-    const drawY = floorY + 8 - drawH - bob;
+    const bob = animateWalk ? Math.round(Math.abs(Math.sin(walkPhase * Math.PI * 2)) * 2 * intScale) : 0;
+    const drawY = Math.max(0, floorY + 14 - drawH) - bob;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
     ctx.beginPath();
-    ctx.ellipse(c.width / 2, floorY + 4, Math.round(drawW * 0.34), 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.width / 2, floorY + 10, Math.round(drawW * 0.28), 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     drawHeroPreviewWithGear(ctx, appearance, gear ?? {}, drawX, drawY, drawW, drawH, walkPhase, animateWalk);
@@ -151,9 +158,9 @@ export function HeroSpritePreview({
       style={{
         width,
         height,
-        border: '2px solid #5c524a',
+        border: '1px solid #3c3642',
         borderRadius: 2,
-        background: '#14121a',
+        background: '#121018',
         display: 'block',
         flexShrink: 0,
       }}
@@ -161,88 +168,35 @@ export function HeroSpritePreview({
   );
 }
 
-const PREVIEW_ARMORS: Array<{ id: string | null; label: string }> = [
-  { id: null, label: 'Нет' },
-  { id: 'worn_cloth_armor', label: 'Ткань' },
-  { id: 'leather_jerkin', label: 'Кожа' },
-];
-
 const PREVIEW_WEAPONS: Array<{ id: string | null; label: string }> = [
-  { id: null, label: 'Кулаки' },
+  { id: null, label: 'Без ор.' },
   { id: 'rusty_sword', label: 'Меч' },
-  { id: 'iron_spear', label: 'Копьё' },
-  { id: 'old_dagger', label: 'Кинжал' },
   { id: 'crude_bow', label: 'Лук' },
   { id: 'staff_of_flame', label: 'Посох' },
 ];
 
-const PREVIEW_SHIELDS: Array<{ id: string | null; label: string }> = [
-  { id: null, label: 'Нет' },
-  { id: 'wooden_shield', label: 'Дер.' },
-  { id: 'heavy_tower_shield', label: 'Баш.' },
-];
-
 export function CharacterCreationModal() {
   const { characterProfile, setCharacterProfile, setModal } = useGameStore();
-  const [draft, setDraft] = useState<CharacterAppearance>({
-    ...DEFAULT_APPEARANCE,
-    ...characterProfile,
-    eyeColor: characterProfile.eyeColor ?? DEFAULT_APPEARANCE.eyeColor,
-    tunicColor: characterProfile.tunicColor ?? characterProfile.cloakColor ?? DEFAULT_APPEARANCE.tunicColor,
-    facialFeature: characterProfile.facialFeature ?? DEFAULT_APPEARANCE.facialFeature,
-  });
+  const [draft, setDraft] = useState<CharacterAppearance>(() => normalizeAppearance(characterProfile));
   const [animateWalk, setAnimateWalk] = useState(false);
-  const [previewGear, setPreviewGear] = useState<HeroGearVisual>({
-    armorId: null,
-    wristGuardId: null,
-    glovesId: null,
-    activeWeaponId: 'rusty_sword',
-    secondaryWeaponId: 'crude_bow',
-    offHandId: null,
-  });
+  const [previewWeapon, setPreviewWeapon] = useState<string | null>('rusty_sword');
 
   const pickRandom = () => {
     const rand = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)]!;
     setDraft((prev) => ({
       ...prev,
       gender: rand(GENDERS).id,
-      hairStyle: rand(HAIR_STYLES).id,
-      facialFeature: rand(FACIAL_FEATURES).id,
-      eyeColor: rand(EYE_COLORS).hex,
-      hairColor: rand(HAIR_COLORS).hex,
+      outfit: rand(OUTFITS).id,
       cloakColor: rand(CLOAK_COLORS).hex,
-      tunicColor: rand(TUNIC_COLORS).hex,
       skinTone: rand(SKIN_TONES).hex,
+      hairColor: rand(HAIR_COLORS).hex,
     }));
   };
 
   const handleSave = async () => {
-    await setCharacterProfile({
-      ...draft,
-      name: draft.name.trim() || 'Искатель',
-    });
+    await setCharacterProfile(normalizeAppearance(draft));
     setModal('none');
   };
-
-  const activeBtn = (on: boolean): React.CSSProperties => ({
-    padding: '6px 8px',
-    fontSize: 12.5,
-    fontWeight: 600,
-    cursor: 'pointer',
-    borderColor: on ? '#f5cc53' : '#5c5550',
-    background: on ? '#3e3942' : '#25232b',
-    color: on ? '#fff4d0' : '#efe4cc',
-  });
-
-  const miniBtn = (on: boolean): React.CSSProperties => ({
-    padding: '4px 6px',
-    fontSize: 11.5,
-    fontWeight: 600,
-    cursor: 'pointer',
-    borderColor: on ? '#7cf0e4' : '#4a454f',
-    background: on ? '#1d3a40' : '#1b1922',
-    color: on ? '#fff4d0' : '#cbbba0',
-  });
 
   return (
     <div
@@ -250,7 +204,7 @@ export function CharacterCreationModal() {
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(6, 5, 10, 0.82)',
+        background: 'rgba(6, 5, 10, 0.84)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -261,150 +215,115 @@ export function CharacterCreationModal() {
       <div
         onClick={(e) => e.stopPropagation()}
         className="panel-stone scroll-dark"
-        style={{ width: '100%', maxWidth: 720, maxHeight: '90vh', overflowY: 'auto', padding: 18 }}
+        style={{ width: '100%', maxWidth: 660, maxHeight: '94vh', overflowY: 'auto', padding: 20 }}
         data-testid="character-modal"
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <span className="font-display" style={{ fontSize: 22, color: '#f7d469' }}>
-            СОЗДАНИЕ ПЕРСОНАЖА
+        {/* Header */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: 16,
+            paddingBottom: 12,
+            borderBottom: '1px solid #2e2934',
+          }}
+        >
+          <span className="font-display" style={{ fontSize: 21, color: '#efe4cc', letterSpacing: '0.04em' }}>
+            ОБЛИК ПЕРСОНАЖА
           </span>
           <button
             className="btn-stone font-ui"
             onClick={() => setModal('none')}
-            style={{ padding: '6px 12px', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
+            style={{ padding: '5px 11px', cursor: 'pointer', fontSize: 12.5, fontWeight: 600 }}
           >
             Закрыть
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '204px 1fr', gap: 18, alignItems: 'start' }}>
-          {/* Left: Live Previews + Try-On Gear Panel */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-            <HeroPortraitCanvas
-              appearance={draft}
-              size={104}
-              borderColor="#d4932a"
-              armorId={previewGear.armorId ?? null}
-            />
+        <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 20, alignItems: 'start' }}>
+          {/* Left: Gallery Preview Stage */}
+          <div
+            style={{
+              background: '#121018',
+              border: '1px solid #342f3a',
+              borderRadius: 3,
+              padding: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <HeroPortraitCanvas appearance={draft} size={128} borderColor="#594a38" />
             <HeroSpritePreview
               appearance={draft}
-              gear={previewGear}
-              width={156}
-              height={164}
+              gear={{ activeWeaponId: previewWeapon }}
+              width={196}
+              height={208}
               animateWalk={animateWalk}
             />
+
+            {/* Compact 4-option Weapon Preview Toggle (preview only) */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4, width: '100%' }}>
+              {PREVIEW_WEAPONS.map((w) => {
+                const on = previewWeapon === w.id;
+                return (
+                  <button
+                    key={w.label}
+                    className="btn-stone font-ui"
+                    onClick={() => setPreviewWeapon(w.id)}
+                    style={{
+                      height: 26,
+                      padding: '0 3px',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      borderColor: on ? '#a67c37' : '#2d2934',
+                      background: on ? '#26212c' : '#17151e',
+                      color: on ? '#efe4cc' : '#8c8172',
+                    }}
+                  >
+                    {w.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, width: '100%' }}>
               <button
                 className="btn-stone font-ui"
                 onClick={() => setAnimateWalk((v) => !v)}
-                style={miniBtn(animateWalk)}
+                style={{
+                  padding: '6px 8px',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  borderColor: animateWalk ? '#a67c37' : '#3a343f',
+                  background: animateWalk ? '#26212c' : '#1b1822',
+                  color: animateWalk ? '#efe4cc' : '#bfb29c',
+                }}
               >
                 {animateWalk ? 'Стойка' : 'Шаг'}
               </button>
               <button
                 className="btn-stone font-ui"
                 onClick={pickRandom}
-                style={{ padding: '4px 6px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
+                style={{ padding: '6px 8px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
               >
                 Случайно
               </button>
             </div>
-
-            {/* Try-On Gear Panel (preview only, does not grant items) */}
-            <div
-              style={{
-                width: '100%',
-                padding: 9,
-                background: '#14121a',
-                border: '1px solid #3f3a44',
-                borderRadius: 3,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 7,
-              }}
-            >
-              <div className="font-ui" style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', color: '#84f0e6' }}>
-                ПРИМЕРКА СНАРЯЖЕНИЯ
-              </div>
-              <div>
-                <div className="font-ui" style={{ fontSize: 11, color: '#b5a892', marginBottom: 3 }}>Броня и руки</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
-                  {PREVIEW_ARMORS.map((a) => (
-                    <button
-                      key={a.label}
-                      className="btn-stone font-ui"
-                      onClick={() => setPreviewGear((g) => ({ ...g, armorId: a.id }))}
-                      style={miniBtn(previewGear.armorId === a.id)}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, marginTop: 4 }}>
-                  <button
-                    className="btn-stone font-ui"
-                    onClick={() =>
-                      setPreviewGear((g) => ({
-                        ...g,
-                        wristGuardId: g.wristGuardId ? null : 'worn_wrist_guard',
-                      }))
-                    }
-                    style={miniBtn(!!previewGear.wristGuardId)}
-                  >
-                    Наруч
-                  </button>
-                  <button
-                    className="btn-stone font-ui"
-                    onClick={() =>
-                      setPreviewGear((g) => ({
-                        ...g,
-                        glovesId: g.glovesId ? null : 'brawler_gloves',
-                      }))
-                    }
-                    style={miniBtn(!!previewGear.glovesId)}
-                  >
-                    Перчатки
-                  </button>
-                </div>
-              </div>
-              <div>
-                <div className="font-ui" style={{ fontSize: 11, color: '#b5a892', marginBottom: 3 }}>Оружие</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
-                  {PREVIEW_WEAPONS.map((w) => (
-                    <button
-                      key={w.label}
-                      className="btn-stone font-ui"
-                      onClick={() => setPreviewGear((g) => ({ ...g, activeWeaponId: w.id }))}
-                      style={miniBtn(previewGear.activeWeaponId === w.id)}
-                    >
-                      {w.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <div className="font-ui" style={{ fontSize: 11, color: '#b5a892', marginBottom: 3 }}>Щит</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
-                  {PREVIEW_SHIELDS.map((sh) => (
-                    <button
-                      key={sh.label}
-                      className="btn-stone font-ui"
-                      onClick={() => setPreviewGear((g) => ({ ...g, offHandId: sh.id }))}
-                      style={miniBtn(previewGear.offHandId === sh.id)}
-                    >
-                      {sh.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
           </div>
 
-          {/* Right: Customization Controls */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-            {/* Name */}
+          {/* Right: 6 Focused, High-Craft Controls */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+            {/* 1. Name */}
             <div>
-              <label className="font-ui" style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.06em', color: '#cbbba0', display: 'block', marginBottom: 5 }}>
+              <label
+                className="font-ui"
+                style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', color: '#9e917d', display: 'block', marginBottom: 5 }}
+              >
                 ИМЯ
               </label>
               <input
@@ -416,92 +335,94 @@ export function CharacterCreationModal() {
                 placeholder="Искатель"
                 style={{
                   width: '100%',
-                  padding: '8px 11px',
-                  background: '#14121a',
-                  border: '1px solid #5c5550',
+                  height: 36,
+                  padding: '0 11px',
+                  background: '#121018',
+                  border: '1px solid #3f3944',
                   borderRadius: 3,
-                  color: '#fff4d0',
-                  fontSize: 15,
+                  color: '#efe4cc',
+                  fontSize: 14.5,
                   outline: 'none',
                 }}
               />
             </div>
 
-            {/* Gender */}
+            {/* 2. Gender */}
             <div>
-              <div className="font-ui" style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.06em', color: '#cbbba0', marginBottom: 5 }}>
-                ПОЛ И ТЕЛОСЛОЖЕНИЕ
+              <div className="font-ui" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', color: '#9e917d', marginBottom: 5 }}>
+                ПОЛ
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                {GENDERS.map((g) => (
-                  <button
-                    key={g.id}
-                    data-testid={`char-gender-${g.id}`}
-                    onClick={() => setDraft({ ...draft, gender: g.id })}
-                    className="btn-stone font-ui"
-                    style={activeBtn(draft.gender === g.id)}
-                  >
-                    {g.label}
-                  </button>
-                ))}
+                {GENDERS.map((g) => {
+                  const on = draft.gender === g.id;
+                  return (
+                    <button
+                      key={g.id}
+                      data-testid={`char-gender-${g.id}`}
+                      onClick={() => setDraft({ ...draft, gender: g.id })}
+                      className="btn-stone font-ui"
+                      style={{
+                        height: 34,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        borderColor: on ? '#b8893c' : '#342f3a',
+                        background: on ? '#29232c' : '#16141d',
+                        color: on ? '#efe4cc' : '#9c907e',
+                      }}
+                    >
+                      {g.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Hair / Head style (6 options) */}
+            {/* 3. Visual Outfit Set (4 genuine medieval silhouettes) */}
             <div>
-              <div className="font-ui" style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.06em', color: '#cbbba0', marginBottom: 5 }}>
-                ГОЛОВА И ПРИЧЁСКА
+              <div className="font-ui" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', color: '#9e917d', marginBottom: 5 }}>
+                КОМПЛЕКТ ОДЕЖДЫ
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                {HAIR_STYLES.map((h) => (
-                  <button
-                    key={h.id}
-                    data-testid={`char-hair-${h.id}`}
-                    onClick={() => setDraft({ ...draft, hairStyle: h.id })}
-                    className="btn-stone font-ui"
-                    style={activeBtn(draft.hairStyle === h.id)}
-                  >
-                    {h.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Facial Features (6 gender-adaptive options) */}
-            <div>
-              <div className="font-ui" style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.06em', color: '#cbbba0', marginBottom: 5 }}>
-                ОСОБЫЕ ЧЕРТЫ
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                {FACIAL_FEATURES.map((f) => (
-                  <button
-                    key={f.id}
-                    data-testid={`char-feature-${f.id}`}
-                    onClick={() => setDraft({ ...draft, facialFeature: f.id })}
-                    className="btn-stone font-ui"
-                    style={activeBtn((draft.facialFeature ?? 'none') === f.id)}
-                  >
-                    {getFacialFeatureLabel(f.id, draft.gender)}
-                  </button>
-                ))}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                {OUTFITS.map((o) => {
+                  const on = draft.outfit === o.id;
+                  return (
+                    <button
+                      key={o.id}
+                      data-testid={`char-outfit-${o.id}`}
+                      onClick={() => setDraft({ ...draft, outfit: o.id })}
+                      className="btn-stone font-ui"
+                      style={{
+                        padding: '8px 10px',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        borderColor: on ? '#b8893c' : '#342f3a',
+                        background: on ? '#29232c' : '#16141d',
+                        boxShadow: on ? 'inset 2px 0 0 #d4a24e' : 'none',
+                      }}
+                    >
+                      <div style={{ fontSize: 12.5, fontWeight: 600, color: on ? '#efe4cc' : '#c9bda8' }}>
+                        {o.label}
+                      </div>
+                      <div style={{ fontSize: 11, color: on ? '#b8a68b' : '#857a6b', marginTop: 1 }}>
+                        {o.subtitle}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Swatch Rows */}
+            {/* 4. Outfit Dye */}
             <SwatchRow
-              label="ЦВЕТ ГЛАЗ"
-              options={EYE_COLORS}
-              value={draft.eyeColor ?? DEFAULT_APPEARANCE.eyeColor!}
-              onPick={(hex) => setDraft({ ...draft, eyeColor: hex })}
-              testPrefix="char-eye"
+              label="ЦВЕТ ОДЕЖДЫ"
+              options={CLOAK_COLORS}
+              value={draft.cloakColor}
+              onPick={(hex) => setDraft({ ...draft, cloakColor: hex })}
+              testPrefix="char-cloak"
             />
-            <SwatchRow
-              label="ЦВЕТ ВОЛОС"
-              options={HAIR_COLORS}
-              value={draft.hairColor}
-              onPick={(hex) => setDraft({ ...draft, hairColor: hex })}
-              testPrefix="char-haircolor"
-            />
+
+            {/* 5. Skin Tone */}
             <SwatchRow
               label="ТОН КОЖИ"
               options={SKIN_TONES}
@@ -509,40 +430,54 @@ export function CharacterCreationModal() {
               onPick={(hex) => setDraft({ ...draft, skinTone: hex })}
               testPrefix="char-skin"
             />
-            <SwatchRow
-              label="ЦВЕТ ПЛАЩА"
-              options={CLOAK_COLORS}
-              value={draft.cloakColor}
-              onPick={(hex) => setDraft({ ...draft, cloakColor: hex })}
-              testPrefix="char-cloak"
-            />
-            <SwatchRow
-              label="ЦВЕТ ТУНИКИ"
-              options={TUNIC_COLORS}
-              value={draft.tunicColor ?? draft.cloakColor}
-              onPick={(hex) => setDraft({ ...draft, tunicColor: hex })}
-              testPrefix="char-tunic"
-            />
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-              <button
-                className="btn-stone font-ui"
-                data-testid="char-save-btn"
-                onClick={() => void handleSave()}
-                style={{
-                  padding: '9px 24px',
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  background: '#1b6e78',
-                  borderColor: '#7cf0e4',
-                  color: '#fff4d0',
-                }}
-              >
-                СОХРАНИТЬ
-              </button>
-            </div>
+            {/* 6. Hair Color */}
+            <SwatchRow
+              label="ЦВЕТ ВОЛОС"
+              options={HAIR_COLORS}
+              value={draft.hairColor}
+              onPick={(hex) => setDraft({ ...draft, hairColor: hex })}
+              testPrefix="char-haircolor"
+            />
           </div>
+        </div>
+
+        {/* Footer */}
+        <div
+          style={{
+            marginTop: 16,
+            paddingTop: 14,
+            borderTop: '1px solid #2e2934',
+            display: 'flex',
+            justifyContent: 'flex-end',
+            gap: 10,
+          }}
+        >
+          <button
+            className="btn-stone font-ui"
+            onClick={() => setModal('none')}
+            style={{ padding: '8px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+          >
+            Отмена
+          </button>
+          <button
+            className="font-ui title-cta-primary"
+            data-testid="char-save-btn"
+            onClick={() => void handleSave()}
+            style={{
+              padding: '8px 24px',
+              fontSize: 13.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+              borderRadius: 3,
+              background: 'linear-gradient(180deg, #563e22 0%, #372615 100%)',
+              border: '1px solid #b8893c',
+              color: '#f7ebd2',
+              boxShadow: 'inset 0 1px 0 rgba(255, 232, 180, 0.2), 0 4px 12px rgba(0, 0, 0, 0.5)',
+            }}
+          >
+            Сохранить
+          </button>
         </div>
       </div>
     </div>
@@ -562,12 +497,18 @@ function SwatchRow({
   onPick: (hex: string) => void;
   testPrefix: string;
 }) {
+  const activeLabel = options.find((o) => o.hex.toLowerCase() === value.toLowerCase())?.label ?? '';
   return (
     <div>
-      <div className="font-ui" style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.06em', color: '#cbbba0', marginBottom: 4 }}>
-        {label}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 }}>
+        <span className="font-ui" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', color: '#9e917d' }}>
+          {label}
+        </span>
+        <span className="font-ui" style={{ fontSize: 11, color: '#a89a84' }}>
+          {activeLabel}
+        </span>
       </div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
         {options.map((opt, idx) => {
           const active = value.toLowerCase() === opt.hex.toLowerCase();
           return (
@@ -577,11 +518,13 @@ function SwatchRow({
               onClick={() => onPick(opt.hex)}
               title={opt.label}
               style={{
-                width: 28,
-                height: 22,
+                width: 34,
+                height: 24,
                 background: opt.hex,
-                border: active ? '2px solid #fff2b2' : '1px solid #14121a',
-                boxShadow: active ? '0 0 8px rgba(245,204,83,0.65)' : 'none',
+                border: active ? '2px solid #d4a24e' : '1px solid #14121a',
+                boxShadow: active
+                  ? 'inset 0 0 0 1px #14121a'
+                  : 'inset 0 1px 0 rgba(255,255,255,0.16), inset 0 -2px 3px rgba(0,0,0,0.45)',
                 borderRadius: 2,
                 cursor: 'pointer',
               }}

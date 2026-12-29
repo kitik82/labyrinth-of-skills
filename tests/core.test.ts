@@ -7,7 +7,7 @@ import { computeDerivedStats, isSkillUnlocked } from '../src/core/combat/stats.t
 import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/combat/anatomy.ts';
 import { FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from '../src/content/floors/floor01.ts';
 import { MONSTERS } from '../src/content/monsters.ts';
-import { createEmptyChronicles, DEFAULT_APPEARANCE, mergeRunIntoChronicles } from '../src/core/narrative/chronicles.ts';
+import { createEmptyChronicles, DEFAULT_APPEARANCE, mergeRunIntoChronicles, normalizeAppearance } from '../src/core/narrative/chronicles.ts';
 import { unlockSkill } from '../src/core/progression/skillEngine.ts';
 import { isReachable } from '../src/core/world/pathfinding.ts';
 import { addOrRefreshStatus, hasStatus } from '../src/core/combat/statuses.ts';
@@ -281,47 +281,63 @@ describe('Core Engine & Locked Design Rules', () => {
     expect(s.player.floor2Reached).toBe(true);
   });
 
-  it('applies custom CharacterAppearance and falls back to DEFAULT_APPEARANCE', () => {
+  it('applies custom CharacterAppearance, migrates legacy profiles, and ships all outfit assets', () => {
     const defState = createNewGame('true', 21, 1);
     expect(defState.player.name).toBe(DEFAULT_APPEARANCE.name);
     expect(defState.player.appearance).toEqual(DEFAULT_APPEARANCE);
-    expect(DEFAULT_APPEARANCE.eyeColor).toBeDefined();
-    expect(DEFAULT_APPEARANCE.tunicColor).toBeDefined();
-    expect(DEFAULT_APPEARANCE.facialFeature).toBe('none');
+    expect(DEFAULT_APPEARANCE.outfit).toBe('wanderer');
 
-    // Legacy appearance without new optional fields fills defaults cleanly
-    const legacy = {
+    // Legacy appearance with non-hood hairStyle migrates to mercenary
+    const legacyLong = normalizeAppearance({
       name: 'Странник',
-      gender: 'male' as const,
-      hairStyle: 'short' as const,
+      gender: 'male',
+      hairStyle: 'long',
       hairColor: '#291c15',
       cloakColor: '#373a42',
       skinTone: '#c99672',
-    };
-    const legacyState = createNewGame('normal', 23, 1, legacy);
-    expect(legacyState.player.appearance.eyeColor).toBe(DEFAULT_APPEARANCE.eyeColor);
-    expect(legacyState.player.appearance.tunicColor).toBe(DEFAULT_APPEARANCE.tunicColor);
-    expect(legacyState.player.appearance.facialFeature).toBe('none');
+    });
+    expect(legacyLong.outfit).toBe('mercenary');
+
+    // Legacy appearance with hood hairStyle migrates to wanderer
+    const legacyHood = normalizeAppearance({
+      name: 'Странник',
+      gender: 'male',
+      hairStyle: 'hood',
+      hairColor: '#291c15',
+      cloakColor: '#373a42',
+      skinTone: '#c99672',
+    });
+    expect(legacyHood.outfit).toBe('wanderer');
 
     const custom = {
       name: '  Кайра  ',
       gender: 'female' as const,
-      hairStyle: 'braid' as const,
+      outfit: 'acolyte' as const,
       hairColor: '#94583c',
       cloakColor: '#731424',
       skinTone: '#e3bfa1',
-      eyeColor: '#5c8a47',
-      tunicColor: '#2c3b52',
-      facialFeature: 'war_paint' as const,
     };
     const customState = createNewGame('normal', 22, 1, custom);
     expect(customState.player.name).toBe('Кайра');
     expect(customState.player.appearance.gender).toBe('female');
-    expect(customState.player.appearance.hairStyle).toBe('braid');
+    expect(customState.player.appearance.outfit).toBe('acolyte');
     expect(customState.player.appearance.cloakColor).toBe('#731424');
-    expect(customState.player.appearance.eyeColor).toBe('#5c8a47');
-    expect(customState.player.appearance.tunicColor).toBe('#2c3b52');
-    expect(customState.player.appearance.facialFeature).toBe('war_paint');
+    expect(customState.player.appearance.hairColor).toBe('#94583c');
+    expect(customState.player.appearance.skinTone).toBe('#e3bfa1');
+
+    // Verify all 4 outfits x 2 genders + both semantic mask atlases exist on disk
+    const outfits = ['wanderer', 'mercenary', 'ranger', 'acolyte'] as const;
+    const genders = ['male', 'female'] as const;
+    const spritesDir = path.resolve('public/assets/sprites');
+    const portraitsDir = path.resolve('public/assets/portraits');
+    expect(fs.existsSync(path.join(spritesDir, 'hero_outfits_masks.png'))).toBe(true);
+    expect(fs.existsSync(path.join(portraitsDir, 'portrait_hero_masks.png'))).toBe(true);
+    for (const o of outfits) {
+      for (const g of genders) {
+        expect(fs.existsSync(path.join(spritesDir, `hero_${o}_${g}.png`))).toBe(true);
+        expect(fs.existsSync(path.join(portraitsDir, `portrait_hero_${o}_${g}.png`))).toBe(true);
+      }
+    }
   });
 
   it('triggers snare_trap (bleeding + snared), and next move wrenches free without moving', () => {

@@ -407,16 +407,19 @@ export interface ActionTelemetry {
   intActions: number;
 }
 
+export type OutfitId = 'wanderer' | 'mercenary' | 'ranger' | 'acolyte';
 export type HairStyleId = 'hood' | 'short' | 'long' | 'braid' | 'shaved' | 'scar';
 export type FacialFeatureId = 'none' | 'stubble' | 'beard' | 'scar' | 'war_paint' | 'eyepatch';
 
 export interface CharacterAppearance {
   name: string;
   gender: 'male' | 'female';
-  hairStyle: HairStyleId;
+  outfit: OutfitId;
   hairColor: string;
   cloakColor: string;
   skinTone: string;
+  // Legacy optional fields tolerated on older saved profiles:
+  hairStyle?: HairStyleId;
   eyeColor?: string;
   tunicColor?: string;
   facialFeature?: FacialFeatureId;

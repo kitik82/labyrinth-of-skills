@@ -6,6 +6,7 @@ import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/an
 import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL, getActiveWeapon } from '../core/combat/stats.ts';
 import { getDialogueNodeFiltered } from '../core/engine/engine.ts';
 import { useGameStore } from '../store/gameStore.ts';
+import { getOutfitLabel } from '../render/heroSprite.ts';
 import { HeroPortraitCanvas, HeroSpritePreview } from './CharacterCreationModal.tsx';
 import { SkillIcon } from './SkillIcon.tsx';
 import type { GameState } from '../core/types/index.ts';
@@ -66,12 +67,9 @@ export function InventoryModal({ game }: { game: GameState }) {
             >
               <HeroSpritePreview
                 appearance={p.appearance}
-                width={98}
-                height={118}
+                width={96}
+                height={112}
                 gear={{
-                  armorId: p.equipment.armor?.itemId ?? null,
-                  wristGuardId: p.equipment.wristGuard?.itemId ?? null,
-                  glovesId: p.equipment.gloves?.itemId ?? null,
                   activeWeaponId: getActiveWeapon(p)?.itemId ?? null,
                   secondaryWeaponId:
                     (p.activeWeaponSet === 'main' ? p.equipment.beltQuick?.itemId : p.equipment.mainHand?.itemId) ?? null,
@@ -83,7 +81,7 @@ export function InventoryModal({ game }: { game: GameState }) {
                   {p.name}
                 </div>
                 <div className="font-ui" style={{ fontSize: 12, color: '#cbbba0', marginBottom: 3 }}>
-                  {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • Ур. {p.level}
+                  {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • {getOutfitLabel(p.appearance.outfit)} • Ур. {p.level}
                 </div>
                 <div className="font-ui" style={{ fontSize: 12, color: '#efe4cc', marginBottom: 2 }}>
                   Рука: {getActiveWeapon(p) ? ITEMS[getActiveWeapon(p)!.itemId]?.name : 'Кулаки'}
@@ -575,13 +573,12 @@ export function StatusModal({ game }: { game: GameState }) {
             <HeroPortraitCanvas
               appearance={p.appearance}
               size={64}
-              borderColor="#d4932a"
-              armorId={p.equipment.armor?.itemId ?? null}
+              borderColor="#594a38"
             />
             <div>
               <div className="font-display" style={{ fontSize: 20, color: '#fff4d0' }}>{p.name}</div>
               <div style={{ fontSize: 13, color: '#b8ab95' }}>
-                {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • Уровень {p.level} • {game.difficulty === 'true' ? 'Настоящая' : 'Обычная'}
+                {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • {getOutfitLabel(p.appearance.outfit)} • Уровень {p.level} • {game.difficulty === 'true' ? 'Настоящая' : 'Обычная'}
               </div>
             </div>
           </div>
