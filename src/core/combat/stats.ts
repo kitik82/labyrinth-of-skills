@@ -66,6 +66,10 @@ export function getTitleIntBonus(player: PlayerState): number {
   return player.titles.reduce((sum, id) => sum + (TITLES[id]?.intBonus ?? 0), 0);
 }
 
+export function getTitleAtkBonus(player: PlayerState): number {
+  return player.titles.reduce((sum, id) => sum + (TITLES[id]?.atkBonus ?? 0), 0);
+}
+
 export function getTitleDispositionBonus(player: PlayerState): number {
   return player.titles.reduce((sum, id) => sum + (TITLES[id]?.npcDispositionBonus ?? 0), 0);
 }
@@ -161,6 +165,12 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
   if (!getActiveWeapon(player) && isSkillUnlocked(player, 'unarmed_grit')) {
     equipAtk += 4;
     attackBreakdown.push({ source: 'Упрямство безоружного', bonus: 4 });
+  }
+
+  const titleAtk = getTitleAtkBonus(player);
+  if (titleAtk > 0) {
+    equipAtk += titleAtk;
+    attackBreakdown.push({ source: 'Титулы', bonus: titleAtk });
   }
 
   // Status & Pain adjustments

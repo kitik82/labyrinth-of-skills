@@ -215,7 +215,7 @@ export const DIALOGUES: Record<NpcEntity['id'], Record<string, DialogueNode>> = 
       speaker: 'Потерянный король',
       text: 'Значит, ты действительно завалил Гигантскую крысу! Хорошо выглядишь. Мясо продай сразу — в инвентаре оно испортится, и тогда даже сопротивление болезням не спасёт. Шкуры и когти береги для кузнеца на глубине! Готов закупиться перед 2-м этажом?',
       choices: [
-        { id: 'sell_meat_500', text: 'Продать всё крысиное мясо (500G).', action: 'dwarf_sell_all_meat_500' },
+        { id: 'sell_meat_500', text: 'Продать всё крысиное мясо.', action: 'dwarf_sell_all_meat_500' },
         { id: 'buy_para_30', text: 'Купить 30 Парализующих стрел (900G).', action: 'dwarf_buy_para_30' },
         { id: 'buy_gloves', text: 'Купить Перчатки бойца +1 АТК (300G).', action: 'dwarf_buy_gloves' },
         { id: 'finish_demo', text: 'Спуститься ниже (Итоги 1-го этажа).', action: 'finish_floor1', close: true },

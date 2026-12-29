@@ -245,14 +245,35 @@ function killPlayer(state: GameState, cause: string, events: GameEvent[]): void 
   events.push({ type: 'PLAYER_DEATH', text: cause, sfx: 'death' });
 }
 
+type FireSource = 'bomb' | 'oil' | 'staff' | 'trap';
+
+function getBossScorchTier(mon: MonsterEntity): 'clean' | 'singed' | 'charred' {
+  const bombHits = mon.bombHitsTaken ?? 0;
+  const bombOilRatio = (mon.bombOilDamageTaken ?? 0) / Math.max(1, mon.maxHp);
+  if (bombHits >= 2 || bombOilRatio > 0.35) return 'charred';
+  if (bombHits >= 1 || bombOilRatio > 0) return 'singed';
+  return 'clean';
+}
+
 function computeLootQuality(state: GameState, mon: MonsterEntity): number {
+  if (mon.isBoss) {
+    const tier = getBossScorchTier(mon);
+    if (tier === 'charred') return rngInt(state.rngState, 5, 15);
+    if (tier === 'singed') return rngInt(state.rngState, 30, 50);
+  }
   const base = 56;
   const speedBonus = Math.max(0, 22 - Math.max(0, mon.turnsFought - 2) * 4);
   const precisionBonus = Math.min(20, mon.cleanHitsTaken * 5);
-  const firePenalty = mon.hitByFireOrBomb ? 38 : 0;
+  const firePenalty = mon.isBoss
+    ? (mon.staffFireDamageTaken ?? 0) > 0
+      ? 15
+      : 0
+    : mon.hitByFireOrBomb
+      ? 38
+      : 0;
   const sloppyPenalty = Math.min(20, mon.sloppyHitsTaken * 4);
   const rnd = rngInt(state.rngState, -3, 3);
-  return Math.max(15, Math.min(98, base + speedBonus + precisionBonus - firePenalty - sloppyPenalty + rnd));
+  return Math.max(5, Math.min(98, base + speedBonus + precisionBonus - firePenalty - sloppyPenalty + rnd));
 }
 
 function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEvent[]): void {
@@ -265,9 +286,12 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
   const tile = getTile(state, mon.x, mon.y);
   if (tile) tile.blood = Math.min(3, tile.blood + (mon.isBoss ? 3 : 2));
 
-  // Loot quality!
+  // Loot quality & boss scorch tier!
+  const bossTier = mon.isBoss ? getBossScorchTier(mon) : 'clean';
   const quality = computeLootQuality(state, mon);
-  const gold = rngInt(state.rngState, def.goldMin, def.goldMax);
+  const rawGold = rngInt(state.rngState, def.goldMin, def.goldMax);
+  const goldMult = mon.isBoss ? (bossTier === 'charred' ? 0.25 : bossTier === 'singed' ? 0.6 : 1.0) : 1.0;
+  const gold = Math.round(rawGold * goldMult);
   p.gold += gold;
 
   const derived = computeDerivedStats(p);
@@ -325,19 +349,37 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
       advanceSkillProgress(state, 'unyielding_will', 1, events);
     }
 
-    grantExp(state, def.expReward, events);
+    const expMult = mon.isBoss ? (bossTier === 'charred' ? 0.3 : bossTier === 'singed' ? 0.6 : 1.0) : 1.0;
+    grantExp(state, Math.round(def.expReward * expMult), events);
   }
 
   // Boss victory rewards!
   if (mon.isBoss) {
     p.bossDefeated = true;
-    addItemToInventory(state, 'random_stat_potion', 1);
+    p.bossScorchTier = bossTier;
     const diff = DIFFICULTIES[state.difficulty];
-    if (diff.allowSupremeSoloRewards || p.secretRoomDiscovered) {
-      addItemToInventory(state, 'designated_stat_potion', diff.allowSupremeSoloRewards ? 2 : 1);
+    if (bossTier === 'clean') {
+      addItemToInventory(state, 'random_stat_potion', 1);
+      if (diff.allowSupremeSoloRewards || p.secretRoomDiscovered) {
+        addItemToInventory(state, 'designated_stat_potion', diff.allowSupremeSoloRewards ? 2 : 1);
+      }
+      grantTitle(state, 'clean_hunter', events);
+      const activeWep = getActiveWeapon(p);
+      const wKind = activeWep ? ITEMS[activeWep.itemId]?.weaponKind ?? 'unarmed' : 'unarmed';
+      if (wKind === 'sword' || wKind === 'dagger') advanceSkillProgress(state, 'swordsmanship', 2, events);
+      else if (wKind === 'bow') advanceSkillProgress(state, 'archery', 2, events);
+      else if (wKind === 'shield' || p.equipment.offHand?.itemId === 'heavy_tower_shield') advanceSkillProgress(state, 'shieldmanship', 2, events);
+      else if (wKind === 'unarmed') advanceSkillProgress(state, 'unarmed_grit', 2, events);
+      appendLog(state, 'system', '[ Квест 1-го этажа выполнен! Босс повержен чисто — полные награды получены! ]');
+      pushToast(state, '[ ЧИСТАЯ ПОБЕДА НАД БОССОМ! ]', 'gold');
+    } else if (bossTier === 'singed') {
+      addItemToInventory(state, 'random_stat_potion', 1);
+      appendLog(state, 'system', '[ Босс повержен, но его шкура опалена огнём: золото, опыт и зелья урезаны. ]');
+      pushToast(state, '[ БОСС ПОВЕРЖЕН (ОПАЛЕНА) ]', 'gold');
+    } else {
+      appendLog(state, 'danger', '[ Босс обуглен дотла: зелья статов не сохранились, золото и опыт резко урезаны. ]');
+      pushToast(state, '[ БОСС ПОВЕРЖЕН (ОБУГЛЕНА) ]', 'crimson');
     }
-    appendLog(state, 'system', '[ Квест 1-го этажа выполнен! Босс повержен. Получены награды! ]');
-    pushToast(state, '[ БОСС 1-ГО ЭТАЖА ПОВЕРЖЕН! ]', 'gold');
     // Surviving cave-in rats flee when the Giant Rat falls
     let fled = 0;
     for (const add of state.monsters) {
@@ -368,6 +410,7 @@ function applyDamageToMonster(
   options: {
     events: GameEvent[];
     isFire?: boolean;
+    fireSource?: FireSource;
     isClean?: boolean;
     isCrit?: boolean;
     label?: string;
@@ -382,6 +425,18 @@ function applyDamageToMonster(
 
   if (options.isFire) {
     mon.hitByFireOrBomb = true;
+    if (options.fireSource === 'bomb' || options.fireSource === 'oil') {
+      const hadScorch = (mon.bombHitsTaken ?? 0) > 0 || (mon.bombOilDamageTaken ?? 0) > 0;
+      if (options.fireSource === 'bomb') {
+        mon.bombHitsTaken = (mon.bombHitsTaken ?? 0) + 1;
+      }
+      mon.bombOilDamageTaken = (mon.bombOilDamageTaken ?? 0) + dmg;
+      if (mon.isBoss && !hadScorch) {
+        appendLog(state, 'danger', 'Пламя опалило шкуру Гигантской крысы — награда и ценность трофеев падают!');
+      }
+    } else if (options.fireSource === 'staff') {
+      mon.staffFireDamageTaken = (mon.staffFireDamageTaken ?? 0) + dmg;
+    }
   } else if (options.isClean) {
     mon.cleanHitsTaken += 1;
   } else {
@@ -746,7 +801,7 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
       const t = state.tiles[ny]![nx]!;
       // Fireball hits oil or wall -> explode!
       if (pr.kind === 'fireball' && (t.oil || !t.walkable || getMonsterAt(state, nx, ny))) {
-        detonateFire(state, nx, ny, 14 + Math.round((derived.intelligence - 10) * 1.5), events);
+        detonateFire(state, nx, ny, 14 + Math.round((derived.intelligence - 10) * 1.5), events, t.oil ? 'oil' : 'staff');
         pr.alive = false;
         break;
       }
@@ -827,7 +882,7 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
       const mon = getMonsterAt(state, pr.x, pr.y);
       if (mon && (pr.owner === 'player' || pr.owner === 'trap')) {
         if (pr.kind === 'fireball') {
-          detonateFire(state, pr.x, pr.y, pr.damage, events);
+          detonateFire(state, pr.x, pr.y, pr.damage, events, 'staff');
         } else {
           applyDamageToMonster(state, mon, pr.damage, {
             events,
@@ -868,7 +923,14 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
   }
 }
 
-function detonateFire(state: GameState, cx: number, cy: number, dmg: number, events: GameEvent[]): void {
+function detonateFire(
+  state: GameState,
+  cx: number,
+  cy: number,
+  dmg: number,
+  events: GameEvent[],
+  fireSource: FireSource = 'bomb'
+): void {
   events.push({ type: 'FIREBALL', x: cx, y: cy, amount: dmg, sfx: 'fire' });
   const visited = new Set<string>();
   const q: Array<{ x: number; y: number; r: number }> = [{ x: cx, y: cy, r: 1 }];
@@ -885,6 +947,7 @@ function detonateFire(state: GameState, cx: number, cy: number, dmg: number, eve
     if (t.oil) {
       t.oil = false;
       t.fireTurns = 8;
+      t.fireSource = fireSource === 'bomb' ? 'bomb' : 'oil';
       // Chain ignite neighboring oil tiles!
       for (const [dx, dy] of [
         [1, 0],
@@ -897,11 +960,14 @@ function detonateFire(state: GameState, cx: number, cy: number, dmg: number, eve
       }
     } else if (cur.r >= 0) {
       t.fireTurns = Math.max(t.fireTurns, 3);
+      if (fireSource === 'bomb' || fireSource === 'oil' || !t.fireSource) {
+        t.fireSource = fireSource;
+      }
     }
 
     const mon = getMonsterAt(state, cur.x, cur.y);
     if (mon) {
-      applyDamageToMonster(state, mon, dmg, { events, isFire: true, label: 'Огонь' });
+      applyDamageToMonster(state, mon, dmg, { events, isFire: true, fireSource, label: 'Огонь' });
       if (mon.alive) {
         addOrRefreshStatus(mon.statuses, 'burn', 8, 1);
         appendLog(state, 'combat', `${mon.name} охвачена пламенем [Ожог]!`);
@@ -1008,10 +1074,12 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
       const t = state.tiles[y]![x]!;
       if (t.fireTurns > 0) {
         t.fireTurns -= 1;
+        const src: FireSource = t.fireSource ?? 'oil';
         const mon = getMonsterAt(state, x, y);
         if (mon) {
-          applyDamageToMonster(state, mon, mon.isBoss ? 5 : 4, { events, isFire: true, label: 'Пожар' });
+          applyDamageToMonster(state, mon, mon.isBoss ? 5 : 4, { events, isFire: true, fireSource: src, label: 'Пожар' });
         }
+        if (t.fireTurns === 0) t.fireSource = undefined;
         if (p.x === x && p.y === y && !hasStatus(p.statuses, 'endurance_invuln')) {
           p.hp = Math.max(0, p.hp - 2);
           if (p.hp <= 0) {
@@ -1040,7 +1108,9 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
 
     // Burn / Poison DoTs
     if (hasStatus(mon.statuses, 'burn')) {
-      applyDamageToMonster(state, mon, 2, { events, isFire: true, label: 'Ожог' });
+      const burnSrc: FireSource =
+        (mon.bombHitsTaken ?? 0) > 0 || (mon.bombOilDamageTaken ?? 0) > 0 ? 'oil' : 'staff';
+      applyDamageToMonster(state, mon, 2, { events, isFire: true, fireSource: burnSrc, label: 'Ожог' });
       if (!mon.alive) continue;
     }
     if (hasStatus(mon.statuses, 'poison')) {
@@ -1509,8 +1579,15 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
         }
       }
       if (soldAny) {
-        p.gold += 500;
-        appendLog(state, 'system', '[ Вы продали всё крысиное мясо за 500G! ]');
+        const tier = p.bossScorchTier ?? 'clean';
+        const payout = tier === 'charred' ? 50 : tier === 'singed' ? 200 : 500;
+        p.gold += payout;
+        if (tier === 'charred') {
+          appendLog(state, 'npc', 'Потерянный король морщится над чёрной тушей: «Да это же угли, а не мясо! На растопку дам 50G — и хватит.»');
+        } else if (tier === 'singed') {
+          appendLog(state, 'npc', 'Потерянный король принюхивается: «Края обгорели — за такое плачу только 200G.»');
+        }
+        appendLog(state, 'system', `[ Вы продали всё крысиное мясо за ${payout}G! ]`);
         events.push({ type: 'SFX', sfx: 'gold' });
       } else {
         appendLog(state, 'info', 'В рюкзаке больше нет крысиного мяса.');
@@ -1980,7 +2057,14 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       const def = ITEMS[slot.itemId];
       if (!def || def.sellPrice <= 0) return { state, events };
       const cnt = Math.min(slot.count, cmd.count ?? slot.count);
-      const qualityMult = slot.quality !== undefined ? 0.5 + (slot.quality / 100) * 0.8 : 1.0;
+      const qualityMult =
+        slot.quality === undefined
+          ? 1.0
+          : slot.quality < 20
+            ? 0.15
+            : slot.quality <= 50
+              ? 0.25 + (slot.quality / 100) * 0.55
+              : 0.5 + (slot.quality / 100) * 0.8;
       const gain = Math.round(def.sellPrice * cnt * qualityMult);
       consumeItemFromInventory(p, cmd.slotIndex, cnt);
       p.gold += gain;
@@ -2324,7 +2408,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
           appendLog(state, 'combat', 'Фляга разбивается — пол залит чёрным маслом! Подожгите его.');
           events.push({ type: 'SFX', sfx: 'splash' });
         } else if (def.id === 'fire_bomb') {
-          detonateFire(state, tx, ty, 18, events);
+          detonateFire(state, tx, ty, 18, events, 'bomb');
           appendLog(state, 'combat', 'Огненная бомба взрывается, охватывая всё вокруг пламенем!');
         }
         advanceWorldTurn(state, 100, events);
@@ -2670,7 +2754,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
             applyDamageToMonster(state, target, 12, { events, isClean: true, label: 'Ядовитый клапан' });
           } else if (destTile.kind === 'flame_jet') {
             addOrRefreshStatus(target.statuses, 'burn', 4, 1);
-            applyDamageToMonster(state, target, 16, { events, isFire: true, label: 'Огненная ловушка' });
+            applyDamageToMonster(state, target, 16, { events, isFire: true, fireSource: 'trap', label: 'Огненная ловушка' });
           } else if (destTile.kind === 'snare_trap') {
             destTile.trapTriggered = true;
             addOrRefreshStatus(target.statuses, 'paralysis', 3, 1);
@@ -2679,8 +2763,10 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
           }
           if (target.alive && (destTile.oil || destTile.fireTurns > 0)) {
             destTile.fireTurns = Math.max(destTile.fireTurns, 3);
+            const src: FireSource = destTile.oil ? 'oil' : (destTile.fireSource ?? 'oil');
+            destTile.fireSource = src;
             addOrRefreshStatus(target.statuses, 'burn', 3, 1);
-            applyDamageToMonster(state, target, 8, { events, isFire: true, label: 'Огонь масла' });
+            applyDamageToMonster(state, target, 8, { events, isFire: true, fireSource: src, label: 'Огонь масла' });
           }
         }
       }

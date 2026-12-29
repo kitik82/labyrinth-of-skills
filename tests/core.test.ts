@@ -927,4 +927,87 @@ describe('Core Engine & Locked Design Rules', () => {
     expect(oil?.count).toBeLessThanOrEqual(4);
     expect(oil?.price).toBe(ITEMS.oil_flask!.price);
   });
+
+  it('applies 3-tier boss scorch penalties for bombs/oil while keeping Staff of Flame soft and granting Clean Hunter (+1 ATK)', () => {
+    const killBoss = (setup: (s: ReturnType<typeof createNewGame>, boss: ReturnType<typeof createNewGame>['monsters'][number]) => void) => {
+      const s = createNewGame('true', 91, 1);
+      const boss = s.monsters.find((m) => m.isBoss)!;
+      s.player.x = boss.x - 1;
+      s.player.y = boss.y;
+      s.player.equipment.mainHand = { uid: 'test_sw', itemId: 'rusty_sword', count: 1, durability: 100 };
+      setup(s, boss);
+      boss.hp = 1;
+      addOrRefreshStatus(boss.statuses, 'paralysis', 2, 1);
+      dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+      return { s, boss };
+    };
+
+    // 1. Clean kill: full gold, both stat potions, Clean Hunter title (+1 ATK), 500G Dwarf meat
+    const clean = killBoss(() => {});
+    expect(clean.s.player.bossScorchTier).toBe('clean');
+    expect(clean.s.player.titles).toContain('clean_hunter');
+    expect(computeDerivedStats(clean.s.player).attackBreakdown.some((b) => b.source === 'Титулы' && b.bonus === 1)).toBe(true);
+    expect(clean.s.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(true);
+    expect(clean.s.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(true);
+    const cleanHide = clean.s.player.inventory.find((it) => it?.itemId === 'giant_rat_hide');
+    expect((cleanHide?.quality ?? 0)).toBeGreaterThanOrEqual(50);
+
+    // 2. Staff of Flame only: stays 'clean' tier (soft quality reduction only, keeps title & stat potions!)
+    const staffOnly = killBoss((_s, boss) => {
+      boss.staffFireDamageTaken = 60;
+      boss.hitByFireOrBomb = true;
+    });
+    expect(staffOnly.s.player.bossScorchTier).toBe('clean');
+    expect(staffOnly.s.player.titles).toContain('clean_hunter');
+    expect(staffOnly.s.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(true);
+
+    // 3. Singed (1 bomb hit): 60% gold/EXP, random potion only, NO designated potion, NO Clean Hunter, 200G Dwarf meat
+    const singed = killBoss((_s, boss) => {
+      boss.bombHitsTaken = 1;
+      boss.bombOilDamageTaken = 18;
+      boss.hitByFireOrBomb = true;
+    });
+    expect(singed.s.player.bossScorchTier).toBe('singed');
+    expect(singed.s.player.titles).not.toContain('clean_hunter');
+    expect(singed.s.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(true);
+    expect(singed.s.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(false);
+    expect(singed.s.player.gold).toBeLessThan(clean.s.player.gold);
+    expect(
+      singed.s.player.level < clean.s.player.level ||
+        (singed.s.player.level === clean.s.player.level && singed.s.player.exp < clean.s.player.exp)
+    ).toBe(true);
+    const singedGoldBeforeMeat = singed.s.player.gold;
+    const dwarfSinged = singed.s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
+    singed.s.player.x = dwarfSinged.x - 1;
+    singed.s.player.y = dwarfSinged.y;
+    dispatch(singed.s, { type: 'INTERACT', x: dwarfSinged.x, y: dwarfSinged.y });
+    dispatch(singed.s, { type: 'DIALOGUE_CHOICE', choiceId: 'sell_meat_500' });
+    expect(singed.s.player.gold - singedGoldBeforeMeat).toBe(200);
+
+    // 4. Charred (2+ bombs): 25% gold, 30% EXP, 0 stat potions, quality 5..15%, 50G Dwarf meat
+    const charred = killBoss((_s, boss) => {
+      boss.bombHitsTaken = 2;
+      boss.bombOilDamageTaken = 60;
+      boss.hitByFireOrBomb = true;
+    });
+    expect(charred.s.player.bossScorchTier).toBe('charred');
+    expect(charred.s.player.titles).not.toContain('clean_hunter');
+    expect(charred.s.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(false);
+    expect(charred.s.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(false);
+    const charredHide = charred.s.player.inventory.find((it) => it?.itemId === 'giant_rat_hide');
+    expect(charredHide?.quality).toBeGreaterThanOrEqual(5);
+    expect(charredHide?.quality).toBeLessThanOrEqual(15);
+    expect(charred.s.player.gold).toBeLessThan(singed.s.player.gold);
+    expect(
+      charred.s.player.level < singed.s.player.level ||
+        (charred.s.player.level === singed.s.player.level && charred.s.player.exp < singed.s.player.exp)
+    ).toBe(true);
+    const charredGoldBeforeMeat = charred.s.player.gold;
+    const dwarfCharred = charred.s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
+    charred.s.player.x = dwarfCharred.x - 1;
+    charred.s.player.y = dwarfCharred.y;
+    dispatch(charred.s, { type: 'INTERACT', x: dwarfCharred.x, y: dwarfCharred.y });
+    dispatch(charred.s, { type: 'DIALOGUE_CHOICE', choiceId: 'sell_meat_500' });
+    expect(charred.s.player.gold - charredGoldBeforeMeat).toBe(50);
+  });
 });

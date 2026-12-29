@@ -416,6 +416,15 @@ export const TITLES: Record<string, TitleDef> = {
     intBonus: 1,
     masteryGainMult: 1.0,
   },
+  clean_hunter: {
+    id: 'clean_hunter',
+    name: 'Чистый охотник',
+    description: 'Вы повергли хранителя 1-го этажа без огненных бомб и поджога маслом. АТК +1.',
+    npcDispositionBonus: 10,
+    intBonus: 0,
+    atkBonus: 1,
+    masteryGainMult: 1.0,
+  },
 };
 
 export const DORMANT_FLOOR1_SKILL_IDS = Object.values(SKILLS)

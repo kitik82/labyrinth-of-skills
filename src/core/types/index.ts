@@ -156,6 +156,7 @@ export interface TitleDef {
   description: string;
   npcDispositionBonus: number;
   intBonus: number;
+  atkBonus?: number;
   masteryGainMult: number;
 }
 
@@ -220,6 +221,7 @@ export interface FloorTile {
   blood: number; // 0..3
   oil: boolean;
   fireTurns: number;
+  fireSource?: 'bomb' | 'oil' | 'staff' | 'trap';
   inspected: boolean;
   discovered: boolean;
   trapZone?: number; // 1..4 in secret arrow corridor
@@ -339,6 +341,9 @@ export interface MonsterEntity {
   patternRead: number; // 0..100 (Observe stance)
   turnsFought: number;
   hitByFireOrBomb: boolean;
+  bombHitsTaken?: number;
+  bombOilDamageTaken?: number;
+  staffFireDamageTaken?: number;
   cleanHitsTaken: number;
   sloppyHitsTaken: number;
   phase: 1 | 2;
@@ -474,6 +479,7 @@ export interface PlayerState {
   ainsharArrived: boolean;
   ainsharTrialActive: boolean;
   bossDefeated: boolean;
+  bossScorchTier?: 'clean' | 'singed' | 'charred';
   floor2Reached: boolean;
   dwarfFinalMet: boolean;
   dwarfInitialReturned: boolean;
