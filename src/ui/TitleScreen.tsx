@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { DIFFICULTIES } from '../content/difficulty.ts';
-import { SKILLS } from '../content/skills.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { HeroPortraitCanvas, HeroSpritePreview } from './CharacterCreationModal.tsx';
 import type { DifficultyId } from '../core/types/index.ts';
@@ -314,7 +313,6 @@ export function TitleScreen() {
     setModal,
   } = useGameStore();
   const [selected, setSelected] = useState<DifficultyId>('true');
-  const totalSkills = Object.keys(SKILLS).length;
 
   return (
     <div
@@ -583,7 +581,7 @@ export function TitleScreen() {
             className="panel-system"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
+              gridTemplateColumns: 'repeat(3, 1fr)',
               padding: '13px 10px',
               textAlign: 'center',
               fontSize: 12.5,
@@ -601,17 +599,11 @@ export function TitleScreen() {
               </div>
               <div style={{ color: '#b8ab95' }}>Смертей</div>
             </div>
-            <div style={{ borderRight: '1px solid rgba(60, 154, 160, 0.28)' }}>
+            <div>
               <div style={{ color: '#f7d469', fontSize: 21, fontWeight: 700 }} className="font-ui">
                 {chronicles.maxFloorReached || '—'}
               </div>
               <div style={{ color: '#b8ab95' }}>Макс. этаж</div>
-            </div>
-            <div>
-              <div style={{ color: '#84f0e6', fontSize: 21, fontWeight: 700 }} className="font-ui">
-                {chronicles.discoveredSkillIds.length}/{totalSkills}
-              </div>
-              <div style={{ color: '#b8ab95' }}>Навыков открыто</div>
             </div>
           </div>
         </div>

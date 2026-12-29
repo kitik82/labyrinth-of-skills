@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { useEffect, useRef, useState } from 'react';
 import { ITEMS } from '../content/items.ts';
-import { DORMANT_FLOOR1_SKILL_IDS, SKILLS, TITLES } from '../content/skills.ts';
+import { SKILLS, TITLES } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
 import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL, getActiveWeapon } from '../core/combat/stats.ts';
 import { getDialogueNodeFiltered } from '../core/engine/engine.ts';
@@ -939,7 +939,7 @@ export function ChroniclesModal() {
         </div>
 
         <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>
-          ОТКРЫТЫЕ ЗА ВСЁ ВРЕМЯ НАВЫКИ ({chronicles.discoveredSkillIds.length}/{Object.keys(SKILLS).length})
+          ОТКРЫТЫЕ ЗА ВСЁ ВРЕМЯ НАВЫКИ ({chronicles.discoveredSkillIds.length})
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
           {chronicles.discoveredSkillIds.length === 0 ? (
@@ -997,10 +997,9 @@ export function DeathModal({ game }: { game: GameState }) {
 
 export function VictoryFloor1Modal({ game }: { game: GameState }) {
   const { returnToTitle, startNewRun } = useGameStore();
-  const dormantFound = DORMANT_FLOOR1_SKILL_IDS.filter(
-    (id) => game.player.skills[id]?.status === 'unlocked' || game.player.skills[id]?.status === 'absorbed'
-  );
-  const dormantMissed = DORMANT_FLOOR1_SKILL_IDS.filter((id) => !dormantFound.includes(id));
+  const foundSkills = Object.entries(game.player.skills)
+    .filter(([, s]) => s.status === 'unlocked' || s.status === 'absorbed')
+    .map(([id]) => SKILLS[id]?.name ?? id);
 
   return (
     <ModalBackdrop>
@@ -1013,13 +1012,10 @@ export function VictoryFloor1Modal({ game }: { game: GameState }) {
         </p>
         <div style={{ textAlign: 'left', background: '#14121a', border: '1px solid #d4932a', borderRadius: 2, padding: 14, margin: '14px 0', fontSize: 13.5, lineHeight: 1.55 }}>
           <div className="font-ui" style={{ fontWeight: 700, color: '#84f0e6', marginBottom: 6 }}>
-            Особые навыки 1-го этажа: {dormantFound.length}/{DORMANT_FLOOR1_SKILL_IDS.length}
+            Открытые навыки в этом забеге ({foundSkills.length})
           </div>
-          <div style={{ color: '#88c474', marginBottom: 6 }}>
-            Найдено: {dormantFound.map((id) => SKILLS[id]?.name).join(', ') || 'ни одного'}
-          </div>
-          <div style={{ color: '#e08b63' }}>
-            Упущено: {dormantMissed.map((id) => SKILLS[id]?.name).join(', ') || 'собрано всё!'}
+          <div style={{ color: '#88c474' }}>
+            {foundSkills.join(', ') || 'ни одного'}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
