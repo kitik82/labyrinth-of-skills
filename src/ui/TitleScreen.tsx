@@ -227,15 +227,15 @@ export function TitleScreen() {
             <div
               className="font-display"
               style={{
-                fontSize: 12.5,
-                fontWeight: 500,
-                letterSpacing: '0.24em',
+                fontSize: 12,
+                fontWeight: 400,
+                letterSpacing: '0.2em',
                 color: '#b89458',
                 marginBottom: 8,
                 textShadow: '0 2px 10px rgba(0, 0, 0, 0.92)',
               }}
             >
-              ◆ сто этажей · один путь вниз
+              ◆ СТО ЭТАЖЕЙ · ОДИН ПУТЬ ВНИЗ
             </div>
             <h1 className="title-wordmark">
               Лабиринт
@@ -265,7 +265,7 @@ export function TitleScreen() {
               className="font-lore"
               style={{
                 fontSize: 16,
-                fontStyle: 'italic',
+                fontStyle: 'normal',
                 lineHeight: 1.48,
                 color: '#d4c3a4',
                 margin: 0,
@@ -307,7 +307,7 @@ export function TitleScreen() {
                 </div>
                 <div
                   className="font-lore"
-                  style={{ fontSize: 13.5, fontStyle: 'italic', color: '#b4a38a', marginTop: 2 }}
+                  style={{ fontSize: 13.5, fontStyle: 'normal', color: '#b4a38a', marginTop: 2 }}
                 >
                   {characterProfile.gender === 'female' ? 'Женский' : 'Мужской'} ·{' '}
                   {getOutfitLabel(characterProfile.outfit)}
@@ -385,7 +385,7 @@ export function TitleScreen() {
                       className="font-lore"
                       style={{
                         fontSize: 12.5,
-                        fontStyle: 'italic',
+                        fontStyle: 'normal',
                         marginTop: 3,
                         color: active
                           ? id === 'true'
@@ -433,8 +433,9 @@ export function TitleScreen() {
                     width: '100%',
                     padding: '14px 20px',
                     fontSize: 17.5,
-                    fontWeight: 700,
-                    letterSpacing: '0.11em',
+                    fontWeight: 400,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
                     background: 'linear-gradient(180deg, #86202e 0%, #4b1019 100%)',
                     border: '1px solid #c99a4a',
                     color: '#fff4d6',
@@ -448,7 +449,7 @@ export function TitleScreen() {
                     style={{
                       display: 'block',
                       fontSize: 12.5,
-                      fontStyle: 'italic',
+                      fontStyle: 'normal',
                       fontWeight: 500,
                       letterSpacing: '0.03em',
                       color: '#ead4af',
@@ -484,8 +485,9 @@ export function TitleScreen() {
                   width: '100%',
                   padding: '15px 22px',
                   fontSize: 18,
-                  fontWeight: 700,
-                  letterSpacing: '0.12em',
+                  fontWeight: 400,
+                  letterSpacing: '0.09em',
+                  textTransform: 'uppercase',
                   background: isTrue
                     ? 'linear-gradient(180deg, #86202e 0%, #4b1019 100%)'
                     : 'linear-gradient(180deg, #1f747e 0%, #103d43 100%)',

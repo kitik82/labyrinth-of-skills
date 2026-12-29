@@ -1,8 +1,8 @@
 :root {
   color-scheme: dark;
-  --font-logo: 'Cormorant Unicase', 'Alegreya SC', Georgia, serif;
-  --font-display: 'Alegreya SC', Georgia, 'Times New Roman', serif;
-  --font-lore: 'Alegreya', Georgia, 'Times New Roman', serif;
+  --font-logo: 'Ruslan Display', Georgia, serif;
+  --font-display: 'Ruslan Display', Georgia, serif;
+  --font-lore: 'Ponomar', Georgia, 'Times New Roman', serif;
   --font-ui: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
 
   --void: #0b0a0e;
@@ -52,13 +52,13 @@ button, input {
 /* Unified medieval display typography with full native Cyrillic support */
 .font-logo {
   font-family: var(--font-logo);
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .font-pixel,
 .font-display {
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: 400;
   letter-spacing: 0.03em;
 }
 
@@ -283,10 +283,11 @@ button, input {
 
 .title-wordmark {
   font-family: var(--font-logo);
-  font-weight: 700;
-  font-size: clamp(38px, 4.9vw, 54px);
-  line-height: 0.96;
-  letter-spacing: 0.045em;
+  font-weight: 400;
+  font-size: clamp(38px, 4.8vw, 54px);
+  line-height: 0.98;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   margin: 0;
   background: linear-gradient(180deg, #faf0d8 0%, #e8d2a2 48%, #b98f4d 100%);
   -webkit-background-clip: text;
@@ -382,8 +383,8 @@ button, input {
 
 .title-btn-iron {
   font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-weight: 400;
+  letter-spacing: 0.06em;
   background:
     radial-gradient(ellipse at 50% 0%, rgba(214, 174, 100, 0.08) 0%, transparent 72%),
     linear-gradient(180deg, #2b252e 0%, #17131b 100%);
