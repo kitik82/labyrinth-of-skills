@@ -635,6 +635,7 @@ export interface GameState {
   floorCleared: boolean;
   runAttemptNumber: number;
   runFinishedRecorded: boolean;
+  leaderboardRecorded?: boolean;
   currentSector: SectorId;
   nextToastId: number;
   pendingToasts: SystemToast[];
@@ -678,6 +679,12 @@ export interface DeathRecord {
   cause: string;
   skillsFound: number;
   timestamp: string;
+}
+
+export interface LeaderboardEntry {
+  name: string;
+  maxFloor: number;
+  updatedAt: number;
 }
 
 export interface ChroniclesStats {

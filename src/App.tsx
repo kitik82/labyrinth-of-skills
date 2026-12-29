@@ -11,6 +11,7 @@ import {
   DialogueModal,
   HelpModal,
   InventoryModal,
+  LeaderboardModal,
   ShopModal,
   SkillsModal,
   StatusModal,
@@ -121,6 +122,10 @@ export default function App() {
         setModal(modal === 'help' ? 'none' : 'help');
         return;
       }
+      if (k === 'l' || k === 'д') {
+        setModal(modal === 'leaderboard' ? 'none' : 'leaderboard');
+        return;
+      }
 
       if (modal !== 'none' || game?.activeDialogue || game?.activeShopNpcId || game?.isDead) return;
 
@@ -217,6 +222,7 @@ export default function App() {
       <>
         <TitleScreen />
         {modal === 'chronicles' && <ChroniclesModal />}
+        {modal === 'leaderboard' && <LeaderboardModal />}
         {modal === 'character' && <CharacterCreationModal />}
       </>
     );
@@ -253,6 +259,7 @@ export default function App() {
           {game.activeShopNpcId && <ShopModal game={game} />}
           {game.isDead && <DeathModal game={game} />}
           {game.floorCleared && <VictoryFloor1Modal game={game} />}
+          {modal === 'leaderboard' && <LeaderboardModal />}
         </>
       )}
     </div>

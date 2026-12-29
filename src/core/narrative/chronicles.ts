@@ -1,5 +1,6 @@
 import { DORMANT_FLOOR1_SKILL_IDS } from '../../content/skills.ts';
 import type { CharacterAppearance, ChroniclesStats, GameState, OutfitId } from '../types/index.ts';
+import { computeReachedFloor } from './leaderboard.ts';
 
 const DB_NAME = 'labyrinth_of_skills_db';
 const DB_VERSION = 1;
@@ -69,7 +70,7 @@ function openDb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function idbGet<T>(key: string): Promise<T | null> {
+export async function idbGet<T>(key: string): Promise<T | null> {
   const db = await openDb();
   if (!db) {
     try {
@@ -87,7 +88,7 @@ async function idbGet<T>(key: string): Promise<T | null> {
   });
 }
 
-async function idbSet<T>(key: string, value: T): Promise<void> {
+export async function idbSet<T>(key: string, value: T): Promise<void> {
   const db = await openDb();
   if (!db) {
     try {
@@ -169,7 +170,7 @@ export function mergeRunIntoChronicles(stats: ChroniclesStats, state: GameState)
     deathLog: [...stats.deathLog],
   };
 
-  next.maxFloorReached = Math.max(next.maxFloorReached, state.floor);
+  next.maxFloorReached = Math.max(next.maxFloorReached, computeReachedFloor(state));
 
   for (const [skillId, prog] of Object.entries(state.player.skills)) {
     if ((prog.status === 'unlocked' || prog.status === 'absorbed') && !next.discoveredSkillIds.includes(skillId)) {

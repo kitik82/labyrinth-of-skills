@@ -5,13 +5,18 @@ import { SKILLS, TITLES } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
 import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL, getActiveWeapon } from '../core/combat/stats.ts';
 import { getDialogueNodeFiltered } from '../core/engine/engine.ts';
+import {
+  computeReachedFloor,
+  isDefaultNickname,
+  normalizeLeaderboardKey,
+} from '../core/narrative/leaderboard.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { getOutfitLabel } from '../render/heroSprite.ts';
 import { HeroPortraitCanvas, HeroSpritePreview } from './CharacterCreationModal.tsx';
 import { SkillIcon } from './SkillIcon.tsx';
 import type { GameState } from '../core/types/index.ts';
 
-function ModalBackdrop({ children, onClose }: { children: React.ReactNode; onClose?: () => void }) {
+function ModalBackdrop({ children, onClose, zIndex = 50 }: { children: React.ReactNode; onClose?: () => void; zIndex?: number }) {
   return (
     <div
       onClick={onClose}
@@ -22,7 +27,7 @@ function ModalBackdrop({ children, onClose }: { children: React.ReactNode; onClo
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        zIndex: 50,
+        zIndex,
         padding: 16,
       }}
     >
@@ -967,6 +972,265 @@ export function ChroniclesModal() {
   );
 }
 
+function EndRunLeaderboardSection({ game }: { game: GameState }) {
+  const { submitRunToLeaderboard, setModal } = useGameStore();
+  const [draft, setDraft] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const reachedFloor = computeReachedFloor(game);
+
+  const handleSave = async () => {
+    if (!draft.trim() || submitting) return;
+    setSubmitting(true);
+    try {
+      await submitRunToLeaderboard(draft, true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDecline = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await submitRunToLeaderboard(null, false);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!game.leaderboardRecorded && isDefaultNickname(game.player.name)) {
+    return (
+      <div
+        data-testid="leaderboard-nick-prompt"
+        style={{
+          margin: '16px auto 0',
+          maxWidth: 460,
+          textAlign: 'left',
+          padding: '14px 16px',
+          background: '#14121a',
+          border: '1px solid #8c6a38',
+          borderRadius: 3,
+        }}
+      >
+        <div
+          className="font-ui"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            marginBottom: 6,
+          }}
+        >
+          <span style={{ fontSize: 13.5, fontWeight: 700, color: '#f7d469' }}>
+            Записать результат в лидерборд
+          </span>
+          <span style={{ fontSize: 12, fontWeight: 600, color: '#84f0e6', fontVariantNumeric: 'tabular-nums' }}>
+            Этаж: {reachedFloor}
+          </span>
+        </div>
+        <p className="font-ui" style={{ fontSize: 12.5, lineHeight: 1.48, color: '#c4b59d', margin: '0 0 10px' }}>
+          Вы играли под стандартным именем «Искатель». Укажите свой никнейм или откажитесь — тогда в рейтинге останется «Искатель».
+        </p>
+        <input
+          type="text"
+          value={draft}
+          maxLength={20}
+          data-testid="leaderboard-nick-input"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void handleSave();
+            }
+          }}
+          placeholder="Введите никнейм..."
+          style={{
+            width: '100%',
+            padding: '8px 11px',
+            background: '#0e0c13',
+            border: '1px solid #594e43',
+            borderRadius: 3,
+            color: '#fff4d0',
+            fontSize: 13.5,
+            outline: 'none',
+            marginBottom: 10,
+          }}
+        />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn-stone font-ui"
+            data-testid="btn-lb-submit-nick"
+            disabled={!draft.trim() || submitting}
+            onClick={() => void handleSave()}
+            style={{
+              flex: 1,
+              minWidth: 140,
+              padding: '8px 12px',
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: !draft.trim() || submitting ? 'not-allowed' : 'pointer',
+              borderColor: '#d4932a',
+              color: '#f7d469',
+            }}
+          >
+            Сохранить ник
+          </button>
+          <button
+            type="button"
+            className="btn-stone font-ui"
+            data-testid="btn-lb-decline-nick"
+            disabled={submitting}
+            onClick={() => void handleDecline()}
+            style={{
+              flex: 1,
+              minWidth: 150,
+              padding: '8px 12px',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: submitting ? 'not-allowed' : 'pointer',
+            }}
+          >
+            Оставить «Искатель»
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-testid="leaderboard-recorded-banner"
+      className="font-ui"
+      style={{
+        margin: '14px auto 0',
+        maxWidth: 460,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        padding: '9px 13px',
+        background: '#14121a',
+        border: '1px solid #3f3a44',
+        borderRadius: 3,
+        fontSize: 13,
+      }}
+    >
+      <span style={{ color: '#cbbba0' }}>
+        В лидерборде: <strong style={{ color: '#f7d469' }}>{game.player.name}</strong> —{' '}
+        <strong style={{ color: '#84f0e6', fontVariantNumeric: 'tabular-nums' }}>{reachedFloor} эт.</strong>
+      </span>
+      <button
+        type="button"
+        className="btn-stone font-ui"
+        data-testid="btn-open-leaderboard"
+        onClick={() => setModal('leaderboard')}
+        style={{ padding: '5px 11px', fontSize: 12, fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
+      >
+        Лидерборд
+      </button>
+    </div>
+  );
+}
+
+export function LeaderboardModal() {
+  const { leaderboard, characterProfile, setModal } = useGameStore();
+  const activeKey = normalizeLeaderboardKey(characterProfile.name);
+  const rankColor = (idx: number) => (idx === 0 ? '#f7d469' : idx === 1 ? '#d2dae4' : idx === 2 ? '#cf8c54' : '#9e9382');
+
+  return (
+    <ModalBackdrop onClose={() => setModal('none')} zIndex={60}>
+      <div
+        className="panel-stone scroll-dark"
+        data-testid="leaderboard-modal"
+        style={{ padding: 18, maxWidth: 520, width: '100%', margin: '0 auto', overflowY: 'auto' }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <span className="font-display" style={{ fontSize: 24, color: '#f7d469' }}>
+            Лидерборд
+          </span>
+          <button
+            className="btn-stone font-ui"
+            onClick={() => setModal('none')}
+            style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+          >
+            <span className="kbd-key">[Esc]</span>Закрыть
+          </button>
+        </div>
+
+        {leaderboard.length === 0 ? (
+          <div
+            className="font-ui"
+            style={{
+              padding: '22px 16px',
+              textAlign: 'center',
+              background: '#14121a',
+              border: '1px solid #2f2c36',
+              borderRadius: 3,
+              fontSize: 13.5,
+              color: '#a89d8a',
+            }}
+          >
+            В рейтинге пока нет записей. Завершите забег, чтобы попасть в таблицу.
+          </div>
+        ) : (
+          <div style={{ border: '1px solid #3a343a', borderRadius: 3, overflow: 'hidden', background: '#14121a' }}>
+            <div
+              className="font-ui"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '48px 1fr 112px',
+                padding: '8px 12px',
+                fontSize: 11.5,
+                fontWeight: 700,
+                letterSpacing: '0.06em',
+                color: '#a89a84',
+                borderBottom: '1px solid #2e2a34',
+                background: 'rgba(255, 240, 210, 0.03)',
+              }}
+            >
+              <span>#</span>
+              <span>ИМЯ</span>
+              <span style={{ textAlign: 'right' }}>МАКС. ЭТАЖ</span>
+            </div>
+            {leaderboard.map((entry, idx) => {
+              const isMe = normalizeLeaderboardKey(entry.name) === activeKey;
+              return (
+                <div
+                  key={normalizeLeaderboardKey(entry.name)}
+                  data-testid={`lb-row-${idx}`}
+                  className="font-ui"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '48px 1fr 112px',
+                    alignItems: 'center',
+                    padding: '9px 12px',
+                    fontSize: 13.5,
+                    borderBottom: idx < leaderboard.length - 1 ? '1px solid #24212b' : 'none',
+                    background: isMe ? 'rgba(212, 147, 42, 0.12)' : 'transparent',
+                    color: isMe ? '#fff4d0' : '#e6dac2',
+                  }}
+                >
+                  <span style={{ fontWeight: 700, color: rankColor(idx), fontVariantNumeric: 'tabular-nums' }}>
+                    {idx + 1}
+                  </span>
+                  <span style={{ fontWeight: isMe ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {entry.name}
+                  </span>
+                  <span style={{ textAlign: 'right', fontWeight: 700, color: '#84f0e6', fontVariantNumeric: 'tabular-nums' }}>
+                    {entry.maxFloor}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </ModalBackdrop>
+  );
+}
+
 export function DeathModal({ game }: { game: GameState }) {
   const { returnToTitle, startNewRun } = useGameStore();
   return (
@@ -979,6 +1243,7 @@ export function DeathModal({ game }: { game: GameState }) {
         <p style={{ color: '#b5a892', fontSize: 13.5, lineHeight: 1.55 }}>
           Весь лут, статы и навыки этого забега сброшены. Опыт и открытые знания остались в вашей памяти и «Хрониках Лабиринта».
         </p>
+        <EndRunLeaderboardSection game={game} />
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 20 }}>
           <button className="btn-stone font-ui" onClick={() => void startNewRun(game.difficulty)} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer', borderColor: '#eb3b49' }}>
             Начать заново ({game.difficulty === 'true' ? 'Настоящая' : 'Обычная'})
@@ -1015,7 +1280,8 @@ export function VictoryFloor1Modal({ game }: { game: GameState }) {
             {foundSkills.join(', ') || 'ни одного'}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+        <EndRunLeaderboardSection game={game} />
+        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 18 }}>
           <button className="btn-stone font-ui" onClick={() => void startNewRun('true')} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer', borderColor: '#f5cc53' }}>
             Новый забег (идеальный маршрут)
           </button>

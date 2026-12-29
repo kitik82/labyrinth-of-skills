@@ -13,17 +13,27 @@ import {
   saveCharacterProfile,
   saveChronicles,
 } from '../core/narrative/chronicles.ts';
+import {
+  computeReachedFloor,
+  DEFAULT_LEADERBOARD_NAME,
+  isDefaultNickname,
+  loadLeaderboard,
+  normalizeLeaderboardName,
+  saveLeaderboard,
+  upsertLeaderboardEntry,
+} from '../core/narrative/leaderboard.ts';
 import type {
   CharacterAppearance,
   ChroniclesStats,
   DifficultyId,
   GameEvent,
   GameState,
+  LeaderboardEntry,
   PlayerCommand,
 } from '../core/types/index.ts';
 import { soundEngine } from '../audio/soundEngine.ts';
 
-export type ActiveModal = 'none' | 'inventory' | 'skills' | 'status' | 'community' | 'chronicles' | 'character' | 'help';
+export type ActiveModal = 'none' | 'inventory' | 'skills' | 'status' | 'community' | 'chronicles' | 'leaderboard' | 'character' | 'help';
 
 const HIDE_GUIDE_KEY = 'labyrinth_skills_hide_start_guide_v1';
 
@@ -49,6 +59,7 @@ interface GameStore {
   screen: 'title' | 'playing';
   game: GameState | null;
   chronicles: ChroniclesStats;
+  leaderboard: LeaderboardEntry[];
   characterProfile: CharacterAppearance;
   hasSavedRun: boolean;
   savedRunDifficulty: DifficultyId | null;
@@ -62,6 +73,7 @@ interface GameStore {
 
   hydrate: () => Promise<void>;
   setCharacterProfile: (profile: CharacterAppearance) => Promise<void>;
+  submitRunToLeaderboard: (rawName: string | null, persistToProfile?: boolean) => Promise<void>;
   setHideStartGuide: (hide: boolean) => void;
   startNewRun: (difficulty: DifficultyId) => Promise<void>;
   continueSavedRun: () => Promise<void>;
@@ -78,6 +90,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   screen: 'title',
   game: null,
   chronicles: createEmptyChronicles(),
+  leaderboard: [],
   characterProfile: { ...DEFAULT_APPEARANCE },
   hasSavedRun: false,
   savedRunDifficulty: null,
@@ -90,17 +103,47 @@ export const useGameStore = create<GameStore>((set, get) => ({
   targetingMode: null,
 
   hydrate: async () => {
-    const [chron, active, profile] = await Promise.all([
+    const [chron, active, profile, lb] = await Promise.all([
       loadChronicles(),
       loadActiveRun(),
       loadCharacterProfile(),
+      loadLeaderboard(),
     ]);
     set({
       chronicles: chron,
+      leaderboard: lb,
       characterProfile: profile,
       hasSavedRun: !!active,
       savedRunDifficulty: active?.difficulty ?? null,
       savedRunTurn: active?.turn ?? 0,
+    });
+  },
+
+  submitRunToLeaderboard: async (rawName, persistToProfile = false) => {
+    const g = get().game;
+    if (!g || g.leaderboardRecorded) return;
+    const floor = computeReachedFloor(g);
+    const finalName = rawName && rawName.trim() ? normalizeLeaderboardName(rawName) : DEFAULT_LEADERBOARD_NAME;
+    const nextLb = upsertLeaderboardEntry(get().leaderboard, finalName, floor);
+
+    g.leaderboardRecorded = true;
+    g.player.name = finalName;
+    g.player.appearance = { ...g.player.appearance, name: finalName };
+
+    await saveLeaderboard(nextLb);
+    let nextProf = get().characterProfile;
+    if (persistToProfile && !isDefaultNickname(finalName)) {
+      nextProf = normalizeAppearance({ ...nextProf, name: finalName });
+      await saveCharacterProfile(nextProf);
+    }
+    if (!g.isDead) {
+      void saveActiveRun(g);
+    }
+    set({
+      leaderboard: nextLb,
+      characterProfile: nextProf,
+      game: g,
+      versionTick: get().versionTick + 1,
     });
   },
 
@@ -124,6 +167,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   startNewRun: async (difficulty) => {
+    const cur = get().game;
+    if (cur && (cur.isDead || cur.floorCleared) && !cur.leaderboardRecorded) {
+      await get().submitRunToLeaderboard(null, false);
+    }
     const chron = { ...get().chronicles, totalAttempts: get().chronicles.totalAttempts + 1 };
     const seed = 20200101 + chron.totalAttempts * 97;
     const game = createNewGame(difficulty, seed, chron.totalAttempts, get().characterProfile);
@@ -165,17 +212,21 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   returnToTitle: async () => {
     const g = get().game;
+    if (g && (g.isDead || g.floorCleared) && !g.leaderboardRecorded) {
+      await get().submitRunToLeaderboard(null, false);
+    }
     if (g && !g.isDead) {
       await saveActiveRun(g);
     } else if (g?.isDead) {
       await eraseActiveRun();
     }
     soundEngine.stopMusic?.();
-    const [chron, active] = await Promise.all([loadChronicles(), loadActiveRun()]);
+    const [chron, active, lb] = await Promise.all([loadChronicles(), loadActiveRun(), loadLeaderboard()]);
     set({
       screen: 'title',
       modal: 'none',
       chronicles: chron,
+      leaderboard: lb,
       hasSavedRun: !!active,
       savedRunDifficulty: active?.difficulty ?? null,
       savedRunTurn: active?.turn ?? 0,
@@ -199,7 +250,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const updated = mergeRunIntoChronicles(get().chronicles, g);
       g.runFinishedRecorded = true;
       void saveChronicles(updated);
-      set({ chronicles: updated });
+      let nextLb = get().leaderboard;
+      if (!isDefaultNickname(g.player.name) && !g.leaderboardRecorded) {
+        nextLb = upsertLeaderboardEntry(nextLb, g.player.name, computeReachedFloor(g));
+        g.leaderboardRecorded = true;
+        void saveLeaderboard(nextLb);
+      }
+      set({ chronicles: updated, leaderboard: nextLb });
       if (g.isDead) {
         void eraseActiveRun();
         set({ hasSavedRun: false });

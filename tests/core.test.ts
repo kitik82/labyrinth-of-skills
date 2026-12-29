@@ -8,6 +8,12 @@ import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/c
 import { FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from '../src/content/floors/floor01.ts';
 import { MONSTERS } from '../src/content/monsters.ts';
 import { createEmptyChronicles, DEFAULT_APPEARANCE, mergeRunIntoChronicles, normalizeAppearance } from '../src/core/narrative/chronicles.ts';
+import {
+  computeReachedFloor,
+  DEFAULT_LEADERBOARD_NAME,
+  isDefaultNickname,
+  upsertLeaderboardEntry,
+} from '../src/core/narrative/leaderboard.ts';
 import { unlockSkill } from '../src/core/progression/skillEngine.ts';
 import { isReachable } from '../src/core/world/pathfinding.ts';
 import { addOrRefreshStatus, hasStatus } from '../src/core/combat/statuses.ts';
@@ -583,5 +589,52 @@ describe('Core Engine & Locked Design Rules', () => {
       expect(fs.existsSync(path.join(spritesDir, `${key}.png`))).toBe(true);
       expect(fs.existsSync(path.join(spritesDir, `${key}_flash.png`))).toBe(true);
     }
+  });
+
+  it('maintains unique case-insensitive leaderboard entries sorted by max floor', () => {
+    let lb = upsertLeaderboardEntry([], 'Кайра', 1, 1000);
+    lb = upsertLeaderboardEntry(lb, '  кайра  ', 3, 2000);
+    expect(lb).toHaveLength(1);
+    expect(lb[0]?.maxFloor).toBe(3);
+    expect(lb[0]?.updatedAt).toBe(2000);
+
+    // Lower floor never downgrades an existing higher record
+    lb = upsertLeaderboardEntry(lb, 'КАЙРА', 2, 3000);
+    expect(lb).toHaveLength(1);
+    expect(lb[0]?.maxFloor).toBe(3);
+    expect(lb[0]?.updatedAt).toBe(2000);
+
+    // Tie-break: earliest updatedAt ranks ahead; higher floor ranks first
+    lb = upsertLeaderboardEntry(lb, 'Рен', 3, 1500);
+    lb = upsertLeaderboardEntry(lb, 'Ария', 5, 4000);
+    expect(lb.map((e) => [e.name, e.maxFloor])).toEqual([
+      ['Ария', 5],
+      ['Рен', 3],
+      ['кайра', 3],
+    ]);
+
+    // Default nickname detection and fallback to 'Искатель' (single row across runs)
+    expect(isDefaultNickname('Искатель')).toBe(true);
+    expect(isDefaultNickname('  искатель  ')).toBe(true);
+    expect(isDefaultNickname('')).toBe(true);
+    expect(isDefaultNickname('Кайра')).toBe(false);
+
+    lb = upsertLeaderboardEntry(lb, null, 1, 5000);
+    lb = upsertLeaderboardEntry(lb, '   ', 2, 6000);
+    const defaults = lb.filter((e) => e.name === DEFAULT_LEADERBOARD_NAME);
+    expect(defaults).toHaveLength(1);
+    expect(defaults[0]?.maxFloor).toBe(2);
+
+    // computeReachedFloor: 1 on Floor 1 death, 2 on Floor 1 clear / Floor 2 stairs
+    const s = createNewGame('true', 44, 1);
+    expect(computeReachedFloor(s)).toBe(1);
+    s.isDead = true;
+    expect(computeReachedFloor(s)).toBe(1);
+    s.isDead = false;
+    s.floorCleared = true;
+    expect(computeReachedFloor(s)).toBe(2);
+    s.floorCleared = false;
+    s.player.floor2Reached = true;
+    expect(computeReachedFloor(s)).toBe(2);
   });
 });

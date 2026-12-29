@@ -395,6 +395,14 @@ export function MinimapPanel({ game }: { game: GameState }) {
         <button className="btn-stone font-ui" onClick={() => void returnToTitle()} style={{ fontSize: 12.5, padding: '7px 6px', cursor: 'pointer', minWidth: 0, whiteSpace: 'nowrap' }}>
           Меню
         </button>
+        <button
+          className="btn-stone font-ui"
+          data-testid="btn-hud-leaderboard"
+          onClick={() => setModal('leaderboard')}
+          style={{ fontSize: 12.5, padding: '7px 6px', cursor: 'pointer', gridColumn: '1 / -1', minWidth: 0, whiteSpace: 'nowrap' }}
+        >
+          <span className="kbd-key">[L]</span>Лидерборд
+        </button>
       </div>
     </div>
   );

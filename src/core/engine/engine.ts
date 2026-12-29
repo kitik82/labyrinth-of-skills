@@ -194,6 +194,7 @@ export function createNewGame(
     floorCleared: false,
     runAttemptNumber: attemptNumber,
     runFinishedRecorded: false,
+    leaderboardRecorded: false,
     currentSector: 'village',
     nextToastId: 1,
     pendingToasts: [],

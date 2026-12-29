@@ -485,26 +485,49 @@ export function TitleScreen() {
               borderTop: '1px solid rgba(112, 98, 78, 0.3)',
             }}
           >
-            <button
-              type="button"
-              data-testid="btn-chronicles"
-              onClick={() => setModal('chronicles')}
-              className="font-ui"
-              style={{
-                background: 'none',
-                border: 0,
-                padding: 0,
-                fontSize: 12.5,
-                fontWeight: 600,
-                color: accentText,
-                cursor: 'pointer',
-                textDecoration: 'underline',
-                textUnderlineOffset: 3,
-                textDecorationColor: 'rgba(203, 187, 160, 0.32)',
-              }}
-            >
-              Хроники Лабиринта
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                data-testid="btn-chronicles"
+                onClick={() => setModal('chronicles')}
+                className="font-ui"
+                style={{
+                  background: 'none',
+                  border: 0,
+                  padding: 0,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: accentText,
+                  cursor: 'pointer',
+                  textDecoration: 'underline',
+                  textUnderlineOffset: 3,
+                  textDecorationColor: 'rgba(203, 187, 160, 0.32)',
+                }}
+              >
+                Хроники Лабиринта
+              </button>
+              <span style={{ color: '#6b6052', fontSize: 12 }} aria-hidden="true">·</span>
+              <button
+                type="button"
+                data-testid="btn-leaderboard"
+                onClick={() => setModal('leaderboard')}
+                className="font-ui"
+                style={{
+                  background: 'none',
+                  border: 0,
+                  padding: 0,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: '#f7d469',
+                  cursor: 'pointer',
+                  textDecoration: 'underline',
+                  textUnderlineOffset: 3,
+                  textDecorationColor: 'rgba(247, 212, 105, 0.34)',
+                }}
+              >
+                Лидерборд
+              </button>
+            </div>
             <div
               className="font-ui"
               style={{
