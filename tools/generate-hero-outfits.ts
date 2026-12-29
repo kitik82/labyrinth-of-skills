@@ -7,6 +7,14 @@ const RAW_DIR = path.resolve('raw-assets');
 const OUT_SPRITES = path.resolve('public/assets/sprites');
 const OUT_PORTRAITS = path.resolve('public/assets/portraits');
 const QA_OUT = 'C:\\Users\\PRAGMA-PC-16\\.gemini\\antigravity\\brain\\e5939da1-9b35-4bdd-868d-e9d07e4fa417\\scratch\\_qa_hero_outfits.png';
+const QA_RECOLOR_OUT = 'C:\\Users\\PRAGMA-PC-16\\.gemini\\antigravity\\brain\\e5939da1-9b35-4bdd-868d-e9d07e4fa417\\scratch\\_qa_hero_recolor.png';
+
+const OUTFIT_NATIVE_HEX: Record<OutfitId, string> = {
+  wanderer: '#4a3222',
+  mercenary: '#373a42',
+  ranger: '#2e4731',
+  acolyte: '#2b3648',
+};
 
 fs.mkdirSync(OUT_SPRITES, { recursive: true });
 fs.mkdirSync(OUT_PORTRAITS, { recursive: true });
@@ -446,10 +454,10 @@ function buildPortraits(): { portraits: Record<string, PNG>; maskAtlas: PNG } {
     const hairBase: [number, number, number] = [62, 48, 38];
     const clothBase: [number, number, number] =
       outfit === 'mercenary'
-        ? [82, 58, 42]
+        ? [55, 58, 66]
         : outfit === 'ranger'
-          ? [52, 74, 54]
-          : [52, 44, 78];
+          ? [46, 71, 49]
+          : [43, 54, 72];
 
     // 2. Back hair volume behind neck/shoulders ONLY BELOW earline (y >= 92, zero cat ears!)
     if (gender === 'female') {
@@ -485,7 +493,13 @@ function buildPortraits(): { portraits: Record<string, PNG>; maskAtlas: PNG } {
         if (l < 0.085 && sat < 18) continue; // keep silky backdrop
 
         if (y < 168) {
-          // Real unhooded hair crown & messy strands!
+          // Real unhooded hair crown & messy strands (clip lower shoulder-top pixels y>=148 on outer shoulders)
+          const isShoulderRim = y >= 148 && (x > 142 || x < 76);
+          if (isShoulderRim) {
+            const [tr, tg, tb] = shadeTone(clothBase, l * 1.45 - 0.05, 0);
+            paintPx(out.rgb, out.mask, x, y, tr, tg, tb, MASK_OUTFIT, smoothstep(0.08, 0.16, l));
+            continue;
+          }
           const isWarmSkin = r > g + 8 && g > b - 2 && r - b > 18 && l > 0.24;
           if (isWarmSkin) continue;
           // Brighten pure-black hair slightly so runtime hairColor tinting shows lush depth!
@@ -508,14 +522,14 @@ function buildPortraits(): { portraits: Record<string, PNG>; maskAtlas: PNG } {
             const scarfZone = y >= 168 && y <= 206 && x >= 72 && x <= 182;
             if (scarfZone) {
               const weave = Math.sin(x * 0.25 + y * 0.35) * 0.08;
-              const [sr, sg, sb] = shadeTone([76, 64, 48], l * 1.38 + weave, 0);
-              paintPx(out.rgb, out.mask, x, y, sr, sg, sb, MASK_PROTECTED, 1);
+              const [sr, sg, sb] = shadeTone([48, 76, 52], l * 1.4 + weave, 0);
+              paintPx(out.rgb, out.mask, x, y, sr, sg, sb, MASK_OUTFIT, 1);
             } else {
               paintPx(out.rgb, out.mask, x, y, tr, tg, tb, MASK_OUTFIT, 1);
             }
           } else {
-            // Acolyte deep indigo scholar robe with subtle parchment trim!
-            const [ar, ag, ab] = shadeTone([58, 48, 86], l * 1.5, 0);
+            // Acolyte dark midnight-indigo scholar mantle matching sprite (#2b3648)
+            const [ar, ag, ab] = shadeTone([43, 54, 72], l * 1.55, 0);
             paintPx(out.rgb, out.mask, x, y, ar, ag, ab, MASK_OUTFIT, 1);
           }
         }
@@ -746,216 +760,300 @@ function buildPortraits(): { portraits: Record<string, PNG>; maskAtlas: PNG } {
 }
 
 // =========================================================================
-// PART 2: CRISP 64×96 MAP SPRITES (4 distinct silhouettes × 2 genders)
+// PART 2: CRISP 64×96 MAP SPRITES (exact pixel-refinery pipeline on all 8)
 // =========================================================================
 
-function buildSprites(): { sprites: Record<string, PNG>; maskAtlas: PNG } {
-  const basePng = PNG.sync.read(fs.readFileSync(path.join(OUT_SPRITES, 'hero_body.png')));
-  const bmPng = PNG.sync.read(fs.readFileSync(path.join(OUT_SPRITES, 'broken_man.png')));
-  const W = 64;
-  const H = 96;
+function isMagentaLike(r: number, g: number, b: number): boolean {
+  if (r > 155 && b > 145 && g < 115 && r + b - g * 2.2 > 160) return true;
+  return r > 75 && b > 70 && g < 75 && r - g > 38 && b - g > 34;
+}
 
-  const setHex = (p: PNG, mask: Uint8Array, x: number, y: number, hex: string, mId: number) => {
-    const ix = Math.round(x);
-    const iy = Math.round(y);
-    if (ix < 0 || iy < 0 || ix >= W || iy >= H) return;
-    const idx = (iy * W + ix) * 4;
-    p.data[idx] = parseInt(hex.slice(1, 3), 16);
-    p.data[idx + 1] = parseInt(hex.slice(3, 5), 16);
-    p.data[idx + 2] = parseInt(hex.slice(5, 7), 16);
-    p.data[idx + 3] = 255;
-    mask[iy * W + ix] = mId;
-  };
+function isStrongMagentaPocket(r: number, g: number, b: number): boolean {
+  return r > 125 && b > 110 && g < 95 && r - g > 55 && b - g > 50;
+}
 
-  const clearPx = (p: PNG, mask: Uint8Array, x: number, y: number) => {
-    const ix = Math.round(x);
-    const iy = Math.round(y);
-    if (ix < 0 || iy < 0 || ix >= W || iy >= H) return;
-    const idx = (iy * W + ix) * 4;
-    p.data[idx] = 0;
-    p.data[idx + 1] = 0;
-    p.data[idx + 2] = 0;
-    p.data[idx + 3] = 0;
-    mask[iy * W + ix] = MASK_PROTECTED;
-  };
+function stripMagentaBackground(src: PNG) {
+  const w = src.width;
+  const h = src.height;
+  const visited = new Uint8Array(w * h);
+  const queue: number[] = [];
 
-  const reOutline = (p: PNG, mask: Uint8Array) => {
-    const copy = new Uint8Array(p.data);
-    for (let y = 1; y < H - 1; y++) {
-      for (let x = 1; x < W - 1; x++) {
-        const idx = (y * W + x) * 4;
-        if (copy[idx + 3]! > 128) continue;
-        const adj =
-          copy[((y - 1) * W + x) * 4 + 3]! > 128 ||
-          copy[((y + 1) * W + x) * 4 + 3]! > 128 ||
-          copy[(y * W + (x - 1)) * 4 + 3]! > 128 ||
-          copy[(y * W + (x + 1)) * 4 + 3]! > 128;
-        if (adj) {
-          p.data[idx] = 0x14;
-          p.data[idx + 1] = 0x12;
-          p.data[idx + 2] = 0x1a;
-          p.data[idx + 3] = 255;
-          mask[y * W + x] = MASK_PROTECTED;
-        }
-      }
+  const push = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    const id = y * w + x;
+    if (visited[id]) return;
+    const idx = id * 4;
+    if (isMagentaLike(src.data[idx]!, src.data[idx + 1]!, src.data[idx + 2]!)) {
+      visited[id] = 1;
+      queue.push(id);
     }
   };
 
-  const cloneHeroWithMask = (): { p: PNG; mask: Uint8Array } => {
-    const p = new PNG({ width: W, height: H });
-    basePng.data.copy(p.data);
-    const mask = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const idx = (y * W + x) * 4;
-        if (p.data[idx + 3]! < 128) continue;
-        const r = p.data[idx]!;
-        const g = p.data[idx + 1]!;
-        const b = p.data[idx + 2]!;
-        const l = lum(r, g, b);
-        if (l < 0.13) {
-          mask[y * W + x] = MASK_PROTECTED;
+  for (let x = 0; x < w; x++) {
+    push(x, 0);
+    push(x, h - 1);
+  }
+  for (let y = 0; y < h; y++) {
+    push(0, y);
+    push(w - 1, y);
+  }
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const id = y * w + x;
+      if (visited[id]) continue;
+      const idx = id * 4;
+      if (isStrongMagentaPocket(src.data[idx]!, src.data[idx + 1]!, src.data[idx + 2]!)) {
+        visited[id] = 1;
+        queue.push(id);
+      }
+    }
+  }
+
+  let headPtr = 0;
+  while (headPtr < queue.length) {
+    const id = queue[headPtr++]!;
+    const idx = id * 4;
+    src.data[idx + 3] = 0;
+    const x = id % w;
+    const y = (id - x) / w;
+    push(x + 1, y);
+    push(x - 1, y);
+    push(x, y + 1);
+    push(x, y - 1);
+  }
+
+  // 2-pass fringe removal & despill matching tools/pixel-refinery.ts
+  for (let pass = 0; pass < 2; pass++) {
+    const toClear: number[] = [];
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const idx = (y * w + x) * 4;
+        if (src.data[idx + 3] === 0) continue;
+        const adjTransparent =
+          src.data[((y - 1) * w + x) * 4 + 3] === 0 ||
+          src.data[((y + 1) * w + x) * 4 + 3] === 0 ||
+          src.data[(y * w + (x - 1)) * 4 + 3] === 0 ||
+          src.data[(y * w + (x + 1)) * 4 + 3] === 0;
+        if (adjTransparent) {
+          const r = src.data[idx]!;
+          const g = src.data[idx + 1]!;
+          const b = src.data[idx + 2]!;
+          if (r > g + 22 && b > g + 18 && g < 130) {
+            toClear.push(idx);
+          } else if (pass === 1 && r > g + 10 && b > g + 10) {
+            const avg = Math.min(r, b);
+            const spill = Math.min(avg - g, 36);
+            src.data[idx] = Math.max(0, r - spill);
+            src.data[idx + 2] = Math.max(0, b - spill);
+          }
+        }
+      }
+    }
+    for (const idx of toClear) src.data[idx + 3] = 0;
+  }
+}
+
+function getBounds(src: PNG): { minX: number; minY: number; maxX: number; maxY: number } {
+  let minX = src.width;
+  let minY = src.height;
+  let maxX = 0;
+  let maxY = 0;
+  for (let y = 0; y < src.height; y++) {
+    for (let x = 0; x < src.width; x++) {
+      if (src.data[(y * src.width + x) * 4 + 3]! > 128) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX <= minX || maxY <= minY) return { minX: 0, minY: 0, maxX: src.width - 1, maxY: src.height - 1 };
+  return { minX, minY, maxX, maxY };
+}
+
+function refineHeroSprite(inputPath: string, targetW = 64, targetH = 96): PNG {
+  const src = PNG.sync.read(fs.readFileSync(inputPath));
+  stripMagentaBackground(src);
+  const b = getBounds(src);
+  const bw = b.maxX - b.minX + 1;
+  const bh = b.maxY - b.minY + 1;
+
+  const scale = Math.min((targetW - 4) / bw, (targetH - 4) / bh);
+  const drawW = Math.round(bw * scale);
+  const drawH = Math.round(bh * scale);
+  const offX = Math.floor((targetW - drawW) / 2);
+  const offY = targetH - 2 - drawH;
+
+  const ds = new Float32Array(targetW * targetH * 4);
+  for (let ty = 0; ty < targetH; ty++) {
+    for (let tx = 0; tx < targetW; tx++) {
+      const lx = tx - offX;
+      const ly = ty - offY;
+      if (lx < 0 || ly < 0 || lx >= drawW || ly >= drawH) continue;
+      const sx0 = Math.floor(b.minX + (lx / drawW) * bw);
+      const sx1 = Math.max(sx0 + 1, Math.floor(b.minX + ((lx + 1) / drawW) * bw));
+      const sy0 = Math.floor(b.minY + (ly / drawH) * bh);
+      const sy1 = Math.max(sy0 + 1, Math.floor(b.minY + ((ly + 1) / drawH) * bh));
+
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      let countOpaque = 0;
+      let total = 0;
+      for (let sy = sy0; sy < sy1 && sy < src.height; sy++) {
+        for (let sx = sx0; sx < sx1 && sx < src.width; sx++) {
+          const i = (sy * src.width + sx) * 4;
+          total++;
+          if (src.data[i + 3]! > 128) {
+            sumR += src.data[i]!;
+            sumG += src.data[i + 1]!;
+            sumB += src.data[i + 2]!;
+            countOpaque++;
+          }
+        }
+      }
+      if (countOpaque > 0 && countOpaque / Math.max(1, total) >= 0.42) {
+        const oIdx = (ty * targetW + tx) * 4;
+        ds[oIdx] = sumR / countOpaque;
+        ds[oIdx + 1] = sumG / countOpaque;
+        ds[oIdx + 2] = sumB / countOpaque;
+        ds[oIdx + 3] = 255;
+      }
+    }
+  }
+
+  const sharp = sharpenBuffer(ds, targetW, targetH, undefined, 0.85, 30);
+  const out = new PNG({ width: targetW, height: targetH });
+  out.data.fill(0);
+
+  for (let ty = 0; ty < targetH; ty++) {
+    for (let tx = 0; tx < targetW; tx++) {
+      const i = (ty * targetW + tx) * 4;
+      if (sharp[i + 3]! <= 0) continue;
+      const sr = sharp[i]!;
+      const sg = sharp[i + 1]!;
+      const sb = sharp[i + 2]!;
+      const [pr, pg, pb] = nearestPaletteColor(sr, sg, sb);
+      out.data[i] = clamp(Math.round(pr * 0.65 + sr * 0.35));
+      out.data[i + 1] = clamp(Math.round(pg * 0.65 + sg * 0.35));
+      out.data[i + 2] = clamp(Math.round(pb * 0.65 + sb * 0.35));
+      out.data[i + 3] = 255;
+    }
+  }
+
+  // 1px #14121a exterior outline
+  const copy = new Uint8Array(out.data);
+  for (let y = 1; y < targetH - 1; y++) {
+    for (let x = 1; x < targetW - 1; x++) {
+      const i = (y * targetW + x) * 4;
+      if (copy[i + 3]! > 0) continue;
+      const adj =
+        copy[((y - 1) * targetW + x) * 4 + 3]! > 0 ||
+        copy[((y + 1) * targetW + x) * 4 + 3]! > 0 ||
+        copy[(y * targetW + (x - 1)) * 4 + 3]! > 0 ||
+        copy[(y * targetW + (x + 1)) * 4 + 3]! > 0;
+      if (adj) {
+        out.data[i] = 0x14;
+        out.data[i + 1] = 0x12;
+        out.data[i + 2] = 0x1a;
+        out.data[i + 3] = 255;
+      }
+    }
+  }
+  return out;
+}
+
+function classifySpriteMask(p: PNG, outfit: OutfitId, gender: GenderId): Uint8Array {
+  const W = p.width;
+  const H = p.height;
+  const mask = new Uint8Array(W * H);
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (p.data[i + 3]! < 128) continue;
+      const r = p.data[i]!;
+      const g = p.data[i + 1]!;
+      const b = p.data[i + 2]!;
+      const l = lum(r, g, b);
+      const sat = Math.max(r, g, b) - Math.min(r, g, b);
+
+      // Protect #14121a outlines, dark creases, boots
+      if (l < 0.13 || y >= 72) {
+        mask[y * W + x] = MASK_PROTECTED;
+        continue;
+      }
+
+      // Protect gold/brass clasps & belt buckles
+      if (r > 135 && g > 95 && b < 95 && r - b > 45 && y >= 24 && y <= 58) {
+        mask[y * W + x] = MASK_PROTECTED;
+        continue;
+      }
+
+      const isWarmSkin = r > g + 6 && g > b - 2 && r - b > 16 && l > 0.21;
+      const inFaceBox = y >= 10 && y <= 31 && x >= 24 && x <= 46;
+      const inHandsBox = y >= 45 && y <= 66 && (x <= 24 || x >= 42);
+      if ((inFaceBox || inHandsBox) && isWarmSkin) {
+        mask[y * W + x] = MASK_SKIN;
+        continue;
+      }
+
+      // Unhooded hair region (male & female)
+      if (outfit !== 'wanderer') {
+        const isGreenScarf = g > r + 4 && g > b + 2;
+        const isIndigoCollar = b > r + 6 && b >= g;
+        const inUpperHead = y <= 27 && x >= 19 && x <= 46;
+        const inFemaleBackHair = gender === 'female' && y >= 12 && y <= 34 && x >= 15 && x <= 31;
+        if ((inUpperHead || inFemaleBackHair) && !isWarmSkin && !isGreenScarf && !isIndigoCollar) {
+          if (outfit === 'mercenary' && y >= 26 && (x < 26 || x > 40) && sat < 26 && l > 0.24) {
+            mask[y * W + x] = MASK_PROTECTED;
+            continue;
+          }
+          mask[y * W + x] = MASK_HAIR;
           continue;
         }
-        const isFace = y >= 13 && y <= 26 && x >= 30 && x <= 44;
-        const isHand = y >= 50 && y <= 66 && (x <= 24 || x >= 44);
-        const isSkin = r > g + 10 && g > b + 6 && l > 0.34;
-        const isBoot = y >= 74;
-        if ((isFace || isHand) && isSkin) mask[y * W + x] = MASK_SKIN;
-        else if (isBoot) mask[y * W + x] = MASK_PROTECTED;
-        else mask[y * W + x] = MASK_OUTFIT;
-      }
-    }
-    return { p, mask };
-  };
-
-  // Transplant REAL hand-pixelled unhooded head/hair from broken_man.png (preserving hero face & skin!)
-  const replaceHoodWithHead = (p: PNG, mask: Uint8Array, gender: GenderId, outfit: OutfitId) => {
-    // 1. Clear outer hood crest & sides (keep inner neck/chin area clean for blending)
-    for (let y = 0; y <= 27; y++) {
-      for (let x = 18; x <= 48; x++) {
-        clearPx(p, mask, x, y);
-      }
-    }
-
-    // 2. Transplant broken_man's real unhooded hair+head (shifted +4x, +5y so chin sits right above hero collar!)
-    for (let sy = 2; sy <= 22; sy++) {
-      for (let sx = 20; sx <= 41; sx++) {
-        const sIdx = (sy * bmPng.width + sx) * 4;
-        if (bmPng.data[sIdx + 3]! < 128) continue;
-        const r = bmPng.data[sIdx]!;
-        const g = bmPng.data[sIdx + 1]!;
-        const b = bmPng.data[sIdx + 2]!;
-        const l = lum(r, g, b);
-        const dx = sx + 4;
-        const dy = sy + 5;
-        if (dx < 0 || dx >= W || dy < 0 || dy >= H) continue;
-        const dIdx = (dy * W + dx) * 4;
-        const isSkin = r > g + 8 && g > b + 4 && l > 0.28;
-        if (isSkin) {
-          // Soften male jaw stubble slightly on female head
-          if (gender === 'female' && sy >= 16 && l < 0.52) {
-            p.data[dIdx] = Math.round(r * 0.5 + 210 * 0.5);
-            p.data[dIdx + 1] = Math.round(g * 0.5 + 162 * 0.5);
-            p.data[dIdx + 2] = Math.round(b * 0.5 + 132 * 0.5);
-          } else {
-            p.data[dIdx] = r;
-            p.data[dIdx + 1] = g;
-            p.data[dIdx + 2] = b;
-          }
-          p.data[dIdx + 3] = 255;
-          mask[dy * W + dx] = MASK_SKIN;
-        } else {
-          // Hair pixels from broken_man brightened slightly so hairColor tinting has crisp highlights & depth!
-          const hr = clamp(Math.round(r * 1.65 + 24));
-          const hg = clamp(Math.round(g * 1.55 + 18));
-          const hb = clamp(Math.round(b * 1.48 + 14));
-          p.data[dIdx] = hr;
-          p.data[dIdx + 1] = hg;
-          p.data[dIdx + 2] = hb;
-          p.data[dIdx + 3] = 255;
-          mask[dy * W + dx] = l < 0.08 ? MASK_PROTECTED : MASK_HAIR;
+      } else if (gender === 'female') {
+        // Subtle dark hair wisps peeking strictly beside cheeks inside hood opening
+        if (y >= 16 && y <= 27 && x >= 28 && x <= 41 && !isWarmSkin && l < 0.2 && r >= g && Math.abs(r - g) < 18) {
+          mask[y * W + x] = MASK_HAIR;
+          continue;
         }
       }
-    }
 
-    // 3. Textured, softly shaded feminine hair locks & ranger ponytail (using 4-tone dark hair palette!)
-    const hDark = '#291f1b';
-    const hMid = '#47362e';
-    const hLit = '#6b5346';
-
-    if (gender === 'female') {
-      if (outfit === 'acolyte') {
-        // Soft flowing long locks hugging broken_man's real head & shoulders (zero floating gap!)
-        for (let y = 16; y <= 38; y++) {
-          const jitter = Math.round(Math.sin(y * 0.5) * 0.5);
-          const xL = 26 + jitter;
-          setHex(p, mask, xL, y, hDark, MASK_HAIR);
-          setHex(p, mask, xL + 1, y, y % 3 === 0 ? hLit : hMid, MASK_HAIR);
-          setHex(p, mask, xL + 2, y, hMid, MASK_HAIR);
-          if (y <= 34) {
-            setHex(p, mask, 40, y, y % 3 === 1 ? hLit : hMid, MASK_HAIR);
-            setHex(p, mask, 41, y, hDark, MASK_HAIR);
-          }
-        }
-      } else if (outfit === 'ranger') {
-        // Curved agile ponytail flowing naturally from back of broken_man's crown
-        for (let i = 0; i < 15; i++) {
-          const px = 26 - Math.floor(i * 0.48);
-          const py = 14 + i;
-          const thick = i < 3 ? 2 : i < 10 ? 3 : 2;
-          for (let dx = 0; dx < thick; dx++) {
-            setHex(p, mask, px + dx, py, dx === 0 && i % 2 === 0 ? hLit : dx === thick - 1 ? hDark : hMid, MASK_HAIR);
-          }
-        }
-        setHex(p, mask, 25, 15, '#c48f36', MASK_PROTECTED);
-        setHex(p, mask, 26, 15, '#f0c862', MASK_PROTECTED);
-      } else {
-        // Mercenary: layered shoulder-length swept bob hugging the head seamlessly
-        for (let y = 16; y <= 29; y++) {
-          setHex(p, mask, 26, y, y < 22 ? hLit : hMid, MASK_HAIR);
-          setHex(p, mask, 27, y, hMid, MASK_HAIR);
-          setHex(p, mask, 28, y, hDark, MASK_HAIR);
-          setHex(p, mask, 40, y, y < 21 ? hMid : hDark, MASK_HAIR);
-        }
+      // Protect mercenary riveted steel shoulder pauldrons
+      if (outfit === 'mercenary' && y >= 24 && y <= 44 && (x <= 25 || x >= 40) && sat < 28 && b >= r - 6 && l > 0.2) {
+        mask[y * W + x] = MASK_PROTECTED;
+        continue;
       }
-    }
-  };
 
-  // Gentle feminine torso taper (NEVER touches hands at (19,53) and (50,55) or boots!)
-  const tailorFemaleWaist = (p: PNG, mask: Uint8Array) => {
-    // Trim 1px inner waist edge on far-right torso seam (x=42..44, y=44..52) and add soft waist sash
-    for (let y = 44; y <= 50; y++) {
-      // Soft dark waist cinch belt with small brass clasp
-      for (let x = 25; x <= 41; x++) {
-        if (y === 47 || y === 48) setHex(p, mask, x, y, y === 47 ? '#4a3122' : '#2e1d14', MASK_PROTECTED);
+      // Protect leather belts, diagonal straps, pouches & bracers on non-wanderer outfits
+      const isBrownLeather = r - b > 22 && r > g + 6;
+      const inBeltZone = y >= 43 && y <= 55 && x >= 18 && x <= 46;
+      const inBracerZone = y >= 41 && y <= 57 && (x <= 22 || x >= 43);
+      if (outfit !== 'wanderer' && isBrownLeather && (inBeltZone || inBracerZone)) {
+        mask[y * W + x] = MASK_PROTECTED;
+        continue;
       }
-    }
-    setHex(p, mask, 34, 47, '#d4a040', MASK_PROTECTED);
-    setHex(p, mask, 35, 47, '#f5cc66', MASK_PROTECTED);
-    setHex(p, mask, 34, 48, '#a67626', MASK_PROTECTED);
-    setHex(p, mask, 35, 48, '#c49034', MASK_PROTECTED);
-    // Clean chin/lip softness on tiny face (no giant pink block!)
-    setHex(p, mask, 35, 23, '#b87668', MASK_PROTECTED);
-    setHex(p, mask, 36, 23, '#c98574', MASK_PROTECTED);
-    setHex(p, mask, 37, 23, '#a86759', MASK_PROTECTED);
-  };
+      if (outfit === 'ranger' && isBrownLeather && y >= 27 && y <= 65) {
+        mask[y * W + x] = MASK_PROTECTED;
+        continue;
+      }
+      if (outfit === 'mercenary' && isBrownLeather && y >= 28 && y <= 55) {
+        mask[y * W + x] = MASK_PROTECTED;
+        continue;
+      }
 
-  // Remove sweeping back cloak tail (used for mercenary & acolyte distinct silhouettes)
-  const trimBackCape = (p: PNG, mask: Uint8Array, stopY = 38) => {
-    for (let y = stopY; y <= 75; y++) {
-      for (let x = 4; x <= 16; x++) {
-        clearPx(p, mask, x, y);
-      }
+      mask[y * W + x] = MASK_OUTFIT;
     }
-    // Also remove left shoulder cape drape below mid-arm
-    for (let y = 34; y <= 46; y++) {
-      for (let x = 4; x <= 12; x++) {
-        clearPx(p, mask, x, y);
-      }
-    }
-  };
+  }
+  return mask;
+}
 
+function buildSprites(): { sprites: Record<string, PNG>; maskAtlas: PNG } {
+  const W = 64;
+  const H = 96;
   const sprites: Record<string, PNG> = {};
   const maskAtlas = new PNG({ width: W * 8, height: H });
   maskAtlas.data.fill(0);
@@ -963,150 +1061,11 @@ function buildSprites(): { sprites: Record<string, PNG>; maskAtlas: PNG } {
   let slice = 0;
   for (const outfit of OUTFIT_IDS) {
     for (const gender of GENDER_IDS) {
-      const { p, mask } = cloneHeroWithMask();
-
-      if (outfit === 'wanderer') {
-        if (gender === 'female') {
-          tailorFemaleWaist(p, mask);
-          // Delicate framing hair wisps inside hood
-          for (let y = 16; y <= 24; y++) {
-            setHex(p, mask, 31, y, '#4a372d', MASK_HAIR);
-            setHex(p, mask, 32, y, '#291e1a', MASK_HAIR);
-          }
-        }
-      } else if (outfit === 'mercenary') {
-        trimBackCape(p, mask, 36);
-        replaceHoodWithHead(p, mask, gender, outfit);
-        if (gender === 'female') tailorFemaleWaist(p, mask);
-
-        // Curved riveted dark-steel shoulder spaulders hugging the real torso slope
-        const drawSpaulder = (sx: number, sy: number, flip: boolean) => {
-          for (let dy = 0; dy <= 9; dy++) {
-            const slopeX = flip ? Math.floor(dy * 0.35) : -Math.floor(dy * 0.35);
-            const halfW = dy < 2 ? 3 : dy < 6 ? 4 : 3;
-            for (let dx = -halfW; dx <= halfW; dx++) {
-              const x = sx + slopeX + dx;
-              const y = sy + dy;
-              const isEdge = dy === 0 || dy === 9 || Math.abs(dx) === halfW;
-              const lit = (flip ? -dx : dx) <= -1 && dy <= 4;
-              const col = isEdge
-                ? '#1b1b24'
-                : dy === 1 || lit
-                  ? '#9aa6b8'
-                  : dy <= 5
-                    ? '#5e6878'
-                    : '#333944';
-              setHex(p, mask, x, y, col, MASK_PROTECTED);
-            }
-          }
-          // Subtle steel rivets
-          setHex(p, mask, sx + (flip ? 1 : -1), sy + 3, '#d4dfed', MASK_PROTECTED);
-          setHex(p, mask, sx + (flip ? 2 : -2), sy + 6, '#9aa6b8', MASK_PROTECTED);
-        };
-        drawSpaulder(20, 29, false);
-        drawSpaulder(45, 29, true);
-
-        // Upturned dark leather collar + diagonal cross-belt
-        for (let x = 27; x <= 42; x++) {
-          setHex(p, mask, x, 26, '#38251a', MASK_PROTECTED);
-          setHex(p, mask, x, 27, '#593b29', MASK_PROTECTED);
-          setHex(p, mask, x, 28, '#291a12', MASK_PROTECTED);
-        }
-        for (let i = 0; i <= 18; i++) {
-          setHex(p, mask, 25 + i, 30 + i, '#4a3122', MASK_PROTECTED);
-          setHex(p, mask, 26 + i, 30 + i, '#694630', MASK_PROTECTED);
-        }
-        setHex(p, mask, 34, 40, '#d4a040', MASK_PROTECTED);
-        setHex(p, mask, 35, 40, '#f5cc66', MASK_PROTECTED);
-      } else if (outfit === 'ranger') {
-        replaceHoodWithHead(p, mask, gender, outfit);
-        if (gender === 'female') tailorFemaleWaist(p, mask);
-
-        // Shorter agile half-cape ending around hip (y=58)
-        for (let y = 59; y <= 75; y++) {
-          for (let x = 4; x <= 16; x++) {
-            clearPx(p, mask, x, y);
-          }
-        }
-        // Thick wrapped woven trail scarf around neck
-        for (let y = 26; y <= 33; y++) {
-          for (let x = 22; x <= 45; x++) {
-            const fold = (y - 26) % 3 === 0;
-            const col = fold ? '#362e26' : y < 29 && x < 34 ? '#756651' : '#574a3a';
-            setHex(p, mask, x, y, col, MASK_PROTECTED);
-          }
-        }
-        // Organic jagged 4-tone dark fur shoulder pelt draping over curved shoulders
-        for (let x = 16; x <= 48; x++) {
-          const shoulderDrop = x < 20 ? 31 + (20 - x) : x > 45 ? 30 + (x - 45) : 28;
-          const drop = 37 + Math.round(Math.sin(x * 0.7) * 2 + (hash2(x, 3) - 0.5) * 3);
-          for (let y = shoulderDrop; y <= drop; y++) {
-            if (x > 26 && x < 41 && y < 32) continue; // let scarf show
-            const tuft = hash2(x, Math.floor(y * 0.6));
-            const col = y === drop ? '#1d1815' : tuft > 0.68 ? '#695848' : tuft > 0.32 ? '#45392f' : '#2e251f';
-            setHex(p, mask, x, y, col, MASK_PROTECTED);
-          }
-        }
-        // Small brass ring clasp on left chest
-        setHex(p, mask, 28, 36, '#d4a040', MASK_PROTECTED);
-        setHex(p, mask, 29, 36, '#f5cc66', MASK_PROTECTED);
-      } else {
-        // Acolyte: unhooded, no side cape, high standing collar, draped shawl, ornate bronze clasp, split long robe coat!
-        trimBackCape(p, mask, 34);
-        replaceHoodWithHead(p, mask, gender, outfit);
-
-        // Softly draped split-front traveler coat extending organically from hero's tunic down to upper boots
-        for (let y = 61; y <= 75; y++) {
-          const flare = Math.floor((y - 61) * 0.14);
-          for (let x = 21 - flare; x <= 44 + flare; x++) {
-            if (y >= 65 && x >= 31 && x <= 37) continue; // crisp central walking split
-            if (basePng.data[(y * W + x) * 4 + 3]! < 64 && y < 68) continue;
-            const fold = Math.sin((x - 32) * 0.8) * 0.16 + (hash2(x, y) - 0.5) * 0.08;
-            const dirLit = x < 30 ? 0.2 : x > 38 ? -0.22 : 0;
-            const isHem = y === 75;
-            const base: [number, number, number] = isHem ? [104, 92, 76] : [68, 62, 86];
-            const m = Math.max(0.42, Math.min(1.38, 0.88 + dirLit + fold));
-            const r = clamp(Math.round(base[0] * m));
-            const g = clamp(Math.round(base[1] * m));
-            const b = clamp(Math.round(base[2] * m));
-            const hex = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
-            setHex(p, mask, x, y, hex, isHem ? MASK_PROTECTED : MASK_OUTFIT);
-          }
-        }
-        // Softly curved draped shoulder mantle shawl + high scholar collar (tapered organically!)
-        for (let y = 26; y <= 38; y++) {
-          const spread = Math.round(smoothstep(26, 36, y) * 9);
-          const x0 = 24 - spread;
-          const x1 = 42 + spread;
-          for (let x = x0; x <= x1; x++) {
-            const dropY = 35 + Math.round(Math.cos(((x - 33) / 17) * 1.4) * 4);
-            if (y > dropY) continue;
-            const onHem = y === dropY || (y === 27 && x >= 27 && x <= 39);
-            const fold = Math.sin((x - 33) * 0.55 + y * 0.25) * 0.14;
-            const lit = x < 31 && y < 33 ? 0.26 : x > 41 ? -0.18 : 0.04;
-            const base: [number, number, number] = onHem ? [112, 100, 82] : [80, 72, 98];
-            const m = Math.max(0.45, Math.min(1.45, 0.9 + lit + fold + (hash2(x, y) - 0.5) * 0.06));
-            const r = clamp(Math.round(base[0] * m));
-            const g = clamp(Math.round(base[1] * m));
-            const b = clamp(Math.round(base[2] * m));
-            const hex = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
-            setHex(p, mask, x, y, hex, onHem ? MASK_PROTECTED : MASK_OUTFIT);
-          }
-        }
-        // Ornate bronze & teal-gem throat clasp
-        setHex(p, mask, 33, 30, '#d4932a', MASK_PROTECTED);
-        setHex(p, mask, 34, 30, '#f5cc53', MASK_PROTECTED);
-        setHex(p, mask, 35, 30, '#d4932a', MASK_PROTECTED);
-        setHex(p, mask, 34, 31, '#7cf0e4', MASK_PROTECTED);
-        setHex(p, mask, 33, 31, '#d4932a', MASK_PROTECTED);
-        setHex(p, mask, 35, 31, '#d4932a', MASK_PROTECTED);
-
-        if (gender === 'female') tailorFemaleWaist(p, mask);
-      }
-
-      reOutline(p, mask);
-
       const key = `${outfit}_${gender}`;
+      const rawName = key === 'wanderer_male' ? 'hero_body.png' : `hero_${key}.png`;
+      const p = refineHeroSprite(path.join(RAW_DIR, rawName), W, H);
+      const mask = classifySpriteMask(p, outfit, gender);
+
       sprites[key] = p;
       fs.writeFileSync(path.join(OUT_SPRITES, `hero_${key}.png`), PNG.sync.write(p));
       for (let y = 0; y < H; y++) {
@@ -1114,7 +1073,7 @@ function buildSprites(): { sprites: Record<string, PNG>; maskAtlas: PNG } {
           writeMaskColor(maskAtlas, slice * W + x, y, mask[y * W + x]!);
         }
       }
-      console.log(`Generated hero_${key}.png (64x96)`);
+      console.log(`Generated hero_${key}.png (64x96) from raw-assets/${rawName}`);
       slice++;
     }
   }
@@ -1124,10 +1083,79 @@ function buildSprites(): { sprites: Record<string, PNG>; maskAtlas: PNG } {
 }
 
 // =========================================================================
-// PART 3: QA CONTACT SHEET (visual check of all 8 sprites + 8 portraits!)
+// PART 3: QA CONTACT SHEETS (native colors + crimson/blonde/pale recolor)
 // =========================================================================
-function writeQaSheet(portraits: Record<string, PNG>, sprites: Record<string, PNG>) {
-  // 8 columns × (1 portrait row at 1× [128px] + 1 sprite row at 2× [128×192])
+function applyPreviewRecolor(
+  src: PNG,
+  maskAtlas: PNG,
+  slice: number,
+  w: number,
+  h: number,
+  outfitHex: string,
+  hairHex: string,
+  skinHex: string,
+  nativeHex: string
+): PNG {
+  const out = new PNG({ width: w, height: h });
+  src.data.copy(out.data);
+  const cRgb = hexRgb(outfitHex);
+  const hRgb = hexRgb(hairHex);
+  const sRgb = hexRgb(skinHex);
+  const recolorCloak = outfitHex.toLowerCase() !== nativeHex.toLowerCase();
+
+  const tint = (r: number, g: number, b: number, target: [number, number, number], strength: number, baseLum: number) => {
+    const l = lum(r, g, b);
+    const tLum = Math.max(0.08, lum(target[0], target[1], target[2]));
+    const sc = Math.min(2.2, Math.max(0.18, (l / Math.max(0.12, baseLum)) * (0.45 + tLum * 0.65)));
+    return [
+      clamp(Math.round(r * (1 - strength) + Math.min(255, target[0] * sc) * strength)),
+      clamp(Math.round(g * (1 - strength) + Math.min(255, target[1] * sc) * strength)),
+      clamp(Math.round(b * (1 - strength) + Math.min(255, target[2] * sc) * strength)),
+    ];
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (out.data[i + 3]! < 128) continue;
+      const mi = (y * maskAtlas.width + (slice * w + x)) * 4;
+      const mr = maskAtlas.data[mi]!;
+      const mg = maskAtlas.data[mi + 1]!;
+      const mb = maskAtlas.data[mi + 2]!;
+      const r = out.data[i]!;
+      const g = out.data[i + 1]!;
+      const b = out.data[i + 2]!;
+      if (mr > 180 && recolorCloak) {
+        const [nr, ng, nb] = tint(r, g, b, cRgb, 0.84, 0.27);
+        out.data[i] = nr!;
+        out.data[i + 1] = ng!;
+        out.data[i + 2] = nb!;
+      } else if (mg > 180) {
+        const [nr, ng, nb] = tint(r, g, b, hRgb, 0.86, 0.2);
+        out.data[i] = nr!;
+        out.data[i + 1] = ng!;
+        out.data[i + 2] = nb!;
+      } else if (mb > 180) {
+        const rx = Math.max(0.55, Math.min(1.45, sRgb[0] / 201));
+        const gx = Math.max(0.55, Math.min(1.45, sRgb[1] / 150));
+        const bx = Math.max(0.55, Math.min(1.45, sRgb[2] / 114));
+        out.data[i] = clamp(Math.round(r * rx));
+        out.data[i + 1] = clamp(Math.round(g * gx));
+        out.data[i + 2] = clamp(Math.round(b * bx));
+      }
+    }
+  }
+  return out;
+}
+
+function writeQaSheet(
+  outPath: string,
+  portraits: Record<string, PNG>,
+  sprites: Record<string, PNG>,
+  pMasks?: PNG,
+  sMasks?: PNG,
+  recolor = false
+) {
   const cellW = 136;
   const qaW = cellW * 8;
   const qaH = 140 + 204;
@@ -1143,10 +1171,13 @@ function writeQaSheet(portraits: Record<string, PNG>, sprites: Record<string, PN
   for (const outfit of OUTFIT_IDS) {
     for (const gender of GENDER_IDS) {
       const key = `${outfit}_${gender}`;
-      const port = portraits[key]!;
-      const spr = sprites[key]!;
+      const port = recolor && pMasks
+        ? applyPreviewRecolor(portraits[key]!, pMasks, col, 128, 128, '#6b1d28', '#b89c72', '#edd3bc', OUTFIT_NATIVE_HEX[outfit])
+        : portraits[key]!;
+      const spr = recolor && sMasks
+        ? applyPreviewRecolor(sprites[key]!, sMasks, col, 64, 96, '#6b1d28', '#b89c72', '#edd3bc', OUTFIT_NATIVE_HEX[outfit])
+        : sprites[key]!;
       const ox = col * cellW + 4;
-      // Portrait 1:1
       for (let y = 0; y < 128; y++) {
         for (let x = 0; x < 128; x++) {
           const sIdx = (y * 128 + x) * 4;
@@ -1157,7 +1188,6 @@ function writeQaSheet(portraits: Record<string, PNG>, sprites: Record<string, PN
           qa.data[dIdx + 3] = 255;
         }
       }
-      // Sprite 2× nearest-neighbor
       for (let y = 0; y < 96; y++) {
         for (let x = 0; x < 64; x++) {
           const sIdx = (y * 64 + x) * 4;
@@ -1176,11 +1206,11 @@ function writeQaSheet(portraits: Record<string, PNG>, sprites: Record<string, PN
       col++;
     }
   }
-  fs.writeFileSync(QA_OUT, PNG.sync.write(qa));
-  console.log(`QA contact sheet written -> ${QA_OUT}`);
+  fs.writeFileSync(outPath, PNG.sync.write(qa));
+  console.log(`QA contact sheet written -> ${outPath}`);
 }
 
 const pRes = buildPortraits();
 const sRes = buildSprites();
-writeQaSheet(pRes.portraits, sRes.sprites);
-void hexRgb;
+writeQaSheet(QA_OUT, pRes.portraits, sRes.sprites);
+writeQaSheet(QA_RECOLOR_OUT, pRes.portraits, sRes.sprites, pRes.maskAtlas, sRes.maskAtlas, true);

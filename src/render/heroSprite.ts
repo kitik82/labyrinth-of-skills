@@ -21,6 +21,13 @@ export const OUTFITS: Array<{ id: OutfitId; label: string; subtitle: string }> =
 
 const OUTFIT_ORDER: OutfitId[] = ['wanderer', 'mercenary', 'ranger', 'acolyte'];
 
+const OUTFIT_NATIVE_HEX: Record<OutfitId, string> = {
+  wanderer: '#4a3222',
+  mercenary: '#373a42',
+  ranger: '#2e4731',
+  acolyte: '#2b3648',
+};
+
 export function getOutfitLabel(id?: OutfitId): string {
   return OUTFITS.find((o) => o.id === id)?.label ?? OUTFITS[0]!.label;
 }
@@ -190,8 +197,7 @@ function buildPortraitCanvas(a: CharacterAppearance): HTMLCanvasElement | null {
     ? readMaskSlice(maskAtlas, sliceIndex(outfit, a.gender), PORTRAIT_SIZE, PORTRAIT_SIZE)
     : null;
 
-  const defHex = outfit === 'ranger' ? '#2e4731' : outfit === 'acolyte' ? '#2d234a' : '#4a3222';
-  applySemanticMaskRecolor(imgData, maskData, a, defHex);
+  applySemanticMaskRecolor(imgData, maskData, a, OUTFIT_NATIVE_HEX[outfit]);
   g.putImageData(imgData, 0, 0);
 
   portraitCache.set(key, off);
@@ -238,7 +244,7 @@ function buildMapSpriteCanvas(a: CharacterAppearance, flash: boolean): HTMLCanva
     ? readMaskSlice(maskAtlas, sliceIndex(outfit, a.gender), SPRITE_W, SPRITE_H)
     : null;
 
-  applySemanticMaskRecolor(imgData, maskData, a, '#4a3222');
+  applySemanticMaskRecolor(imgData, maskData, a, OUTFIT_NATIVE_HEX[outfit]);
   g.putImageData(imgData, 0, 0);
 
   spriteCache.set(key, off);

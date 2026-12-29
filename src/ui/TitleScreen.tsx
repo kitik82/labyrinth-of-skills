@@ -1,128 +1,84 @@
 import { useEffect, useRef, useState } from 'react';
 import { DIFFICULTIES } from '../content/difficulty.ts';
-import { assets } from '../render/assets.ts';
-import { drawHeroMapSprite, getOutfitLabel } from '../render/heroSprite.ts';
+import { getOutfitLabel } from '../render/heroSprite.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { HeroPortraitCanvas } from './CharacterCreationModal.tsx';
-import type { CharacterAppearance, DifficultyId } from '../core/types/index.ts';
+import type { DifficultyId } from '../core/types/index.ts';
 
-const GRID_COLS = 16;
-const GRID_ROWS = 10;
-const TILE = 32;
-const VIRTUAL_W = GRID_COLS * TILE; // 512
-const VIRTUAL_H = GRID_ROWS * TILE; // 320
-const LIGHT_W = 128;
-const LIGHT_H = 80;
-const LIGHT_SCALE = LIGHT_W / VIRTUAL_W; // 0.25
+const TITLE_BG_URL = `${(import.meta.env.BASE_URL || './').replace(/\/?$/, '/')}assets/ui/title_bg.jpg`;
 
-interface PixelEmber {
+interface SoftEmber {
   torchIdx: 0 | 1;
   x: number;
   y: number;
   vy: number;
   driftPhase: number;
-  size: 1 | 2;
+  r: number;
   life: number;
   maxLife: number;
+  alpha: number;
 }
 
-function hash2d(x: number, y: number): number {
-  let n = x * 374761393 + y * 668265263;
-  n = (n ^ (n >> 13)) * 1274126177;
-  return (n ^ (n >> 16)) >>> 0;
-}
-
-function spawnEmber(torchIdx: 0 | 1, randomizeLife = false): PixelEmber {
-  const baseX = (torchIdx === 0 ? 9.5 : 11.5) * TILE;
-  const baseY = 2.38 * TILE;
-  const maxLife = 1.6 + Math.random() * 1.4;
+function spawnSoftEmber(torchIdx: 0 | 1, randomizeLife = false): SoftEmber {
+  // Coordinates normalized to the 16:9 key-art flame tips
+  const baseX = torchIdx === 0 ? 0.472 : 0.882;
+  const baseY = torchIdx === 0 ? 0.405 : 0.385;
+  const maxLife = 2.6 + Math.random() * 2.4;
   const life = randomizeLife ? Math.random() * maxLife : 0;
   return {
     torchIdx,
-    x: baseX + (Math.random() - 0.5) * 10,
-    y: baseY - (life / maxLife) * 42,
-    vy: 14 + Math.random() * 14,
+    x: baseX + (Math.random() - 0.5) * 0.03,
+    y: baseY - (life / maxLife) * 0.16,
+    vy: 0.022 + Math.random() * 0.024,
     driftPhase: Math.random() * Math.PI * 2,
-    size: Math.random() < 0.35 ? 2 : 1,
+    r: 1 + Math.random() * 1.4,
     life,
     maxLife,
+    alpha: 0.38 + Math.random() * 0.42,
   };
 }
 
-function TitleDioramaCanvas({
-  mode,
-  appearance,
-}: {
-  mode: DifficultyId;
-  appearance: CharacterAppearance;
-}) {
-  const ref = useRef<HTMLCanvasElement | null>(null);
+function TitleKeyArtBackdrop({ mode }: { mode: DifficultyId }) {
+  const [loaded, setLoaded] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const modeRef = useRef<DifficultyId>(mode);
-  const appearanceRef = useRef<CharacterAppearance>(appearance);
   modeRef.current = mode;
-  appearanceRef.current = appearance;
 
   useEffect(() => {
-    const c = ref.current;
+    const c = canvasRef.current;
     if (!c) return;
     const ctx = c.getContext('2d');
     if (!ctx) return;
 
-    const sceneCanvas = document.createElement('canvas');
-    sceneCanvas.width = VIRTUAL_W;
-    sceneCanvas.height = VIRTUAL_H;
-    const vCtx = sceneCanvas.getContext('2d');
-    if (!vCtx) return;
-
-    const lightCanvas = document.createElement('canvas');
-    lightCanvas.width = LIGHT_W;
-    lightCanvas.height = LIGHT_H;
-    const lCtx = lightCanvas.getContext('2d');
-    if (!lCtx) return;
-
-    // Max 14 crisp virtual-pixel embers rising strictly around the two torches
-    const embers: PixelEmber[] = Array.from({ length: 14 }, (_, i) =>
-      spawnEmber((i % 2) as 0 | 1, true)
+    const embers: SoftEmber[] = Array.from({ length: 16 }, (_, i) =>
+      spawnSoftEmber((i % 2) as 0 | 1, true)
     );
-
-    let readyVersion = assets.ready ? 1 : 0;
-    const unsubReady = assets.onReady(() => {
-      readyVersion += 1;
-    });
 
     let raf = 0;
     let last = performance.now();
     let t = 0;
-    let modeBlend = modeRef.current === 'true' ? 1 : 0;
+    let moodBlend = modeRef.current === 'true' ? 1 : 0;
 
-    const drawTile = (key: string, col: number, row: number, fallback: string) => {
-      const img = assets.get(key);
-      if (img) {
-        vCtx.drawImage(img, col * TILE, row * TILE, TILE, TILE);
-      } else {
-        vCtx.fillStyle = fallback;
-        vCtx.fillRect(col * TILE, row * TILE, TILE, TILE);
-      }
-    };
-
-    const drawTorchLight = (lx: number, ly: number, radius: number, flick: number) => {
-      const g = lCtx.createRadialGradient(lx, ly, 2, lx, ly, radius * flick);
-      g.addColorStop(0, 'rgba(255, 206, 138, 0.96)');
-      g.addColorStop(0.32, 'rgba(232, 148, 72, 0.62)');
-      g.addColorStop(0.68, 'rgba(156, 86, 46, 0.24)');
-      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      lCtx.fillStyle = g;
-      lCtx.fillRect(lx - radius * flick, ly - radius * flick, radius * flick * 2, radius * flick * 2);
+    // Map a normalized image coordinate (ix, iy) into viewport space matching object-fit: cover
+    const imgW = 1600;
+    const imgH = 900;
+    const toScreen = (vw: number, vh: number, ix: number, iy: number): [number, number] => {
+      const scale = Math.max(vw / imgW, vh / imgH);
+      const dw = imgW * scale;
+      const dh = imgH * scale;
+      const anchorX = vw >= 900 ? 0.65 : 0.5;
+      const ox = (vw - dw) * anchorX;
+      const oy = (vh - dh) * 0.5;
+      return [ox + ix * dw, oy + iy * dh];
     };
 
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       t += dt;
-      void readyVersion;
 
       const targetBlend = modeRef.current === 'true' ? 1 : 0;
-      modeBlend += (targetBlend - modeBlend) * Math.min(1, dt * 4.5);
+      moodBlend += (targetBlend - moodBlend) * Math.min(1, dt * 3.5);
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const vw = window.innerWidth;
@@ -134,203 +90,102 @@ function TitleDioramaCanvas({
         c.height = ch;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = '#09080d';
-      ctx.fillRect(0, 0, vw, vh);
+      ctx.clearRect(0, 0, vw, vh);
 
-      // Optional key-art override hook if a painted background is ever added
-      const keyArt = assets.get('title_bg');
-      if (keyArt) {
-        const s = Math.max(vw / keyArt.width, vh / keyArt.height);
-        const dw = keyArt.width * s;
-        const dh = keyArt.height * s;
-        ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(keyArt, (vw - dw) * 0.5, (vh - dh) * 0.5, dw, dh);
-        raf = requestAnimationFrame(frame);
-        return;
-      }
+      // Subtle warm torchlight breathing shimmer anchored directly on both painted torches
+      ctx.globalCompositeOperation = 'screen';
+      const flickL = 0.08 + Math.sin(t * 5.2) * 0.025 + Math.sin(t * 11.3) * 0.014;
+      const flickR = 0.085 + Math.sin(t * 4.7 + 1.8) * 0.026 + Math.sin(t * 10.1 + 0.6) * 0.014;
 
-      // 1. Render crisp 16x10 dungeon threshold diorama using real engine pixel-art tiles
-      vCtx.imageSmoothingEnabled = false;
-      vCtx.fillStyle = '#0c0a10';
-      vCtx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+      const drawWarmGlow = (ix: number, iy: number, radiusFactor: number, alpha: number) => {
+        const [sx, sy] = toScreen(vw, vh, ix, iy);
+        const rad = Math.max(vw, vh) * radiusFactor;
+        const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, rad);
+        g.addColorStop(0, `rgba(255, 178, 86, ${alpha.toFixed(3)})`);
+        g.addColorStop(0.45, `rgba(218, 108, 42, ${(alpha * 0.42).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      };
 
-      for (let col = 0; col < GRID_COLS; col++) {
-        // Row 0: solid ceiling stone
-        drawTile('wall_top_solid', col, 0, '#121018');
-        // Row 1: wall cap lip
-        drawTile('wall_cap', col, 1, '#26222c');
-        // Row 2: textured dungeon masonry wall
-        const wfIdx = hash2d(col, 2) % 4;
-        if (col === 10) {
-          drawTile(modeRef.current === 'true' ? 'door_boss' : 'door_iron', col, 2, '#2d2028');
-        } else if (col === 13) {
-          drawTile('mural_wall_face', col, 2, '#2d2834');
-        } else {
-          drawTile(`wall_face_${wfIdx}`, col, 2, '#231f29');
-        }
-      }
+      drawWarmGlow(0.472, 0.405, 0.19, flickL);
+      drawWarmGlow(0.882, 0.385, 0.21, flickR);
 
-      // Rows 3..9: weathered flagstones with subtle moss clusters
-      for (let row = 3; row < GRID_ROWS; row++) {
-        for (let col = 0; col < GRID_COLS; col++) {
-          const h = hash2d(col, row);
-          const isMoss = h % 5 === 0;
-          const variant = (h >>> 3) % 4;
-          drawTile(isMoss ? `moss_${variant}` : `stone_${variant}`, col, row, '#1b1822');
-        }
-      }
+      // Very subtle difficulty mood haze rising from the dark descending stairwell
+      const [ax, ay] = toScreen(vw, vh, 0.695, 0.68);
+      const moodRad = Math.max(vw, vh) * 0.22;
+      const mr = Math.round(48 + (168 - 48) * moodBlend);
+      const mg = Math.round(136 + (48 - 136) * moodBlend);
+      const mb = Math.round(142 + (46 - 142) * moodBlend);
+      const moodGrad = ctx.createRadialGradient(ax, ay, 8, ax, ay, moodRad);
+      moodGrad.addColorStop(0, `rgba(${mr}, ${mg}, ${mb}, 0.12)`);
+      moodGrad.addColorStop(0.6, `rgba(${mr}, ${mg}, ${mb}, 0.04)`);
+      moodGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = moodGrad;
+      ctx.beginPath();
+      ctx.arc(ax, ay, moodRad, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Floor props & landmarks (descending threshold composition)
-      drawTile('stairs_down', 10, 3, '#100d15');
-      drawTile('stele', 14, 3, '#2d2934');
-      drawTile('pillar', 8, 4, '#292531');
-      drawTile('pillar', 12, 4, '#292531');
-      drawTile('rubble', 14, 5, '#2b2530');
-      drawTile('rubble', 7, 6, '#2b2530');
-
-      // Subtle floor seam fade beneath top wall
-      const wallAO = vCtx.createLinearGradient(0, 3 * TILE, 0, 3 * TILE + 14);
-      wallAO.addColorStop(0, 'rgba(5, 4, 9, 0.56)');
-      wallAO.addColorStop(1, 'rgba(5, 4, 9, 0)');
-      vCtx.fillStyle = wallAO;
-      vCtx.fillRect(0, 3 * TILE, VIRTUAL_W, 14);
-
-      // Animated wall torches (280ms frame swap) flanking the archway
-      const torchKey = Math.floor((t * 1000) / 280) % 2 === 0 ? 'torch_0' : 'torch_1';
-      const torchImg = assets.get(torchKey);
-      if (torchImg) {
-        vCtx.drawImage(torchImg, 9 * TILE, 2 * TILE, TILE, TILE);
-        vCtx.drawImage(torchImg, 11 * TILE, 2 * TILE, TILE, TILE);
-      }
-
-      // Live player hero standing on the threshold facing the viewer
-      const heroX = 10 * TILE;
-      const breathBob = Math.floor(t * 1.1) % 2 === 0 ? 0 : 1;
-      const heroY = Math.round(5.4 * TILE) - 48 + breathBob;
-      vCtx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-      vCtx.fillRect(heroX + 8, Math.round(5.4 * TILE) - 4, 16, 4);
-      vCtx.fillRect(heroX + 6, Math.round(5.4 * TILE) - 3, 20, 2);
-      drawHeroMapSprite(vCtx, appearanceRef.current, heroX, heroY, 32, 48, false, 0, false);
-
-      // 2. Offscreen 128x80 multiply lightmap
-      lCtx.globalCompositeOperation = 'source-over';
-      lCtx.fillStyle = 'rgb(44, 46, 58)';
-      lCtx.fillRect(0, 0, LIGHT_W, LIGHT_H);
-
-      lCtx.globalCompositeOperation = 'lighter';
-      const flickL = 1 + Math.sin(t * 7.4) * 0.045 + Math.sin(t * 13.9) * 0.025;
-      const flickR = 1 + Math.sin(t * 6.8 + 1.9) * 0.045 + Math.sin(t * 12.1 + 0.7) * 0.025;
-
-      // Torch pools at (9.5, 2.5) and (11.5, 2.5)
-      drawTorchLight(9.5 * TILE * LIGHT_SCALE, 2.5 * TILE * LIGHT_SCALE, 40, flickL);
-      drawTorchLight(11.5 * TILE * LIGHT_SCALE, 2.5 * TILE * LIGHT_SCALE, 40, flickR);
-
-      // Soft warm spill lighting hero & threshold flagstones
-      const heroGlow = lCtx.createRadialGradient(
-        10.5 * TILE * LIGHT_SCALE,
-        4.6 * TILE * LIGHT_SCALE,
-        3,
-        10.5 * TILE * LIGHT_SCALE,
-        4.6 * TILE * LIGHT_SCALE,
-        34
-      );
-      heroGlow.addColorStop(0, 'rgba(208, 168, 118, 0.56)');
-      heroGlow.addColorStop(0.55, 'rgba(130, 96, 68, 0.24)');
-      heroGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      lCtx.fillStyle = heroGlow;
-      lCtx.fillRect(0, 0, LIGHT_W, LIGHT_H);
-
-      // Subtle muted archway threshold tint shifting between normal (muted teal) & true (muted ember)
-      const tr = Math.round(54 + (152 - 54) * modeBlend);
-      const tg = Math.round(118 + (52 - 118) * modeBlend);
-      const tb = Math.round(122 + (46 - 122) * modeBlend);
-      const archGlow = lCtx.createRadialGradient(
-        10.5 * TILE * LIGHT_SCALE,
-        2.6 * TILE * LIGHT_SCALE,
-        2,
-        10.5 * TILE * LIGHT_SCALE,
-        2.6 * TILE * LIGHT_SCALE,
-        22
-      );
-      archGlow.addColorStop(0, `rgba(${tr}, ${tg}, ${tb}, 0.5)`);
-      archGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      lCtx.fillStyle = archGlow;
-      lCtx.fillRect(0, 0, LIGHT_W, LIGHT_H);
-
-      // Composite multiply lightmap onto virtual diorama
-      vCtx.save();
-      vCtx.globalCompositeOperation = 'multiply';
-      vCtx.imageSmoothingEnabled = true;
-      vCtx.drawImage(lightCanvas, 0, 0, VIRTUAL_W, VIRTUAL_H);
-      vCtx.restore();
-
-      // Subtle crisp re-draw of torch flame brightness above lightmap so flames glow naturally
-      if (torchImg) {
-        vCtx.save();
-        vCtx.globalAlpha = 0.72;
-        vCtx.drawImage(torchImg, 9 * TILE, 2 * TILE, TILE, TILE);
-        vCtx.drawImage(torchImg, 11 * TILE, 2 * TILE, TILE, TILE);
-        vCtx.restore();
-      }
-
-      // 3. Up to 14 crisp virtual-pixel embers rising solely near the two torches
+      // Gentle drifting embers rising from both painted torches
       for (let i = 0; i < embers.length; i++) {
         const em = embers[i]!;
         em.life += dt;
         em.y -= em.vy * dt;
-        const sway = Math.sin(t * 2.6 + em.driftPhase) * 6 * dt;
-        em.x += sway;
+        em.x += Math.sin(t * 2.1 + em.driftPhase) * 0.004 * dt;
         if (em.life >= em.maxLife) {
-          embers[i] = spawnEmber(em.torchIdx, false);
+          embers[i] = spawnSoftEmber(em.torchIdx, false);
           continue;
         }
         const fade = Math.sin((em.life / em.maxLife) * Math.PI);
-        vCtx.fillStyle =
-          em.size === 2
-            ? `rgba(255, 206, 112, ${(fade * 0.85).toFixed(2)})`
-            : `rgba(232, 134, 58, ${(fade * 0.75).toFixed(2)})`;
-        vCtx.fillRect(Math.round(em.x), Math.round(em.y), em.size, em.size);
+        const [ex, ey] = toScreen(vw, vh, em.x, em.y);
+        const a = em.alpha * fade;
+        ctx.fillStyle = `rgba(255, 200, 114, ${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(ex, ey, em.r, 0, Math.PI * 2);
+        ctx.fill();
       }
-
-      // 4. Present virtual 512x320 diorama cover-scaled with crisp nearest-neighbor pixels
-      const scale = Math.max(vw / VIRTUAL_W, vh / VIRTUAL_H);
-      const drawW = VIRTUAL_W * scale;
-      const drawH = VIRTUAL_H * scale;
-      const focalX = 10.5 * TILE; // archway & hero center
-      const focalY = 4.3 * TILE;
-      const targetScreenX = vw >= 900 ? vw * 0.69 : vw * 0.5;
-      const targetScreenY = vh * 0.44;
-      const ox = Math.min(0, Math.max(vw - drawW, targetScreenX - focalX * scale));
-      const oy = Math.min(0, Math.max(vh - drawH, targetScreenY - focalY * scale));
-
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sceneCanvas, Math.round(ox), Math.round(oy), Math.round(drawW), Math.round(drawH));
 
       raf = requestAnimationFrame(frame);
     };
 
     raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      unsubReady();
-    };
+    return () => cancelAnimationFrame(raf);
   }, []);
 
   return (
-    <canvas
-      ref={ref}
-      aria-hidden="true"
-      className="pixelated"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        pointerEvents: 'none',
-        zIndex: 0,
-      }}
-    />
+    <>
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'radial-gradient(ellipse at 68% 46%, #1b1824 0%, #0a090e 72%)',
+          zIndex: 0,
+        }}
+      />
+      <img
+        src={TITLE_BG_URL}
+        alt=""
+        aria-hidden="true"
+        className="title-bg-img"
+        onLoad={() => setLoaded(true)}
+        style={{ opacity: loaded ? 1 : 0 }}
+      />
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          pointerEvents: 'none',
+          zIndex: 0,
+        }}
+      />
+    </>
   );
 }
 
@@ -362,7 +217,7 @@ export function TitleScreen() {
         color: '#efe4cc',
       }}
     >
-      <TitleDioramaCanvas mode={selected} appearance={characterProfile} />
+      <TitleKeyArtBackdrop mode={selected} />
       <div className="title-scrim" aria-hidden="true" />
 
       <div className="title-layout">

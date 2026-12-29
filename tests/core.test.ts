@@ -332,6 +332,7 @@ describe('Core Engine & Locked Design Rules', () => {
     const portraitsDir = path.resolve('public/assets/portraits');
     expect(fs.existsSync(path.join(spritesDir, 'hero_outfits_masks.png'))).toBe(true);
     expect(fs.existsSync(path.join(portraitsDir, 'portrait_hero_masks.png'))).toBe(true);
+    expect(fs.existsSync(path.resolve('public/assets/ui/title_bg.jpg'))).toBe(true);
     for (const o of outfits) {
       for (const g of genders) {
         expect(fs.existsSync(path.join(spritesDir, `hero_${o}_${g}.png`))).toBe(true);

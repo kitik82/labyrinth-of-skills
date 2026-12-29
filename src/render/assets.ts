@@ -145,6 +145,7 @@ export class AssetBank {
     ]) {
       entries.push([p, `${ASSETS_BASE}assets/portraits/${p}.png`]);
     }
+    entries.push(['title_bg', `${ASSETS_BASE}assets/ui/title_bg.jpg`]);
 
     await Promise.all(
       entries.map(
