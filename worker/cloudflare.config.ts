@@ -1,10 +1,8 @@
 import { bindings, defineConfig, exports } from 'cf/config';
 import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
-// Replace <ACCOUNT_ID> and <DATABASE_ID> once D1 database is provisioned.
-// Deploy with: cf deploy (from worker/) or via the Cloudflare API.
 export default defineConfig({
-  accountId: '<ACCOUNT_ID>',
+  accountId: '5c7dce8b0976911fb5e593773b7efa12',
   worker: {
     name: 'labyrinth-of-skills-api',
     compatibilityDate: '2026-12-29',
@@ -22,7 +20,7 @@ export default defineConfig({
       MAX_ALLOWED_FLOOR: bindings.text('2'),
       DB: bindings.d1({
         name: 'labyrinth-of-skills-db',
-        id: '<DATABASE_ID>',
+        id: 'aa7cd19c-490d-4883-b8de-b09eda14dfa3',
       }),
       CHAT_ROOM: bindings.durableObject({
         worker: 'labyrinth-of-skills-api',
