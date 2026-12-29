@@ -321,6 +321,7 @@ export default function App() {
         {modal === 'chronicles' && <ChroniclesModal />}
         {modal === 'leaderboard' && <LeaderboardModal />}
         {modal === 'character' && <CharacterCreationModal />}
+        {modal === 'help' && <HelpModal />}
       </>
     );
   }

@@ -38,11 +38,39 @@ function spawnSoftEmber(torchIdx: 0 | 1, randomizeLife = false): SoftEmber {
   };
 }
 
-function TitleKeyArtBackdrop({ mode }: { mode: DifficultyId }) {
+function TitleKeyArtBackdrop({ mood }: { mood: 'ambient' | DifficultyId }) {
   const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const modeRef = useRef<DifficultyId>(mode);
-  modeRef.current = mode;
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  const moodRef = useRef<'ambient' | DifficultyId>(mood);
+  moodRef.current = mood;
+
+  useEffect(() => {
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, []);
+
+  // Subtle pointer parallax on desktop only (locked layer keeps flames & sparks aligned!)
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!layerRef.current || window.innerWidth < 900) return;
+      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+      layerRef.current.style.transform = `translate3d(${(-nx * 6).toFixed(1)}px, ${(-ny * 4).toFixed(1)}px, 0) scale(1.02)`;
+    };
+    const onResize = () => {
+      if (!layerRef.current) return;
+      if (window.innerWidth < 900) layerRef.current.style.transform = 'none';
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
 
   useEffect(() => {
     const c = canvasRef.current;
@@ -57,18 +85,20 @@ function TitleKeyArtBackdrop({ mode }: { mode: DifficultyId }) {
     let raf = 0;
     let last = performance.now();
     let t = 0;
-    let moodBlend = modeRef.current === 'true' ? 1 : 0;
+    let emberMix = 0;
 
-    // Map a normalized image coordinate (ix, iy) into viewport space matching object-fit: cover
+    // Matches CSS object-fit: cover + object-position on desktop (64% 50%) & mobile (69% 38%)
     const imgW = 1600;
     const imgH = 900;
     const toScreen = (vw: number, vh: number, ix: number, iy: number): [number, number] => {
       const scale = Math.max(vw / imgW, vh / imgH);
       const dw = imgW * scale;
       const dh = imgH * scale;
-      const anchorX = vw >= 900 ? 0.65 : 0.5;
+      const isDesktop = vw >= 900;
+      const anchorX = isDesktop ? 0.64 : 0.69;
+      const anchorY = isDesktop ? 0.5 : 0.38;
       const ox = (vw - dw) * anchorX;
-      const oy = (vh - dh) * 0.5;
+      const oy = (vh - dh) * anchorY;
       return [ox + ix * dw, oy + iy * dh];
     };
 
@@ -77,8 +107,8 @@ function TitleKeyArtBackdrop({ mode }: { mode: DifficultyId }) {
       last = now;
       t += dt;
 
-      const targetBlend = modeRef.current === 'true' ? 1 : 0;
-      moodBlend += (targetBlend - moodBlend) * Math.min(1, dt * 3.5);
+      const targetMix = moodRef.current === 'true' ? 1 : moodRef.current === 'normal' ? -1 : 0;
+      emberMix += (targetMix - emberMix) * Math.min(1, dt * 3.5);
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const vw = window.innerWidth;
@@ -92,10 +122,10 @@ function TitleKeyArtBackdrop({ mode }: { mode: DifficultyId }) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, vw, vh);
 
-      // Subtle warm torchlight breathing shimmer anchored directly on both painted torches
+      // Warm breathing torchlight anchored on both painted sconces
       ctx.globalCompositeOperation = 'screen';
-      const flickL = 0.08 + Math.sin(t * 5.2) * 0.025 + Math.sin(t * 11.3) * 0.014;
-      const flickR = 0.085 + Math.sin(t * 4.7 + 1.8) * 0.026 + Math.sin(t * 10.1 + 0.6) * 0.014;
+      const flickL = 0.085 + Math.sin(t * 5.2) * 0.025 + Math.sin(t * 11.3) * 0.014;
+      const flickR = 0.09 + Math.sin(t * 4.7 + 1.8) * 0.026 + Math.sin(t * 10.1 + 0.6) * 0.014;
 
       const drawWarmGlow = (ix: number, iy: number, radiusFactor: number, alpha: number) => {
         const [sx, sy] = toScreen(vw, vh, ix, iy);
@@ -113,22 +143,23 @@ function TitleKeyArtBackdrop({ mode }: { mode: DifficultyId }) {
       drawWarmGlow(0.472, 0.405, 0.19, flickL);
       drawWarmGlow(0.882, 0.385, 0.21, flickR);
 
-      // Very subtle difficulty mood haze rising from the dark descending stairwell
+      // Archway mist tint (slate mist by default / normal; muted embers on true)
       const [ax, ay] = toScreen(vw, vh, 0.695, 0.68);
-      const moodRad = Math.max(vw, vh) * 0.22;
-      const mr = Math.round(48 + (168 - 48) * moodBlend);
-      const mg = Math.round(136 + (48 - 136) * moodBlend);
-      const mb = Math.round(142 + (46 - 142) * moodBlend);
+      const moodRad = Math.max(vw, vh) * 0.23;
+      const trueT = Math.max(0, emberMix);
+      const r = Math.round(78 + (158 - 78) * trueT);
+      const g = Math.round(104 + (68 - 104) * trueT);
+      const b = Math.round(112 + (56 - 112) * trueT);
       const moodGrad = ctx.createRadialGradient(ax, ay, 8, ax, ay, moodRad);
-      moodGrad.addColorStop(0, `rgba(${mr}, ${mg}, ${mb}, 0.12)`);
-      moodGrad.addColorStop(0.6, `rgba(${mr}, ${mg}, ${mb}, 0.04)`);
+      moodGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.14)`);
+      moodGrad.addColorStop(0.6, `rgba(${r}, ${g}, ${b}, 0.05)`);
       moodGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = moodGrad;
       ctx.beginPath();
       ctx.arc(ax, ay, moodRad, 0, Math.PI * 2);
       ctx.fill();
 
-      // Gentle drifting embers rising from both painted torches
+      // Gentle drifting embers
       for (let i = 0; i < embers.length; i++) {
         const em = embers[i]!;
         em.life += dt;
@@ -165,27 +196,310 @@ function TitleKeyArtBackdrop({ mode }: { mode: DifficultyId }) {
           zIndex: 0,
         }}
       />
-      <img
-        src={TITLE_BG_URL}
-        alt=""
-        aria-hidden="true"
-        className="title-bg-img"
-        onLoad={() => setLoaded(true)}
-        style={{ opacity: loaded ? 1 : 0 }}
-      />
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          pointerEvents: 'none',
-          zIndex: 0,
-        }}
-      />
+      <div ref={layerRef} className="title-art-layer" aria-hidden="true">
+        <img
+          ref={imgRef}
+          src={TITLE_BG_URL}
+          alt=""
+          className="title-bg-img"
+          onLoad={() => setLoaded(true)}
+          style={{ opacity: loaded ? 1 : 0 }}
+        />
+        <canvas
+          ref={canvasRef}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none',
+          }}
+        />
+      </div>
     </>
+  );
+}
+
+interface NewRunModalProps {
+  selected: DifficultyId;
+  onSelect: (id: DifficultyId) => void;
+  onClose: () => void;
+}
+
+function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
+  const { characterProfile, hasSavedRun, savedRunDifficulty, savedRunTurn, startNewRun, setModal } =
+    useGameStore();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const isTrue = selected === 'true';
+  const ctaBg = isTrue
+    ? 'linear-gradient(180deg, #7a2926 0%, #481716 100%)'
+    : 'linear-gradient(180deg, #3c575e 0%, #223438 100%)';
+  const ctaBorder = isTrue ? '#b6473a' : '#789ca3';
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(6, 5, 10, 0.78)',
+        backdropFilter: 'blur(3px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 45,
+        padding: 18,
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="panel-stone font-ui"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-run-title"
+        data-testid="new-run-modal"
+        style={{
+          width: '100%',
+          maxWidth: 480,
+          padding: '22px 22px 20px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+        }}
+      >
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <h2
+            id="new-run-title"
+            style={{
+              margin: 0,
+              fontSize: 20,
+              fontWeight: 700,
+              letterSpacing: '0.12em',
+              textTransform: 'uppercase',
+              color: '#f2e4c7',
+            }}
+          >
+            Новый спуск
+          </h2>
+          <button
+            type="button"
+            aria-label="Закрыть"
+            onClick={onClose}
+            style={{
+              width: 34,
+              height: 34,
+              border: '1px solid #4c4138',
+              background: 'rgba(14, 12, 18, 0.8)',
+              color: '#c6b79c',
+              borderRadius: 2,
+              cursor: 'pointer',
+              fontSize: 16,
+              lineHeight: 1,
+            }}
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Clickable Hero Row */}
+        <button
+          type="button"
+          className="title-newrun-hero"
+          data-testid="btn-newrun-character"
+          onClick={() => setModal('character')}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+            <HeroPortraitCanvas appearance={characterProfile} size={46} borderColor="#786244" />
+            <div style={{ minWidth: 0 }}>
+              <div
+                data-testid="title-char-name"
+                style={{
+                  fontSize: 16.5,
+                  fontWeight: 600,
+                  color: '#f5ebd6',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {characterProfile.name}
+              </div>
+              <div style={{ fontSize: 13, color: '#a99a84', marginTop: 2 }}>
+                {characterProfile.gender === 'female' ? 'Женский' : 'Мужской'} ·{' '}
+                {getOutfitLabel(characterProfile.outfit)}
+              </div>
+            </div>
+          </div>
+          <span
+            style={{
+              fontSize: 12.5,
+              fontWeight: 600,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              color: '#d4a259',
+              flexShrink: 0,
+            }}
+          >
+            Изменить
+          </span>
+        </button>
+
+        {/* Difficulty Radio Group */}
+        <div>
+          <div
+            style={{
+              fontSize: 11.5,
+              fontWeight: 600,
+              letterSpacing: '0.16em',
+              textTransform: 'uppercase',
+              color: '#9e907c',
+              marginBottom: 8,
+            }}
+          >
+            Выбор пути
+          </div>
+          <div
+            className="title-diff-grid"
+            role="radiogroup"
+            aria-label="Сложность"
+            aria-describedby="new-run-diff-desc"
+          >
+            {(['normal', 'true'] as DifficultyId[]).map((id) => {
+              const d = DIFFICULTIES[id];
+              const active = selected === id;
+              const borderColor = active ? (id === 'true' ? '#b6473a' : '#789ca3') : undefined;
+              const bg = active
+                ? id === 'true'
+                  ? 'rgba(122, 41, 38, 0.24)'
+                  : 'rgba(77, 105, 111, 0.26)'
+                : undefined;
+              const subColor = active ? (id === 'true' ? '#d68878' : '#a6c2c6') : '#8f816d';
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-testid={`diff-${id}`}
+                  className="title-diff-card"
+                  onClick={() => onSelect(id)}
+                  style={{ borderColor, background: bg, color: active ? '#f5e8cc' : undefined }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      fontSize: 15.5,
+                      fontWeight: 600,
+                      letterSpacing: '0.04em',
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        display: 'inline-block',
+                        width: 7,
+                        height: 7,
+                        transform: 'rotate(45deg)',
+                        background: active ? (id === 'true' ? '#d68878' : '#a6c2c6') : 'transparent',
+                        border: `1px solid ${active ? (id === 'true' ? '#d68878' : '#a6c2c6') : '#6d6050'}`,
+                      }}
+                    />
+                    {d.name}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: subColor, marginTop: 4 }}>{d.subtitle}</div>
+                </button>
+              );
+            })}
+          </div>
+          <p
+            id="new-run-diff-desc"
+            style={{
+              margin: '10px 0 0',
+              fontSize: 14,
+              lineHeight: 1.5,
+              color: '#d4c6ae',
+            }}
+          >
+            {DIFFICULTIES[selected].description}
+          </p>
+        </div>
+
+        {/* Save Overwrite Warning */}
+        {hasSavedRun && (
+          <div
+            role="alert"
+            style={{
+              padding: '9px 12px',
+              background: 'rgba(122, 41, 38, 0.2)',
+              border: '1px solid rgba(182, 71, 58, 0.55)',
+              borderRadius: 2,
+              fontSize: 13,
+              lineHeight: 1.45,
+              color: '#e6b2a6',
+            }}
+          >
+            Текущий спуск ({savedRunDifficulty === 'true' ? 'Настоящая' : 'Обычная'}, ход{' '}
+            {savedRunTurn}) будет перезаписан.
+          </div>
+        )}
+
+        {/* Footer Actions */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 2 }}>
+          <button
+            type="button"
+            className="btn-stone font-ui"
+            onClick={onClose}
+            style={{
+              padding: '10px 16px',
+              fontSize: 13.5,
+              fontWeight: 600,
+              letterSpacing: '0.06em',
+              cursor: 'pointer',
+            }}
+          >
+            Назад
+          </button>
+          <button
+            type="button"
+            data-testid="btn-start-game"
+            onClick={() => {
+              onClose();
+              void startNewRun(selected);
+            }}
+            style={{
+              padding: '10px 20px',
+              fontSize: 14,
+              fontWeight: 700,
+              letterSpacing: '0.09em',
+              textTransform: 'uppercase',
+              background: ctaBg,
+              border: `1px solid ${ctaBorder}`,
+              borderRadius: 2,
+              color: '#f7ecd4',
+              cursor: 'pointer',
+              boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
+            }}
+          >
+            {hasSavedRun ? 'Перезаписать и начать' : 'Начать спуск'}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -196,15 +510,19 @@ export function TitleScreen() {
     hasSavedRun,
     savedRunDifficulty,
     savedRunTurn,
-    startNewRun,
     continueSavedRun,
+    modal,
     setModal,
   } = useGameStore();
-  const [selected, setSelected] = useState<DifficultyId>('true');
+  const [selected, setSelected] = useState<DifficultyId>('normal');
+  const [newRunOpen, setNewRunOpen] = useState(false);
 
-  const isTrue = selected === 'true';
-  const accentBorder = isTrue ? '#9e2b36' : '#2d8a8e';
-  const accentText = isTrue ? '#e6a59e' : '#8fdcd6';
+  const mood: 'ambient' | DifficultyId = newRunOpen ? selected : 'ambient';
+  const navPointer = (
+    <span className="title-nav-pointer" aria-hidden="true">
+      ◆
+    </span>
+  );
 
   return (
     <div
@@ -217,363 +535,182 @@ export function TitleScreen() {
         color: '#efe4cc',
       }}
     >
-      <TitleKeyArtBackdrop mode={selected} />
+      <TitleKeyArtBackdrop mood={mood} />
       <div className="title-scrim" aria-hidden="true" />
 
+      {/* Top-right compact help button */}
+      <div className="title-corner-actions">
+        <button
+          type="button"
+          className="title-icon-btn"
+          data-testid="btn-title-help"
+          aria-label="Управление и справка"
+          title="Управление и справка"
+          onClick={() => setModal('help')}
+        >
+          ?
+        </button>
+      </div>
+
       <div className="title-layout">
-        <div className="title-column title-fade-in">
-          {/* 1. Masthead */}
+        <div className="title-column">
+          {/* 1. Emblem & Single Atmospheric Epigraph */}
           <header>
-            <div
-              className="font-display"
-              style={{
-                fontSize: 12,
-                fontWeight: 400,
-                letterSpacing: '0.2em',
-                color: '#b89458',
-                marginBottom: 8,
-                textShadow: '0 2px 10px rgba(0, 0, 0, 0.92)',
-              }}
-            >
-              ◆ СТО ЭТАЖЕЙ · ОДИН ПУТЬ ВНИЗ
-            </div>
             <h1 className="title-wordmark">
-              Лабиринт
-              <br />
-              Навыков
+              <span className="title-wordmark-top">Лабиринт</span>
+              <span className="title-wordmark-bottom">Навыков</span>
             </h1>
             <svg
               aria-hidden="true"
-              viewBox="0 0 280 14"
-              width="280"
-              height="14"
-              style={{ display: 'block', maxWidth: '100%', marginTop: 12, marginBottom: 10 }}
+              className="title-rule-svg title-rule-desktop"
+              viewBox="0 0 360 12"
             >
               <defs>
-                <linearGradient id="titleRuleGrad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#c89a4d" stopOpacity="0.95" />
-                  <stop offset="65%" stopColor="#8c6a36" stopOpacity="0.45" />
-                  <stop offset="100%" stopColor="#8c6a36" stopOpacity="0" />
+                <linearGradient id="titleRuleGradL" x1="0" y1="0" x2="360" y2="0" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#d4a259" stopOpacity="0.92" />
+                  <stop offset="68%" stopColor="#6d5232" stopOpacity="0.42" />
+                  <stop offset="100%" stopColor="#6d5232" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              <line x1="0" y1="7" x2="54" y2="7" stroke="#c89a4d" strokeWidth="1" strokeOpacity="0.85" />
-              <polygon points="64,2 70,7 64,12 58,7" fill="none" stroke="#e0b868" strokeWidth="1.1" />
-              <polygon points="64,5 66.5,7 64,9 61.5,7" fill="#e0b868" />
-              <line x1="74" y1="7" x2="280" y2="7" stroke="url(#titleRuleGrad)" strokeWidth="1" />
+              <line x1="0" y1="6" x2="360" y2="6" stroke="url(#titleRuleGradL)" strokeWidth="1.2" />
+              <polygon points="8,2 12,6 8,10 4,6" fill="#d4a259" />
+            </svg>
+            <svg
+              aria-hidden="true"
+              className="title-rule-svg title-rule-mobile"
+              viewBox="0 0 280 12"
+            >
+              <defs>
+                <linearGradient id="titleRuleGradC" x1="0" y1="0" x2="280" y2="0" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#6d5232" stopOpacity="0" />
+                  <stop offset="35%" stopColor="#d4a259" stopOpacity="0.72" />
+                  <stop offset="50%" stopColor="#e4bc72" stopOpacity="0.95" />
+                  <stop offset="65%" stopColor="#d4a259" stopOpacity="0.72" />
+                  <stop offset="100%" stopColor="#6d5232" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <line x1="0" y1="6" x2="280" y2="6" stroke="url(#titleRuleGradC)" strokeWidth="1.2" />
+              <polygon points="140,2 144,6 140,10 136,6" fill="#d4a259" />
             </svg>
             <p
               className="font-lore"
               style={{
-                fontSize: 16,
-                fontStyle: 'normal',
-                lineHeight: 1.48,
-                color: '#d4c3a4',
                 margin: 0,
-                textShadow: '0 2px 10px rgba(0, 0, 0, 0.92)',
+                fontSize: 19,
+                lineHeight: 1.35,
+                letterSpacing: '0.02em',
+                color: '#baa98e',
+                textShadow: '0 2px 12px rgba(0, 0, 0, 0.94)',
               }}
             >
               Тьма испытывает тело, разум и волю.
             </p>
           </header>
 
-          {/* 2. Forged Character Plaque */}
-          <div
-            className="title-plaque"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              padding: '11px 13px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-              <HeroPortraitCanvas appearance={characterProfile} size={50} borderColor="#8c6d42" />
-              <div style={{ minWidth: 0 }}>
-                <div
-                  className="font-display"
-                  data-testid="title-char-name"
-                  style={{
-                    fontSize: 19,
-                    color: '#f7ecd0',
-                    lineHeight: 1.12,
-                    letterSpacing: '0.04em',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {characterProfile.name}
-                </div>
-                <div
-                  className="font-lore"
-                  style={{ fontSize: 13.5, fontStyle: 'normal', color: '#b4a38a', marginTop: 2 }}
-                >
-                  {characterProfile.gender === 'female' ? 'Женский' : 'Мужской'} ·{' '}
-                  {getOutfitLabel(characterProfile.outfit)}
-                </div>
-              </div>
-            </div>
-            <button
-              className="title-btn-iron"
-              data-testid="btn-character"
-              onClick={() => setModal('character')}
-              style={{
-                padding: '7px 14px',
-                fontSize: 13,
-                cursor: 'pointer',
-                flexShrink: 0,
-              }}
-            >
-              Облик
-            </button>
-          </div>
-
-          {/* 3. Forged Segmented Difficulty Selector */}
-          <div>
-            <div className="title-diff-segment" role="group" aria-label="Сложность">
-              {(['normal', 'true'] as DifficultyId[]).map((id) => {
-                const d = DIFFICULTIES[id];
-                const active = selected === id;
-                const activeBg =
-                  id === 'true'
-                    ? 'linear-gradient(180deg, rgba(118, 26, 36, 0.72) 0%, rgba(42, 12, 17, 0.94) 100%)'
-                    : 'linear-gradient(180deg, rgba(24, 84, 92, 0.64) 0%, rgba(12, 34, 40, 0.94) 100%)';
-                const activeShadow =
-                  id === 'true'
-                    ? 'inset 0 -2px 0 #d49a4a, inset 0 1px 0 rgba(255, 224, 190, 0.16)'
-                    : 'inset 0 -2px 0 #4abfb9, inset 0 1px 0 rgba(196, 250, 244, 0.16)';
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-testid={`diff-${id}`}
-                    aria-pressed={active}
-                    className="title-diff-tab"
-                    onClick={() => setSelected(id)}
-                    style={{
-                      background: active ? activeBg : undefined,
-                      boxShadow: active ? activeShadow : undefined,
-                      color: active ? '#f7ecd4' : undefined,
-                    }}
-                  >
-                    <div
-                      className="font-display"
-                      style={{
-                        fontSize: 19,
-                        lineHeight: 1.08,
-                        letterSpacing: '0.04em',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      {active && (
-                        <span
-                          aria-hidden="true"
-                          style={{
-                            fontSize: 9,
-                            color: id === 'true' ? '#e5b869' : '#7cf0e4',
-                          }}
-                        >
-                          ◆
-                        </span>
-                      )}
-                      {d.name}
-                    </div>
-                    <div
-                      className="font-lore"
-                      style={{
-                        fontSize: 12.5,
-                        fontStyle: 'normal',
-                        marginTop: 3,
-                        color: active
-                          ? id === 'true'
-                            ? '#e8aa9c'
-                            : '#91e3dd'
-                          : '#8f8371',
-                      }}
-                    >
-                      {d.subtitle}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            <div
-              className="font-lore"
-              style={{
-                marginTop: 8,
-                padding: '10px 13px',
-                fontSize: 14,
-                lineHeight: 1.48,
-                color: '#d2c2a7',
-                background: 'linear-gradient(90deg, rgba(16, 13, 20, 0.84) 0%, rgba(12, 10, 16, 0.66) 100%)',
-                borderLeft: `2px solid ${accentBorder}`,
-                borderTop: '1px solid rgba(90, 76, 59, 0.35)',
-                borderBottom: '1px solid rgba(90, 76, 59, 0.25)',
-                borderRadius: '0 1px 1px 0',
-                transition: 'border-color 180ms ease',
-              }}
-            >
-              {DIFFICULTIES[selected].description}
-            </div>
-          </div>
-
-          {/* 4. Action Buttons */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {/* 2. Frameless Vertical Game Menu */}
+          <nav className="title-nav" aria-label="Главное меню">
             {hasSavedRun ? (
               <>
                 <button
                   type="button"
-                  className="title-cta-primary"
                   data-testid="btn-continue-run"
+                  className="title-nav-item title-nav-item--primary"
+                  style={{ animationDelay: '120ms' }}
                   onClick={() => void continueSavedRun()}
-                  style={{
-                    width: '100%',
-                    padding: '14px 20px',
-                    fontSize: 17.5,
-                    fontWeight: 400,
-                    letterSpacing: '0.08em',
-                    textTransform: 'uppercase',
-                    background: 'linear-gradient(180deg, #86202e 0%, #4b1019 100%)',
-                    border: '1px solid #c99a4a',
-                    color: '#fff4d6',
-                  }}
                 >
-                  <span style={{ opacity: 0.72, fontSize: 10, marginRight: 9, verticalAlign: 'middle' }}>◆</span>
-                  Продолжить спуск
-                  <span style={{ opacity: 0.72, fontSize: 10, marginLeft: 9, verticalAlign: 'middle' }}>◆</span>
-                  <span
-                    className="font-lore"
-                    style={{
-                      display: 'block',
-                      fontSize: 12.5,
-                      fontStyle: 'normal',
-                      fontWeight: 500,
-                      letterSpacing: '0.03em',
-                      color: '#ead4af',
-                      marginTop: 2,
-                    }}
-                  >
-                    {savedRunDifficulty === 'true' ? 'Настоящая' : 'Обычная'} · ход {savedRunTurn}
+                  {navPointer}
+                  <span>
+                    Продолжить спуск
+                    <span
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        fontWeight: 400,
+                        letterSpacing: '0.06em',
+                        textTransform: 'none',
+                        color: '#b8a88c',
+                        marginTop: 2,
+                      }}
+                    >
+                      {characterProfile.name} ·{' '}
+                      {savedRunDifficulty === 'true' ? 'Настоящая' : 'Обычная'} · ход {savedRunTurn}
+                    </span>
                   </span>
                 </button>
                 <button
                   type="button"
-                  className="title-btn-iron"
-                  data-testid="btn-start-game"
-                  onClick={() => void startNewRun(selected)}
-                  style={{
-                    width: '100%',
-                    padding: '11px 18px',
-                    fontSize: 14,
-                    letterSpacing: '0.1em',
-                    cursor: 'pointer',
-                  }}
+                  data-testid="btn-new-run"
+                  className="title-nav-item"
+                  style={{ animationDelay: '180ms' }}
+                  onClick={() => setNewRunOpen(true)}
                 >
-                  Начать новый спуск
+                  {navPointer}
+                  <span>Новый спуск</span>
                 </button>
               </>
             ) : (
               <button
                 type="button"
-                className="title-cta-primary"
-                data-testid="btn-start-game"
-                onClick={() => void startNewRun(selected)}
-                style={{
-                  width: '100%',
-                  padding: '15px 22px',
-                  fontSize: 18,
-                  fontWeight: 400,
-                  letterSpacing: '0.09em',
-                  textTransform: 'uppercase',
-                  background: isTrue
-                    ? 'linear-gradient(180deg, #86202e 0%, #4b1019 100%)'
-                    : 'linear-gradient(180deg, #1f747e 0%, #103d43 100%)',
-                  border: `1px solid ${isTrue ? '#c99a4a' : '#5ac0be'}`,
-                  color: '#fff4d6',
-                }}
+                data-testid="btn-open-new-run"
+                className="title-nav-item title-nav-item--primary"
+                style={{ animationDelay: '120ms' }}
+                onClick={() => setNewRunOpen(true)}
               >
-                <span style={{ opacity: 0.72, fontSize: 10, marginRight: 9, verticalAlign: 'middle' }}>◆</span>
-                Войти в лабиринт
-                <span style={{ opacity: 0.72, fontSize: 10, marginLeft: 9, verticalAlign: 'middle' }}>◆</span>
+                {navPointer}
+                <span>Войти в лабиринт</span>
               </button>
             )}
-          </div>
 
-          {/* 5. Quiet Engraved Footer Ledger */}
-          <footer
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              flexWrap: 'wrap',
-              paddingTop: 12,
-              borderTop: '1px solid rgba(184, 140, 66, 0.28)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-              <button
-                type="button"
-                data-testid="btn-chronicles"
-                onClick={() => setModal('chronicles')}
-                className="font-display"
-                style={{
-                  background: 'none',
-                  border: 0,
-                  padding: 0,
-                  fontSize: 13.5,
-                  fontWeight: 500,
-                  letterSpacing: '0.04em',
-                  color: accentText,
-                  cursor: 'pointer',
-                  textDecoration: 'underline',
-                  textUnderlineOffset: 3,
-                  textDecorationColor: 'rgba(203, 187, 160, 0.34)',
-                }}
-              >
-                Хроники Лабиринта
-              </button>
-              <span style={{ color: '#826b48', fontSize: 9 }} aria-hidden="true">◆</span>
-              <button
-                type="button"
-                data-testid="btn-leaderboard"
-                onClick={() => setModal('leaderboard')}
-                className="font-display"
-                style={{
-                  background: 'none',
-                  border: 0,
-                  padding: 0,
-                  fontSize: 13.5,
-                  fontWeight: 500,
-                  letterSpacing: '0.04em',
-                  color: '#f2c968',
-                  cursor: 'pointer',
-                  textDecoration: 'underline',
-                  textUnderlineOffset: 3,
-                  textDecorationColor: 'rgba(242, 201, 104, 0.36)',
-                }}
-              >
-                Лидерборд
-              </button>
-            </div>
-            <div
-              className="font-ui"
-              style={{
-                fontSize: 12.5,
-                color: '#a99b84',
-                fontVariantNumeric: 'tabular-nums',
-                letterSpacing: '0.02em',
-              }}
+            <button
+              type="button"
+              data-testid="btn-character"
+              className="title-nav-item"
+              style={{ animationDelay: '240ms' }}
+              onClick={() => setModal('character')}
             >
+              {navPointer}
+              <span>Облик</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-chronicles"
+              className="title-nav-item"
+              style={{ animationDelay: '300ms' }}
+              onClick={() => setModal('chronicles')}
+            >
+              {navPointer}
+              <span>Хроники</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-leaderboard"
+              className="title-nav-item"
+              style={{ animationDelay: '360ms' }}
+              onClick={() => setModal('leaderboard')}
+            >
+              {navPointer}
+              <span>Лидерборд</span>
+            </button>
+          </nav>
+
+          {/* Quiet record corner (hidden for brand-new players with 0 attempts) */}
+          {chronicles.totalAttempts > 0 && (
+            <div className="title-stat-corner">
               Попыток {chronicles.totalAttempts} · Смертей {chronicles.totalDeaths} · Этаж{' '}
               {chronicles.maxFloorReached || '—'}
             </div>
-          </footer>
+          )}
         </div>
       </div>
+
+      {/* Step 2 Modal ("Новый спуск") — stays mounted while editing Character Appearance */}
+      {newRunOpen && modal === 'none' && (
+        <NewRunModal
+          selected={selected}
+          onSelect={setSelected}
+          onClose={() => setNewRunOpen(false)}
+        />
+      )}
     </div>
   );
 }
