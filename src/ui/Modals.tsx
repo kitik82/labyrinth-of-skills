@@ -3,10 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ITEMS } from '../content/items.ts';
 import { DORMANT_FLOOR1_SKILL_IDS, SKILLS, TITLES } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
-import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL } from '../core/combat/stats.ts';
+import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL, getActiveWeapon } from '../core/combat/stats.ts';
 import { getDialogueNodeFiltered } from '../core/engine/engine.ts';
 import { useGameStore } from '../store/gameStore.ts';
-import { HeroPortraitCanvas } from './CharacterCreationModal.tsx';
+import { HeroPortraitCanvas, HeroSpritePreview } from './CharacterCreationModal.tsx';
 import { SkillIcon } from './SkillIcon.tsx';
 import type { GameState } from '../core/types/index.ts';
 
@@ -50,8 +50,52 @@ export function InventoryModal({ game }: { game: GameState }) {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1.05fr 1.55fr', gap: 16 }}>
-          {/* Left: Equipment + Attack Breakdown (Iyrak!) */}
+          {/* Left: Live Paper-Doll + Equipment + Attack Breakdown (Iyrak!) */}
           <div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                padding: 10,
+                marginBottom: 10,
+                background: '#14121a',
+                border: '1px solid #5c524a',
+                borderRadius: 3,
+              }}
+            >
+              <HeroSpritePreview
+                appearance={p.appearance}
+                width={98}
+                height={118}
+                gear={{
+                  armorId: p.equipment.armor?.itemId ?? null,
+                  wristGuardId: p.equipment.wristGuard?.itemId ?? null,
+                  glovesId: p.equipment.gloves?.itemId ?? null,
+                  activeWeaponId: getActiveWeapon(p)?.itemId ?? null,
+                  secondaryWeaponId:
+                    (p.activeWeaponSet === 'main' ? p.equipment.beltQuick?.itemId : p.equipment.mainHand?.itemId) ?? null,
+                  offHandId: p.equipment.offHand?.itemId ?? null,
+                }}
+              />
+              <div style={{ minWidth: 0 }}>
+                <div className="font-display" style={{ fontSize: 17, color: '#f7d469', marginBottom: 4 }}>
+                  {p.name}
+                </div>
+                <div className="font-ui" style={{ fontSize: 12, color: '#cbbba0', marginBottom: 3 }}>
+                  {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • Ур. {p.level}
+                </div>
+                <div className="font-ui" style={{ fontSize: 12, color: '#efe4cc', marginBottom: 2 }}>
+                  Рука: {getActiveWeapon(p) ? ITEMS[getActiveWeapon(p)!.itemId]?.name : 'Кулаки'}
+                </div>
+                <div className="font-ui" style={{ fontSize: 12, color: '#efe4cc', marginBottom: 2 }}>
+                  Броня: {p.equipment.armor ? ITEMS[p.equipment.armor.itemId]?.name : 'Без брони'}
+                </div>
+                <div className="font-ui" style={{ fontSize: 12, color: '#84f0e6' }}>
+                  АТК {d.attackPower} • ЗАЩ {d.defense}
+                </div>
+              </div>
+            </div>
             <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>
               НАДЕТАЯ ЭКИПИРОВКА
             </div>
@@ -528,7 +572,12 @@ export function StatusModal({ game }: { game: GameState }) {
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 12, padding: 12, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <HeroPortraitCanvas appearance={p.appearance} size={64} borderColor="#d4932a" />
+            <HeroPortraitCanvas
+              appearance={p.appearance}
+              size={64}
+              borderColor="#d4932a"
+              armorId={p.equipment.armor?.itemId ?? null}
+            />
             <div>
               <div className="font-display" style={{ fontSize: 20, color: '#fff4d0' }}>{p.name}</div>
               <div style={{ fontSize: 13, color: '#b8ab95' }}>

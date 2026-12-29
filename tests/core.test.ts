@@ -285,20 +285,43 @@ describe('Core Engine & Locked Design Rules', () => {
     const defState = createNewGame('true', 21, 1);
     expect(defState.player.name).toBe(DEFAULT_APPEARANCE.name);
     expect(defState.player.appearance).toEqual(DEFAULT_APPEARANCE);
+    expect(DEFAULT_APPEARANCE.eyeColor).toBeDefined();
+    expect(DEFAULT_APPEARANCE.tunicColor).toBeDefined();
+    expect(DEFAULT_APPEARANCE.facialFeature).toBe('none');
+
+    // Legacy appearance without new optional fields fills defaults cleanly
+    const legacy = {
+      name: 'Странник',
+      gender: 'male' as const,
+      hairStyle: 'short' as const,
+      hairColor: '#291c15',
+      cloakColor: '#373a42',
+      skinTone: '#c99672',
+    };
+    const legacyState = createNewGame('normal', 23, 1, legacy);
+    expect(legacyState.player.appearance.eyeColor).toBe(DEFAULT_APPEARANCE.eyeColor);
+    expect(legacyState.player.appearance.tunicColor).toBe(DEFAULT_APPEARANCE.tunicColor);
+    expect(legacyState.player.appearance.facialFeature).toBe('none');
 
     const custom = {
       name: '  Кайра  ',
       gender: 'female' as const,
-      hairStyle: 'long' as const,
+      hairStyle: 'braid' as const,
       hairColor: '#94583c',
       cloakColor: '#731424',
       skinTone: '#e3bfa1',
+      eyeColor: '#5c8a47',
+      tunicColor: '#2c3b52',
+      facialFeature: 'war_paint' as const,
     };
     const customState = createNewGame('normal', 22, 1, custom);
     expect(customState.player.name).toBe('Кайра');
     expect(customState.player.appearance.gender).toBe('female');
-    expect(customState.player.appearance.hairStyle).toBe('long');
+    expect(customState.player.appearance.hairStyle).toBe('braid');
     expect(customState.player.appearance.cloakColor).toBe('#731424');
+    expect(customState.player.appearance.eyeColor).toBe('#5c8a47');
+    expect(customState.player.appearance.tunicColor).toBe('#2c3b52');
+    expect(customState.player.appearance.facialFeature).toBe('war_paint');
   });
 
   it('triggers snare_trap (bleeding + snared), and next move wrenches free without moving', () => {

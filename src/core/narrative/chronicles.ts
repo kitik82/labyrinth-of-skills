@@ -15,6 +15,9 @@ export const DEFAULT_APPEARANCE: CharacterAppearance = {
   hairColor: '#291c15',
   cloakColor: '#373a42',
   skinTone: '#c99672',
+  eyeColor: '#7a8594',
+  tunicColor: '#4a3222',
+  facialFeature: 'none',
 };
 
 export function createEmptyChronicles(): ChroniclesStats {
@@ -116,16 +119,22 @@ export async function saveChronicles(stats: ChroniclesStats): Promise<void> {
 export async function loadCharacterProfile(): Promise<CharacterAppearance> {
   const saved = await idbGet<Partial<CharacterAppearance>>(CHARACTER_KEY);
   if (!saved) return { ...DEFAULT_APPEARANCE };
+  const validHair = ['hood', 'short', 'long', 'braid', 'shaved', 'scar'] as const;
+  const validFeature = ['none', 'stubble', 'beard', 'scar', 'war_paint', 'eyepatch'] as const;
   return {
     name: typeof saved.name === 'string' && saved.name.trim() ? saved.name.trim() : DEFAULT_APPEARANCE.name,
     gender: saved.gender === 'female' ? 'female' : 'male',
-    hairStyle:
-      saved.hairStyle === 'short' || saved.hairStyle === 'long' || saved.hairStyle === 'scar' || saved.hairStyle === 'hood'
-        ? saved.hairStyle
-        : DEFAULT_APPEARANCE.hairStyle,
+    hairStyle: validHair.includes(saved.hairStyle as (typeof validHair)[number])
+      ? (saved.hairStyle as CharacterAppearance['hairStyle'])
+      : DEFAULT_APPEARANCE.hairStyle,
     hairColor: typeof saved.hairColor === 'string' ? saved.hairColor : DEFAULT_APPEARANCE.hairColor,
     cloakColor: typeof saved.cloakColor === 'string' ? saved.cloakColor : DEFAULT_APPEARANCE.cloakColor,
     skinTone: typeof saved.skinTone === 'string' ? saved.skinTone : DEFAULT_APPEARANCE.skinTone,
+    eyeColor: typeof saved.eyeColor === 'string' ? saved.eyeColor : DEFAULT_APPEARANCE.eyeColor,
+    tunicColor: typeof saved.tunicColor === 'string' ? saved.tunicColor : DEFAULT_APPEARANCE.tunicColor,
+    facialFeature: validFeature.includes(saved.facialFeature as (typeof validFeature)[number])
+      ? (saved.facialFeature as CharacterAppearance['facialFeature'])
+      : DEFAULT_APPEARANCE.facialFeature,
   };
 }
 

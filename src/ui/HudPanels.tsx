@@ -68,6 +68,7 @@ export function BodyHud({ game }: { game: GameState }) {
             appearance={p.appearance}
             size={58}
             borderColor={p.hp <= 25 ? '#eb3b49' : '#261e18'}
+            armorId={p.equipment.armor?.itemId ?? null}
           />
         </div>
         {/* Sculpted 6-Zone Anatomical Silhouette */}

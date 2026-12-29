@@ -4,7 +4,7 @@ import type { GameEvent, GameState, TileKind } from '../core/types/index.ts';
 import { getActiveWeapon } from '../core/combat/stats.ts';
 import { hasStatus } from '../core/combat/statuses.ts';
 import { assets } from './assets.ts';
-import { drawHeroMapSprite } from './heroSprite.ts';
+import { drawHeroMapSprite, type HeroGearVisual } from './heroSprite.ts';
 
 interface FloatingText {
   x: number;
@@ -1664,9 +1664,51 @@ export class GameRenderer {
     ctx.translate(0, -46 * s);
     ctx.imageSmoothingEnabled = false;
 
+    // Holstered secondary weapon slung diagonally across hero's back
+    const secondary =
+      state.player.activeWeaponSet === 'main'
+        ? state.player.equipment.beltQuick
+        : state.player.equipment.mainHand;
+    if (secondary && !flashing) {
+      const secKind = resolveWeaponVisual(secondary.itemId);
+      const secSpec = WEAPON_SPECS[secKind];
+      const secImg = assets.get(secSpec.assetKey);
+      if (secImg) {
+        const backBob = walking ? -pVis.hop * 0.6 * s : 0;
+        ctx.save();
+        ctx.translate(-2 * s, 21 * s + backBob);
+        ctx.rotate(-0.62);
+        ctx.drawImage(
+          secImg,
+          -secSpec.gripX * s * 0.9,
+          -secSpec.gripY * s * 0.9,
+          secImg.width * s * 0.9,
+          secImg.height * s * 0.9
+        );
+        ctx.restore();
+      }
+    }
+
+    const heroGear: HeroGearVisual = {
+      armorId: state.player.equipment.armor?.itemId ?? null,
+      wristGuardId: state.player.equipment.wristGuard?.itemId ?? null,
+      glovesId: state.player.equipment.gloves?.itemId ?? null,
+    };
+
     // Hero body drawn centered at local x = -16..+16
     if (state.player.appearance) {
-      drawHeroMapSprite(ctx, state.player.appearance, -16 * s, 0, 32 * s, 48 * s, flashing, this.heroWalkPhase, walking);
+      drawHeroMapSprite(
+        ctx,
+        state.player.appearance,
+        -16 * s,
+        0,
+        32 * s,
+        48 * s,
+        flashing,
+        this.heroWalkPhase,
+        walking,
+        heroGear
+      );
     } else {
       const img = assets.get(flashing ? 'hero_body_flash' : 'hero_body');
       if (img) ctx.drawImage(img, -16 * s, 0, 32 * s, 48 * s);

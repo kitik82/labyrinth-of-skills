@@ -407,13 +407,19 @@ export interface ActionTelemetry {
   intActions: number;
 }
 
+export type HairStyleId = 'hood' | 'short' | 'long' | 'braid' | 'shaved' | 'scar';
+export type FacialFeatureId = 'none' | 'stubble' | 'beard' | 'scar' | 'war_paint' | 'eyepatch';
+
 export interface CharacterAppearance {
   name: string;
   gender: 'male' | 'female';
-  hairStyle: 'hood' | 'short' | 'long' | 'scar';
+  hairStyle: HairStyleId;
   hairColor: string;
   cloakColor: string;
   skinTone: string;
+  eyeColor?: string;
+  tunicColor?: string;
+  facialFeature?: FacialFeatureId;
 }
 
 export interface PlayerState {
