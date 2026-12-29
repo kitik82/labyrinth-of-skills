@@ -15,6 +15,11 @@ import {
   isDefaultNickname,
   upsertLeaderboardEntry,
 } from '../src/core/narrative/leaderboard.ts';
+import {
+  isOnlineApiConfigured,
+  mergeChatMessage,
+  sanitizeChatHistory,
+} from '../src/core/narrative/onlineApi.ts';
 import { unlockSkill } from '../src/core/progression/skillEngine.ts';
 import { isReachable, findPlayerPath, traceLineOfSight } from '../src/core/world/pathfinding.ts';
 import { addOrRefreshStatus, hasStatus } from '../src/core/combat/statuses.ts';
@@ -887,5 +892,24 @@ describe('Core Engine & Locked Design Rules', () => {
     expect(rat.x).toBe(boundary!.rx);
     expect(rat.y).toBe(boundary!.ry);
     expect(rat.hp).toBeLessThan(40);
+  });
+
+  it('sanitizes and deduplicates remote chat history and defaults to local mode without VITE_API_URL', () => {
+    expect(isOnlineApiConfigured()).toBe(false);
+    const cleaned = sanitizeChatHistory([
+      { id: 2, author: '  Айн  ', text: 'Привет!', day: 1, turn: 5, createdAt: 200 },
+      { id: 1, author: '', text: '  Первый  ', day: 0, turn: -2 },
+      { id: 2, author: 'Dup', text: 'Дубликат', day: 1, turn: 6 },
+      { id: 3, author: 'Empty', text: '   ' },
+      null,
+    ]);
+    expect(cleaned.map((m) => m.id)).toEqual([1, 2]);
+    expect(cleaned[0]?.author).toBe('Искатель');
+    expect(cleaned[0]?.day).toBe(1);
+    expect(cleaned[0]?.turn).toBe(0);
+
+    const merged = mergeChatMessage(cleaned, { id: 3, author: 'Боб', text: 'Как дела?', day: 2, turn: 10 });
+    expect(merged.map((m) => m.id)).toEqual([1, 2, 3]);
+    expect(mergeChatMessage(merged, merged[1]!).length).toBe(3);
   });
 });

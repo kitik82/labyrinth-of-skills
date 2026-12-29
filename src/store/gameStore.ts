@@ -23,8 +23,17 @@ import {
   saveLeaderboard,
   upsertLeaderboardEntry,
 } from '../core/narrative/leaderboard.ts';
+import {
+  fetchRemoteChat,
+  fetchRemoteLeaderboard,
+  isOnlineApiConfigured,
+  mergeChatMessage,
+  sendRemoteChat,
+  submitRemoteLeaderboardEntry,
+} from '../core/narrative/onlineApi.ts';
 import type {
   CharacterAppearance,
+  ChatMessage,
   ChroniclesStats,
   DifficultyId,
   GameEvent,
@@ -61,6 +70,9 @@ interface GameStore {
   game: GameState | null;
   chronicles: ChroniclesStats;
   leaderboard: LeaderboardEntry[];
+  leaderboardStatus: 'local' | 'loading' | 'online' | 'offline';
+  onlineChatMessages: ChatMessage[];
+  onlineChatStatus: 'local' | 'connecting' | 'online' | 'offline';
   characterProfile: CharacterAppearance;
   hasSavedRun: boolean;
   savedRunDifficulty: DifficultyId | null;
@@ -73,6 +85,12 @@ interface GameStore {
   targetingMode: { kind: 'fireball' | 'bow' | 'throw'; slotIndex?: number } | null;
 
   hydrate: () => Promise<void>;
+  refreshLeaderboard: () => Promise<void>;
+  loadOnlineChat: () => Promise<void>;
+  sendOnlineChat: (text: string) => Promise<{ ok: boolean; error?: string }>;
+  setOnlineChatHistory: (msgs: ChatMessage[]) => void;
+  appendOnlineChatMessage: (msg: ChatMessage) => void;
+  setOnlineChatStatus: (status: 'local' | 'connecting' | 'online' | 'offline') => void;
   setCharacterProfile: (profile: CharacterAppearance) => Promise<void>;
   submitRunToLeaderboard: (rawName: string | null, persistToProfile?: boolean) => Promise<void>;
   setHideStartGuide: (hide: boolean) => void;
@@ -92,6 +110,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   game: null,
   chronicles: createEmptyChronicles(),
   leaderboard: [],
+  leaderboardStatus: isOnlineApiConfigured() ? 'loading' : 'local',
+  onlineChatMessages: [],
+  onlineChatStatus: isOnlineApiConfigured() ? 'connecting' : 'local',
   characterProfile: { ...DEFAULT_APPEARANCE },
   hasSavedRun: false,
   savedRunDifficulty: null,
@@ -118,7 +139,78 @@ export const useGameStore = create<GameStore>((set, get) => ({
       savedRunDifficulty: active?.difficulty ?? null,
       savedRunTurn: active?.turn ?? 0,
     });
+    if (isOnlineApiConfigured()) {
+      void get().refreshLeaderboard();
+    }
   },
+
+  refreshLeaderboard: async () => {
+    if (!isOnlineApiConfigured()) {
+      set({ leaderboardStatus: 'local' });
+      return;
+    }
+    set({ leaderboardStatus: 'loading' });
+    try {
+      const remote = await fetchRemoteLeaderboard(50);
+      await saveLeaderboard(remote);
+      set({ leaderboard: remote, leaderboardStatus: 'online' });
+    } catch {
+      set({ leaderboardStatus: 'offline' });
+    }
+  },
+
+  loadOnlineChat: async () => {
+    if (!isOnlineApiConfigured()) {
+      set({ onlineChatStatus: 'local' });
+      return;
+    }
+    try {
+      const msgs = await fetchRemoteChat(80);
+      set({ onlineChatMessages: msgs, onlineChatStatus: 'online' });
+    } catch {
+      set({ onlineChatStatus: 'offline' });
+    }
+  },
+
+  sendOnlineChat: async (text) => {
+    const g = get().game;
+    const clean = text.trim();
+    if (!g || !clean) return { ok: false, error: 'empty_message' };
+    if (!isOnlineApiConfigured()) {
+      get().sendCommand({ type: 'SEND_CHAT', text: clean });
+      return { ok: true };
+    }
+    try {
+      const msg = await sendRemoteChat({
+        author: g.player.name,
+        text: clean,
+        day: g.community.day,
+        turn: g.turn,
+      });
+      set((s) => ({
+        onlineChatMessages: mergeChatMessage(s.onlineChatMessages, msg),
+        onlineChatStatus: 'online',
+      }));
+      return { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'network_error';
+      if (msg === 'rate_limited') return { ok: false, error: 'Слишком часто — подождите пару секунд.' };
+      return { ok: false, error: 'Нет связи с сервером чата.' };
+    }
+  },
+
+  setOnlineChatHistory: (msgs) => {
+    set({ onlineChatMessages: msgs, onlineChatStatus: 'online' });
+  },
+
+  appendOnlineChatMessage: (msg) => {
+    set((s) => ({
+      onlineChatMessages: mergeChatMessage(s.onlineChatMessages, msg),
+      onlineChatStatus: 'online',
+    }));
+  },
+
+  setOnlineChatStatus: (status) => set({ onlineChatStatus: status }),
 
   submitRunToLeaderboard: async (rawName, persistToProfile = false) => {
     const g = get().game;
@@ -146,6 +238,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       game: g,
       versionTick: get().versionTick + 1,
     });
+    if (isOnlineApiConfigured()) {
+      try {
+        const remote = await submitRemoteLeaderboardEntry(finalName, floor, g.difficulty);
+        await saveLeaderboard(remote);
+        set({ leaderboard: remote, leaderboardStatus: 'online' });
+      } catch {
+        set({ leaderboardStatus: 'offline' });
+      }
+    }
   },
 
   setCharacterProfile: async (profile) => {
@@ -266,9 +367,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
       void saveChronicles(updated);
       let nextLb = get().leaderboard;
       if (!isDefaultNickname(g.player.name) && !g.leaderboardRecorded) {
-        nextLb = upsertLeaderboardEntry(nextLb, g.player.name, computeReachedFloor(g));
+        const reached = computeReachedFloor(g);
+        nextLb = upsertLeaderboardEntry(nextLb, g.player.name, reached);
         g.leaderboardRecorded = true;
         void saveLeaderboard(nextLb);
+        if (isOnlineApiConfigured()) {
+          void submitRemoteLeaderboardEntry(g.player.name, reached, g.difficulty)
+            .then((remote) => {
+              void saveLeaderboard(remote);
+              set({ leaderboard: remote, leaderboardStatus: 'online' });
+            })
+            .catch(() => {
+              set({ leaderboardStatus: 'offline' });
+            });
+        }
       }
       set({ chronicles: updated, leaderboard: nextLb });
       if (g.isDead) {
@@ -308,6 +420,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setModal: (m) => {
     if (m === 'community' && get().game) {
       get().sendCommand({ type: 'MARK_COMMUNITY_READ' });
+    }
+    if (m === 'leaderboard' && isOnlineApiConfigured()) {
+      void get().refreshLeaderboard();
     }
     set({ modal: m });
   },

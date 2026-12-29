@@ -10,6 +10,11 @@ import {
   isDefaultNickname,
   normalizeLeaderboardKey,
 } from '../core/narrative/leaderboard.ts';
+import {
+  getChatWebSocketUrl,
+  isOnlineApiConfigured,
+  sanitizeChatHistory,
+} from '../core/narrative/onlineApi.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { getOutfitLabel } from '../render/heroSprite.ts';
 import { HeroPortraitCanvas, HeroSpritePreview } from './CharacterCreationModal.tsx';
@@ -666,10 +671,95 @@ export function StatusModal({ game }: { game: GameState }) {
 }
 
 export function CommunityModal({ game }: { game: GameState }) {
-  const { sendCommand, setModal } = useGameStore();
+  const {
+    sendCommand,
+    setModal,
+    onlineChatMessages,
+    onlineChatStatus,
+    loadOnlineChat,
+    sendOnlineChat,
+    setOnlineChatHistory,
+    appendOnlineChatMessage,
+    setOnlineChatStatus,
+  } = useGameStore();
   const [draft, setDraft] = useState('');
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const messages = game.community.chatMessages ?? [];
+  const wsRef = useRef<WebSocket | null>(null);
+  const onlineMode = isOnlineApiConfigured();
+  const messages = onlineMode ? onlineChatMessages : (game.community.chatMessages ?? []);
+  const myNameKey = normalizeLeaderboardKey(game.player.name);
+
+  useEffect(() => {
+    if (!onlineMode) return;
+    let closed = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let retryDelay = 1500;
+
+    void loadOnlineChat();
+
+    const connect = () => {
+      const wsUrl = getChatWebSocketUrl();
+      if (!wsUrl || closed) return;
+      setOnlineChatStatus('connecting');
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (closed) {
+          ws.close();
+          return;
+        }
+        retryDelay = 1500;
+        setOnlineChatStatus('online');
+      };
+
+      ws.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(String(ev.data)) as {
+            type?: string;
+            messages?: unknown;
+            message?: unknown;
+            error?: string;
+          };
+          if (data.type === 'history') {
+            setOnlineChatHistory(sanitizeChatHistory(data.messages));
+          } else if (data.type === 'message' && data.message) {
+            const parsed = sanitizeChatHistory([data.message])[0];
+            if (parsed) appendOnlineChatMessage(parsed);
+          } else if (data.type === 'error' && data.error) {
+            setChatError(data.error === 'rate_limited' ? 'Слишком часто — подождите пару секунд.' : 'Не удалось отправить сообщение.');
+          }
+        } catch {
+          // Ignore malformed frames
+        }
+      };
+
+      ws.onclose = () => {
+        if (wsRef.current === ws) wsRef.current = null;
+        if (closed) return;
+        setOnlineChatStatus('offline');
+        retryTimer = setTimeout(connect, retryDelay);
+        retryDelay = Math.min(15_000, Math.round(retryDelay * 1.7));
+      };
+
+      ws.onerror = () => {
+        // onclose handles reconnect backoff cleanly
+      };
+    };
+
+    connect();
+
+    return () => {
+      closed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      if (wsRef.current) {
+        wsRef.current.close(1000, 'modal_closed');
+        wsRef.current = null;
+      }
+    };
+  }, [onlineMode, loadOnlineChat, setOnlineChatHistory, appendOnlineChatMessage, setOnlineChatStatus]);
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
@@ -677,10 +767,47 @@ export function CommunityModal({ game }: { game: GameState }) {
 
   const handleSend = () => {
     const clean = draft.trim();
-    if (!clean) return;
-    sendCommand({ type: 'SEND_CHAT', text: clean });
-    setDraft('');
+    if (!clean || sending) return;
+    setChatError(null);
+
+    if (!onlineMode) {
+      sendCommand({ type: 'SEND_CHAT', text: clean });
+      setDraft('');
+      return;
+    }
+
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(
+        JSON.stringify({
+          type: 'send',
+          author: game.player.name,
+          text: clean,
+          day: game.community.day,
+          turn: game.turn,
+        })
+      );
+      setDraft('');
+      return;
+    }
+
+    setSending(true);
+    void sendOnlineChat(clean)
+      .then((res) => {
+        if (res.ok) setDraft('');
+        else setChatError(res.error ?? 'Не удалось отправить сообщение.');
+      })
+      .finally(() => setSending(false));
   };
+
+  const statusMeta =
+    onlineChatStatus === 'online'
+      ? { label: 'Онлайн', color: '#7cf0e4' }
+      : onlineChatStatus === 'connecting'
+        ? { label: 'Подключение...', color: '#f5cc53' }
+        : onlineChatStatus === 'offline'
+          ? { label: 'Офлайн', color: '#e8a25a' }
+          : null;
 
   return (
     <ModalBackdrop onClose={() => setModal('none')}>
@@ -690,13 +817,18 @@ export function CommunityModal({ game }: { game: GameState }) {
         data-testid="community-chat-modal"
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <div>
+          <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 10 }}>
             <span className="font-display" style={{ fontSize: 22, color: '#84f0e6' }}>
               Общий чат
             </span>
-            <span className="font-ui" style={{ fontSize: 12.5, color: '#9e9382', marginLeft: 10 }}>
+            <span className="font-ui" style={{ fontSize: 12.5, color: '#9e9382' }}>
               • День {game.community.day}
             </span>
+            {statusMeta && (
+              <span className="font-ui" style={{ fontSize: 12, color: statusMeta.color, fontWeight: 600 }}>
+                • {statusMeta.label}
+              </span>
+            )}
           </div>
           <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
             <span className="kbd-key">[Esc]</span>Закрыть
@@ -717,7 +849,7 @@ export function CommunityModal({ game }: { game: GameState }) {
             display: 'flex',
             flexDirection: 'column',
             gap: 8,
-            marginBottom: 12,
+            marginBottom: 10,
           }}
         >
           {messages.length === 0 ? (
@@ -738,27 +870,39 @@ export function CommunityModal({ game }: { game: GameState }) {
               </div>
             </div>
           ) : (
-            messages.map((m) => (
-              <div
-                key={m.id}
-                style={{
-                  alignSelf: 'flex-end',
-                  maxWidth: '82%',
-                  padding: '8px 12px',
-                  background: 'rgba(27, 110, 120, 0.2)',
-                  border: '1px solid #3c9aa0',
-                  borderRadius: 3,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, fontSize: 11.5, color: '#84f0e6', marginBottom: 3 }}>
-                  <strong>{m.author}</strong>
-                  <span style={{ color: '#8d96a6' }}>День {m.day} • ход {m.turn}</span>
+            messages.map((m) => {
+              const isMine = normalizeLeaderboardKey(m.author) === myNameKey;
+              const timeLabel = m.createdAt
+                ? new Date(m.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+                : `День ${m.day} • ход ${m.turn}`;
+              return (
+                <div
+                  key={m.id}
+                  style={{
+                    alignSelf: isMine ? 'flex-end' : 'flex-start',
+                    maxWidth: '82%',
+                    padding: '8px 12px',
+                    background: isMine ? 'rgba(27, 110, 120, 0.24)' : 'rgba(30, 32, 44, 0.85)',
+                    border: isMine ? '1px solid #3c9aa0' : '1px solid #384452',
+                    borderRadius: 3,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, fontSize: 11.5, color: isMine ? '#84f0e6' : '#f0c674', marginBottom: 3 }}>
+                    <strong>{m.author}</strong>
+                    <span style={{ color: '#8d96a6' }}>{timeLabel}</span>
+                  </div>
+                  <div style={{ fontSize: 14, lineHeight: 1.48, color: '#efe4cc', wordBreak: 'break-word' }}>{m.text}</div>
                 </div>
-                <div style={{ fontSize: 14, lineHeight: 1.48, color: '#efe4cc', wordBreak: 'break-word' }}>{m.text}</div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
+
+        {chatError && (
+          <div className="font-ui" style={{ fontSize: 12.5, color: '#f0a268', marginBottom: 8 }}>
+            {chatError}
+          </div>
+        )}
 
         {/* Input row */}
         <div style={{ display: 'flex', gap: 8 }}>
@@ -790,7 +934,7 @@ export function CommunityModal({ game }: { game: GameState }) {
             className="btn-stone font-ui"
             data-testid="chat-send-btn"
             onClick={handleSend}
-            disabled={!draft.trim()}
+            disabled={!draft.trim() || sending}
             style={{
               padding: '9px 18px',
               fontSize: 13.5,
@@ -1160,9 +1304,23 @@ function EndRunLeaderboardSection({ game }: { game: GameState }) {
 }
 
 export function LeaderboardModal() {
-  const { leaderboard, characterProfile, setModal } = useGameStore();
+  const { leaderboard, leaderboardStatus, refreshLeaderboard, characterProfile, setModal } = useGameStore();
   const activeKey = normalizeLeaderboardKey(characterProfile.name);
   const rankColor = (idx: number) => (idx === 0 ? '#f7d469' : idx === 1 ? '#d2dae4' : idx === 2 ? '#cf8c54' : '#9e9382');
+  const onlineMode = isOnlineApiConfigured();
+
+  useEffect(() => {
+    if (onlineMode) void refreshLeaderboard();
+  }, [onlineMode, refreshLeaderboard]);
+
+  const statusMeta =
+    leaderboardStatus === 'online'
+      ? { label: 'Онлайн', color: '#7cf0e4' }
+      : leaderboardStatus === 'loading'
+        ? { label: 'Загрузка...', color: '#f5cc53' }
+        : leaderboardStatus === 'offline'
+          ? { label: 'Офлайн', color: '#e8a25a' }
+          : null;
 
   return (
     <ModalBackdrop onClose={() => setModal('none')} zIndex={60}>
@@ -1171,17 +1329,36 @@ export function LeaderboardModal() {
         data-testid="leaderboard-modal"
         style={{ padding: 18, maxWidth: 520, width: '100%', margin: '0 auto', overflowY: 'auto' }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <span className="font-display" style={{ fontSize: 24, color: '#f7d469' }}>
-            Лидерборд
-          </span>
-          <button
-            className="btn-stone font-ui"
-            onClick={() => setModal('none')}
-            style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
-          >
-            <span className="kbd-key">[Esc]</span>Закрыть
-          </button>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+            <span className="font-display" style={{ fontSize: 24, color: '#f7d469' }}>
+              Лидерборд
+            </span>
+            {statusMeta && (
+              <span className="font-ui" style={{ fontSize: 12, color: statusMeta.color, fontWeight: 600 }}>
+                • {statusMeta.label}
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {onlineMode && (
+              <button
+                className="btn-stone font-ui"
+                onClick={() => void refreshLeaderboard()}
+                disabled={leaderboardStatus === 'loading'}
+                style={{ padding: '6px 10px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
+              >
+                Обновить
+              </button>
+            )}
+            <button
+              className="btn-stone font-ui"
+              onClick={() => setModal('none')}
+              style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+            >
+              <span className="kbd-key">[Esc]</span>Закрыть
+            </button>
+          </div>
         </div>
 
         {leaderboard.length === 0 ? (

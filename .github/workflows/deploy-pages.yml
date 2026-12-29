@@ -39,6 +39,8 @@ jobs:
         run: npm test
 
       - name: Build production bundle
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: npm run build
 
       - name: Publish dist to gh-pages branch

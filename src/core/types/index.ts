@@ -511,6 +511,7 @@ export interface ChatMessage {
   text: string;
   turn: number;
   day: number;
+  createdAt?: number;
 }
 
 export interface CommunityState {
