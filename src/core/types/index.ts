@@ -225,7 +225,8 @@ export type TileKind =
   | 'altar_lakiratas'
   | 'arcane_rune_floor'
   | 'anvil'
-  | 'cage_bars';
+  | 'cage_bars'
+  | 'oil_barrel';
 
 export type FogState = 0 | 1 | 2; // 0 unexplored, 1 explored, 2 visible
 
@@ -270,6 +271,8 @@ export interface FloorTile {
   label?: string;
   noteTitle?: string;
   noteText?: string;
+  hp?: number;
+  leverTarget?: { x: number; y: number };
 }
 
 export interface TrapCorridorState {
@@ -590,6 +593,7 @@ export interface PlayerState {
   shopUnlocked: boolean;
   shopMarkup: number;
   hasHighQualityHide: boolean;
+  seenHints?: Record<string, boolean>;
 }
 
 export interface CommunityPostDef {
@@ -672,6 +676,8 @@ export interface GameEvent {
     | 'LEVEL_UP'
     | 'TRAP_FIRE'
     | 'TRAP_DISABLE'
+    | 'BARRICADE_BREAK'
+    | 'BARREL_BURST'
     | 'SECRET_OPEN'
     | 'INSPECT'
     | 'OBSERVE'

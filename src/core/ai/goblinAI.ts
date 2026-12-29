@@ -21,7 +21,7 @@ import {
 import { hasLineOfSight } from '../world/fov.ts';
 import { findPath } from '../world/pathfinding.ts';
 import { addOrRefreshStatus, hasStatus, removeStatus } from '../combat/statuses.ts';
-import { appendLog, pushToast } from '../progression/skillEngine.ts';
+import { appendLog, pushToast, showOnceHint } from '../progression/skillEngine.ts';
 
 export interface GoblinAICallbacks {
   resolveMonsterAttack: (m: MonsterEntity) => void;
@@ -572,6 +572,8 @@ export function pickNextGoblinTarget(
         'danger',
         `${mon.name} натягивает тетиву — уйдите с линии выстрела или прикройтесь щитом!`
       );
+      showOnceHint(state, 'hint_bow_aim', 'Лучник целится — уйдите с красной линии или нажмите [B] Блок');
+      events.push({ type: 'SFX', x: mon.x, y: mon.y, sfx: 'bow_draw' });
       return;
     }
     if (dist === 1) {

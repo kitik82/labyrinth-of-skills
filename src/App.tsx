@@ -7,7 +7,7 @@ import type { MonsterEntity } from './core/types/index.ts';
 import { assets } from './render/assets.ts';
 import { GameRenderer } from './render/renderer.ts';
 import { useGameStore } from './store/gameStore.ts';
-import { BodyHud, CombatLogPanel, HotbarDock, MinimapPanel, SystemToasts } from './ui/HudPanels.tsx';
+import { BodyHud, CombatLogPanel, HotbarDock, MinimapPanel, MobileTouchControls, SystemToasts } from './ui/HudPanels.tsx';
 import {
   BlacksmithCraftModal,
   ChroniclesModal,
@@ -48,6 +48,28 @@ export default function App() {
   const lastMoveTimeRef = useRef<number>(0);
   const [assetsReady, setAssetsReady] = useState(false);
   const [hoveredMonster, setHoveredMonster] = useState<MonsterEntity | null>(null);
+  const [touchOverride, setTouchOverride] = useState<boolean | null>(null);
+  const [autoTouch, setAutoTouch] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(max-width: 900px)').matches || window.matchMedia('(pointer: coarse)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mqWidth = window.matchMedia('(max-width: 900px)');
+    const mqCoarse = window.matchMedia('(pointer: coarse)');
+    const update = () => setAutoTouch(mqWidth.matches || mqCoarse.matches);
+    update();
+    mqWidth.addEventListener?.('change', update);
+    mqCoarse.addEventListener?.('change', update);
+    return () => {
+      mqWidth.removeEventListener?.('change', update);
+      mqCoarse.removeEventListener?.('change', update);
+    };
+  }, []);
+
+  const touchControlsEnabled = touchOverride ?? autoTouch;
+  const toggleTouchControls = () => setTouchOverride((prev) => !(prev ?? autoTouch));
 
   const stopAutoWalk = () => {
     autoWalkPathRef.current = [];
@@ -338,8 +360,21 @@ export default function App() {
     );
   }
 
+  const showTouchControls = Boolean(
+    touchControlsEnabled &&
+      game &&
+      modal === 'none' &&
+      !game.activeDialogue &&
+      !game.activeShopNpcId &&
+      !game.activeCraftOpen &&
+      !game.isDead
+  );
+
   return (
-    <div style={{ width: '100vw', height: '100vh', position: 'relative', overflow: 'hidden', background: '#0b0a0e' }}>
+    <div
+      className={showTouchControls ? 'touch-controls-active' : undefined}
+      style={{ width: '100vw', height: '100vh', position: 'relative', overflow: 'hidden', background: '#0b0a0e' }}
+    >
       <canvas
         ref={canvasRef}
         onClick={onCanvasClick}
@@ -426,10 +461,15 @@ export default function App() {
       {game && (
         <>
           <BodyHud game={game} />
-          <MinimapPanel game={game} />
+          <MinimapPanel
+            game={game}
+            touchControlsEnabled={touchControlsEnabled}
+            onToggleTouchControls={toggleTouchControls}
+          />
           <SystemToasts game={game} />
           <HotbarDock game={game} />
           <CombatLogPanel game={game} />
+          {showTouchControls && <MobileTouchControls game={game} />}
 
           {modal === 'inventory' && <InventoryModal game={game} />}
           {modal === 'skills' && <SkillsModal game={game} />}

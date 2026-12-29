@@ -3,9 +3,9 @@
 Документ для любого ИИ-ассистента на любом компьютере: прочитав его вместе с `AGENTS.md`, можно продолжать работу без дополнительных объяснений от пользователя.
 
 ## 1. Статус
-Актуальная `main` на GitHub включает 2-й этаж (`caba39c`) и настройку деплоя Cloudflare Worker (`5bd430a`). В рабочем дереве (локально, ещё не закоммичено) полностью реализована и проверена пачка из 13 правок по плейтесту.
+Актуальная `main` включает 2-й этаж (`caba39c`), настройку деплоя Cloudflare Worker (`5bd430a`), 13 правок по плейтесту (`3fd9fe9`) и текущую пачку улучшений (интерактив карт, 7 новых портретов героя, VFX/SFX, полировка UI, мобильное управление, разбиение бандла и возврат торговца на 1-м этаже в лавку).
 
-Проверки: `typecheck` — 0 ошибок; `validate` — **Этаж 1 + Этаж 2** (48 предметов, **27 навыков** вкл. `trap_disarm`, 16 монстров, 20 ориентиров, **23 обрамлённые двери**, 8 крыльев F1, 22 спавна F2, 377/493 декоративных тайлов); `test` — **52/52**; `build` — успешно (`dist/assets/index-*.js`, `~753 kB`). GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ — автодеплой работает с `VITE_API_URL`.
+Проверки: `typecheck` — 0 ошибок; `validate` — **Этаж 1 + Этаж 2** (48 предметов, **27 навыков** вкл. `trap_disarm`, 16 монстров, 20 ориентиров, **23 обрамлённые двери**, 8 крыльев F1, 22 спавна F2, `377`/`493` декоративных тайлов, F1 `3 oil_barrel / 3 lever_off`, F2 `4 oil_barrel / 19 goblin_barricade / 2 lever_off`); `test` — **56/56**; `build` — успешно **без предупреждений** (5 JS-чанков, крупнейший `ui-modals`: `346 kB`). GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ — автодеплой работает с `VITE_API_URL`.
 
 **Живой Cloudflare-бэкенд (Вариант В — только облако):**
 - URL: `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev` (поддомен `labyrinth-of-skills`, `accountId`: `5c7dce8b0976911fb5e593773b7efa12`).
@@ -44,7 +44,7 @@
 - `src/core/narrative/onlineApi.ts`, обновлённые `gameStore.ts`, `Modals.tsx` (`LeaderboardModal` со статусом/кнопкой «Обновить», `CommunityModal` с живым WebSocket, переподключением, закрытием сокета при закрытии модалки, выравниванием своих/чужих сообщений) и `deploy-pages.yml` (`VITE_API_URL`). Без `VITE_API_URL` и в офлайне работает локальный fallback.
 
 ## 3. На чём остановились
-**1-й и 2-й этажи готовы, Cloudflare Worker обновлён (`MAX_ALLOWED_FLOOR=3`), локально завершена пачка из 13 правок по плейтесту** (ожидают подтверждения пользователя для коммита и push в `main`):
+**1-й и 2-й этажи полностью готовы, Cloudflare Worker обновлён (`MAX_ALLOWED_FLOOR=3`), обе пачки полировки (`3fd9fe9` и текущая) проверены и отправлены в `main`:**
 - **Реестр этажей `src/content/floors/index.ts`** и бесшовный переход `enterFloor()` с сохранением всего прогресса игрока.
 - **Исправлены все 4 бага перехода:** `computeReachedFloor` (смерть F2 = `2`, победа F2 = `3`), снятие блокировки защитных/сопротивленческих навыков при `mentalFatigue > 85`, лут сундуков по `(floor, x, y)`, перехват стрел и `arcane_bolt` через `deflection_ready`.
 - **2-й этаж «Рудники Охры и Осквернённый склеп» (`116×88`, `src/content/floors/floor02.ts`):** 8 секторов, 22 спавна, **14 обрамлённых дверей (12 одиночных закрытых обычных + двойная `door_boss`)**, **без призрака Погребённого**.
@@ -55,7 +55,7 @@
 - **Пиксель-арт и звук 2-го этажа:** палитра расширена на 5 оттенков (57 цветов), 22 новых тайла + 22 новых спрайта/портрет (`tools/generate-floor2-sprites.ts`), 7 процедурных SFX и секторальные эмбиенты.
 - **Пробуждены спящие навыки и новые сопротивления:** `sustained_combat`, `discernment`, `shieldmanship`, `archery`, `breathless` (иммунитет к миазмам), `threshold_of_death`, `deflection` (плюс альтернативное открытие в `normal`), `dark_adaptation` + жаровни `brazier_unlit/lit`, `dungeon_hearing`, `unarmed_grit` при `disarmed`, `magic_resistance` и `mental_resistance`.
 
-**13 правок по плейтесту (локально, проверены `typecheck` + `validate` + `52/52` тестов + `build`):**
+**13 правок по плейтесту (`3fd9fe9`):**
 1. **Экзамен Айнцхара (`src/content/npcs.ts`, `engine.ts`):** 3-ступенчатый опрос с 5 ветками окончательного отказа (`ainshar_reject` — рыцарь уходит и техника теряется) и ментальной проверкой вызова (`ainshar_mental_challenge`).
 2. **Анти-гринд мастерства навыков (`src/core/progression/skillEngine.ts`):** пер-источниковые лимиты (`dummy` 10%, каждый `enemy:*` 8%, `boss:*` 15%, `trap:*` 12%, прочие 10–12%), медленный прирост по `%`, требуется разнообразие целей.
 3. **Убран `SHOVE` («Толчок»):** команда отключена в движке, кнопка `[G]` и хоткей `G`/`П` удалены из UI (`HudPanels.tsx`, `App.tsx`, `HelpModal`).
@@ -65,22 +65,27 @@
 7. **Обезвреживание ловушек (`DISARM_TRAP` / `[E]` + навык `trap_disarm`):** снятие за `3 → 2 → 1` ход в зависимости от мастерства, обезвреженные ловушки приглушены с зелёным маркером и не наносят урон.
 8. **Источник жизни (`floor01.ts`):** **142 тайла травы, 0 песка**, бирюзовый пруд в центре, кусты и цветы.
 9. **Убрано запутанное выборочное меню гнома после босса F1:** обычный спуск по `stairs_down` сразу переводит на 2-й этаж с полноценной лавкой.
-10. **Торговец на старте каждого этажа:** `lost_king_dwarf` стоит в стартовой деревне F1 `(13, 67)` и в лагере F2 `(8, 71)` с расширенным ассортиментом (`buildDwarfShopStock`).
+10. **Торговец гном:** на 1-м этаже `lost_king_dwarf` возвращён обратно в лавку внутри лабиринта `(26, 57)` (ящик перенесён на `(28, 59)`), на 2-м этаже остаётся в стартовом лагере `f2_entry_camp` `(8, 71)` с расширенным ассортиментом (`buildDwarfShopStock`).
 11. **Читаемость полёта стрел и болтов (`goblinAI.ts`, `engine.ts`, `renderer.ts`):** 1-ходовое прицеливание лучника (`bow_aim`), скорость снарядов снижена до `stepsPerTurn: 2`, пунктирные линии траектории ~3.5 клетки.
 12. **Декорации окружения (`tools/generate-tileset.ts`, `assets.ts`, `floor01.ts`, `floor02.ts`):** 10 прозрачных 32×32 оверлеев `decor_*`, детерминированно расставленных на 377 тайлах F1 и 493 тайлах F2.
 13. **Двери 2-го этажа (`floor02.ts`, `validate-content.ts`):** все 12 обычных дверей `door_wood`/`door_iron` сделаны одиночными (1 тайл) и закрытыми по умолчанию; двойной осталась только `door_boss`.
 
+**Пачка улучшений UI, интерактива, портретов, мобильного режима и оптимизации:**
+- **Интерактив карт (`engine.ts`, `grid.ts`, `floor01.ts`, `floor02.ts`, `validate-content.ts`):** разрушаемые `goblin_barricade` (`hp: 2`, 19 на F2 → щебень `rubble`), взрывающиеся `oil_barrel` (3 на F1 + 4 на F2, свой 32×32 спрайт, разлив `3×3`, поджиг от огня/цепная детонация), по 2 новых шорткат-рычага `lever_off → lever_on` с `leverTarget` на каждом этаже.
+- **7 новых портретов героя (`128×128 RGBA`):** `wanderer_female`, `mercenary_male`, `mercenary_female`, `ranger_male`, `ranger_female`, `acolyte_male`, `acolyte_female` в единой палитре с `wanderer_male`.
+- **Микро-подсказки, прозрачность анти-гринда, VFX и SFX (`skillEngine.ts`, `goblinAI.ts`, `renderer.ts`, `soundEngine.ts`):** одноразовые подсказки `hint_trap_disarm` / `hint_bow_aim`, лог исчерпания врага/ловушки, виньетка-вспышка краёв экрана, тряска и частицы, 6 новых процедурных звуков (`bow_draw`, `trap_disarm`, `item_destroy`, `barricade_break`, `barrel_burst`, `lever_pull`).
+- **UI и адаптация (`Modals.tsx`, `TitleScreen.tsx`, `HudPanels.tsx`, `App.tsx`, `styles.css`):** закреплённый подвал в `HelpModal` (кнопка больше не обрезается на `1280×800`), 2-клик подтверждение удаления ценных/экипируемых/реликтовых предметов, счётчик `Источников освоено: N` в `SkillsModal`, усиленный контраст меню на `TitleScreen`, компонент `MobileTouchControls` (крестовина + `E` + быстрые кнопки + переключатель `📱`) и компактный HUD при `≤ 900px`.
+- **Разбиение бандла (`vite.config.ts`):** `vendor-react` (`223.80 kB`), `floors-data` (`55.25 kB`), `ui-modals` (`346.13 kB`), `audio-engine` (`33.24 kB`), `index` (`111.18 kB`) — 0 предупреждений Vite.
+
 ## 4. Следующие шаги (по согласованию с пользователем)
-1. **После подтверждения пользователя:** закоммитить и запушить пачку из 13 правок в `main` (автодеплой обновит GitHub Pages; Worker с `MAX_ALLOWED_FLOOR=3` уже задеплоен).
-2. **Живая проверка на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`): проверить прохождение F1→F2, торговцев на старте, обезвреживание ловушек, инвентарь, кузницу, алтарь, жезл духов, лидерборд (этажи 1–3) и чат `• Онлайн`.
-3. **Планирование 3-го этажа** (пока на 2-м этаже финальная лестница `floor3_stairs` запечатана и показывает экран победы).
-4. **Настоящие портреты** для 7 комплектов героя (кроме «Путник, мужской») через генерацию изображений, когда будет доступен генератор.
+1. **Живая проверка на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`): проверить прохождение F1→F2, торговца в лавке F1 и лагере F2, обезвреживание ловушек, бочки с маслом/рычаги, инвентарь с 2-клик защитой, мобильный режим, лидерборд (этажи 1–3) и чат `• Онлайн`.
+2. **Планирование 3-го этажа** (пока отложено по решению пользователя; на 2-м этаже финальная лестница `floor3_stairs` запечатана и показывает экран победы).
 
 ## 5. Ключевые файлы
-- Типы/схемы: `src/core/types/index.ts`, `src/core/schemas.ts`.
-- Ядро: `src/core/engine/engine.ts` (`dispatch`, бой, SHOVE, двери, записки), `src/core/ai/ratAI.ts` (патруль, телеграфы, босс), `src/core/combat/*` (анатомия, инвентарь, статы, статусы), `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/*`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
+- Типы/схемы: `src/core/types/index.ts`, `src/core/schemas.ts`, `vite.config.ts`.
+- Ядро: `src/core/engine/engine.ts` (`dispatch`, бой, ловушки, бочки, баррикады, рычаги, двери, записки), `src/core/ai/{ratAI,goblinAI}.ts`, `src/core/combat/*`, `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/*`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
 - Бэкенд: `worker/{schema.sql,cloudflare.config.ts,README.md}`, `worker/src/index.ts`.
-- Контент: `src/content/{items,skills,monsters,npcs,difficulty,palette}.ts`, `src/content/floors/floor01.ts`.
+- Контент: `src/content/{items,skills,monsters,npcs,recipes,difficulty,palette}.ts`, `src/content/floors/{index,floor01,floor02}.ts`.
 - Рендер: `src/render/{assets,heroSprite,renderer}.ts`. Звук: `src/audio/soundEngine.ts`. Стор: `src/store/gameStore.ts`.
 - UI: `src/ui/{TitleScreen,CharacterCreationModal,HudPanels,Modals,SkillIcon}.tsx`, `src/App.tsx`.
 - Инструменты: `tools/{pixel-refinery,generate-tileset,generate-hero-outfits,validate-content,simulate-balance}.ts`.

@@ -1481,3 +1481,148 @@ describe('Playtest Polish — Anti-Grind, Disarm, Ainshar Reject, Destroy, Doors
     }
   });
 });
+
+describe('Map Interactivity, Micro-Hints & Anti-Grind Transparency', () => {
+  it('smashes destructible goblin_barricade into walkable rubble in two bumps', () => {
+    const s = createNewGame('true', 401, 1);
+    enterFloor(s, 2, []);
+    for (const m of s.monsters) m.alive = false;
+    const tx = FLOOR2_LANDMARKS.spawnPos.x + 2;
+    const ty = FLOOR2_LANDMARKS.spawnPos.y;
+    s.tiles[ty]![tx]!.kind = 'goblin_barricade';
+    s.tiles[ty]![tx]!.walkable = false;
+    s.tiles[ty]![tx]!.transparent = true;
+    s.tiles[ty]![tx]!.hp = 2;
+    s.player.x = tx - 1;
+    s.player.y = ty;
+
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.tiles[ty]![tx]!.kind).toBe('goblin_barricade');
+    expect(s.tiles[ty]![tx]!.hp).toBe(1);
+
+    const res = dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.tiles[ty]![tx]!.kind).toBe('rubble');
+    expect(s.tiles[ty]![tx]!.walkable).toBe(true);
+    expect(res.events.some((e) => e.type === 'BARRICADE_BREAK')).toBe(true);
+  });
+
+  it('bursts oil_barrel into oil puddle and ignites nearby monster when hit by fire', () => {
+    const s = createNewGame('true', 402, 1);
+    for (const m of s.monsters) m.alive = false;
+    const bx = FLOOR1_LANDMARKS.shopDwarfPos.x + 20;
+    const by = FLOOR1_LANDMARKS.shopDwarfPos.y;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const t = s.tiles[by + dy]![bx + dx]!;
+        t.kind = 'stone_floor';
+        t.walkable = true;
+        t.transparent = true;
+        t.oil = false;
+        t.fireTurns = 0;
+      }
+    }
+    s.tiles[by]![bx]!.kind = 'oil_barrel';
+    s.tiles[by]![bx]!.walkable = false;
+
+    const testMon = s.monsters[0]!;
+    testMon.alive = true;
+    testMon.x = bx + 1;
+    testMon.y = by;
+    testMon.hp = 40;
+    testMon.maxHp = 40;
+    testMon.isDummy = false;
+
+    // Non-fire bump spills oil without ignition
+    s.player.x = bx - 1;
+    s.player.y = by;
+    const r1 = dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.tiles[by]![bx]!.kind).toBe('rubble');
+    expect(s.tiles[by]![bx]!.oil).toBe(true);
+    expect(r1.events.some((e) => e.type === 'BARREL_BURST')).toBe(true);
+
+    // Fire-adjacent burst ignites oil and damages monster
+    const bx2 = bx + 5;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const t = s.tiles[by + dy]![bx2 + dx]!;
+        t.kind = 'stone_floor';
+        t.walkable = true;
+        t.transparent = true;
+        t.oil = false;
+        t.fireTurns = 0;
+      }
+    }
+    s.tiles[by]![bx2]!.kind = 'oil_barrel';
+    s.tiles[by]![bx2]!.walkable = false;
+    s.tiles[by]![bx2 + 1]!.fireTurns = 2;
+    testMon.x = bx2 + 1;
+    testMon.y = by;
+    testMon.hp = 40;
+    s.player.x = bx2 - 1;
+    s.player.y = by;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.tiles[by]![bx2]!.fireTurns).toBeGreaterThanOrEqual(3);
+    expect(testMon.hp).toBeLessThan(40);
+  });
+
+  it('flips shortcut lever_off to lever_on and opens leverTarget door', () => {
+    const s = createNewGame('true', 403, 1);
+    let leverPos: { x: number; y: number } | null = null;
+    for (let y = 0; y < s.height && !leverPos; y++) {
+      for (let x = 0; x < s.width && !leverPos; x++) {
+        const t = s.tiles[y]![x]!;
+        if (t.kind === 'lever_off' && t.leverTarget) {
+          leverPos = { x, y };
+        }
+      }
+    }
+    expect(leverPos).not.toBeNull();
+    const leverTile = s.tiles[leverPos!.y]![leverPos!.x]!;
+    const target = leverTile.leverTarget!;
+    const doorTile = s.tiles[target.y]![target.x]!;
+    expect(doorTile.walkable).toBe(false);
+
+    s.player.x = leverPos!.x - 1;
+    s.player.y = leverPos!.y;
+    const res = dispatch(s, { type: 'INTERACT', x: leverPos!.x, y: leverPos!.y });
+    expect(leverTile.kind).toBe('lever_on');
+    expect(doorTile.walkable).toBe(true);
+    expect(doorTile.transparent).toBe(true);
+    expect(res.events.some((e) => e.sfx === 'lever_pull')).toBe(true);
+  });
+
+  it('shows trap disarm micro-hint once and logs anti-grind exhaustion once per enemy source', () => {
+    const s = createNewGame('true', 404, 1);
+    for (const m of s.monsters) m.alive = false;
+    const tx = FLOOR1_LANDMARKS.shopDwarfPos.x + 20;
+    const ty = FLOOR1_LANDMARKS.shopDwarfPos.y;
+    for (const x of [tx - 2, tx - 1, tx]) {
+      s.tiles[ty]![x]!.kind = 'stone_floor';
+      s.tiles[ty]![x]!.walkable = true;
+      s.tiles[ty]![x]!.transparent = true;
+    }
+    s.tiles[ty]![tx]!.kind = 'spike_trap';
+    s.tiles[ty]![tx]!.walkable = true;
+    s.tiles[ty]![tx]!.trapDisarmed = false;
+    s.player.x = tx - 2;
+    s.player.y = ty;
+
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.player.seenHints?.hint_trap_disarm).toBe(true);
+    const firstHints = s.log.filter((l) => l.text.includes('Рядом ловушка')).length;
+    expect(firstHints).toBe(1);
+
+    // Move away and back — should NOT repeat hint
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: -1, dy: 0 });
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.log.filter((l) => l.text.includes('Рядом ловушка')).length).toBe(1);
+
+    // Anti-grind exhaustion log for enemy:big_rat
+    unlockSkill(s, 'swordsmanship', []);
+    s.player.skills.swordsmanship!.mastery = 0;
+    for (let i = 0; i < 20; i++) {
+      addMastery(s, 'swordsmanship', 5, [], 'enemy:big_rat');
+    }
+    expect(s.log.filter((l) => l.text.includes('больше не даёт опыта для')).length).toBe(1);
+  });
+});

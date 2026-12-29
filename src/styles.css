@@ -399,10 +399,11 @@ button, input {
   font-weight: 500;
   letter-spacing: 0.17em;
   text-transform: uppercase;
-  color: #c6b79c;
+  color: #e8dcc4;
+  opacity: 1;
   cursor: pointer;
   text-align: left;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.9);
   transition: color 220ms ease, transform 220ms ease, text-shadow 220ms ease;
   animation: titleItemReveal 460ms ease both;
 }
@@ -451,6 +452,7 @@ button, input {
   font-weight: 600;
   letter-spacing: 0.14em;
   color: #f5e6c4;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.9);
   padding-top: 13px;
   padding-bottom: 13px;
   border-top: 1px solid rgba(212, 162, 89, 0.34);
@@ -594,5 +596,245 @@ button, input {
   }
   .title-diff-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Mobile Touch Controls & Responsive HUD ---------- */
+.mobile-minimap-toggle {
+  display: none;
+}
+
+.hud-minimap-icon-btn {
+  background: rgba(18, 16, 24, 0.72);
+  border: 1px solid #4a4550;
+  border-radius: 3px;
+  color: #efe4cc;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 4px 6px;
+  min-width: 28px;
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.hud-minimap-icon-btn:hover {
+  border-color: #d4932a;
+}
+
+.hud-minimap-icon-btn--active {
+  border-color: #7cf0e4;
+  background: rgba(27, 110, 120, 0.45);
+  color: #fff4d0;
+}
+
+.mobile-touch-controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 26;
+}
+
+.mobile-touch-dpad {
+  position: absolute;
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  left: max(14px, env(safe-area-inset-left, 0px));
+  display: grid;
+  grid-template-columns: repeat(3, 50px);
+  grid-template-rows: repeat(3, 50px);
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.mobile-touch-actions {
+  position: absolute;
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  right: max(14px, env(safe-area-inset-right, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.mobile-touch-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.mobile-touch-btn {
+  position: relative;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1.5px solid #6b5f52;
+  background: linear-gradient(180deg, rgba(42, 37, 48, 0.86) 0%, rgba(18, 15, 22, 0.9) 100%);
+  color: #f5ebd6;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  backdrop-filter: blur(3px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 238, 196, 0.16);
+}
+
+.mobile-touch-btn:active:not(:disabled) {
+  transform: scale(0.95);
+  border-color: #f5cc53;
+  background: linear-gradient(180deg, rgba(72, 60, 42, 0.92) 0%, rgba(32, 26, 22, 0.95) 100%);
+}
+
+.mobile-touch-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.mobile-touch-btn--dpad {
+  width: 50px;
+  height: 50px;
+  font-size: 20px;
+}
+
+.mobile-touch-btn--center {
+  border-color: #d4932a;
+  color: #f7d469;
+  font-size: 15px;
+}
+
+.mobile-touch-btn--skill {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  overflow: hidden;
+  border-color: #b88d42;
+}
+
+.mobile-touch-btn--skill-active {
+  border-color: #ff5c66;
+  box-shadow: 0 0 12px rgba(235, 59, 73, 0.7), inset 0 1px 0 rgba(255, 210, 190, 0.4);
+}
+
+.mobile-touch-key {
+  font-size: 10px;
+  font-weight: 800;
+  color: #f5cc53;
+  line-height: 1;
+}
+
+.mobile-touch-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #efe4cc;
+  line-height: 1;
+}
+
+/* Keep desktop touch toggle from overlapping HotbarDock & CombatLogPanel */
+.touch-controls-active .hud-hotbar-dock {
+  display: none !important;
+}
+
+@media (min-width: 901px) {
+  .touch-controls-active .hud-log-panel {
+    bottom: 148px !important;
+    max-height: 160px !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .hud-body-panel {
+    width: min(230px, calc(100vw - 128px)) !important;
+    padding: 8px !important;
+    top: 6px !important;
+    left: 6px !important;
+  }
+
+  .hud-body-panel .hud-bar-bevel {
+    height: 16px !important;
+  }
+
+  .hud-log-panel {
+    display: none !important;
+  }
+
+  .hud-hotbar-dock {
+    display: none !important;
+  }
+
+  .mobile-minimap-toggle {
+    display: inline-flex;
+  }
+
+  .hud-minimap-panel {
+    top: 6px !important;
+    right: 6px !important;
+    width: auto !important;
+    max-width: calc(100vw - 12px) !important;
+    padding: 6px 8px !important;
+  }
+
+  .hud-minimap-panel:not(.hud-minimap-panel--expanded) .hud-minimap-body {
+    display: none !important;
+  }
+
+  .hud-minimap-panel--expanded {
+    width: min(240px, calc(100vw - 12px)) !important;
+    z-index: 38 !important;
+  }
+
+  .hud-minimap-title {
+    display: none;
+  }
+
+  .hud-minimap-panel--expanded .hud-minimap-title {
+    display: inline;
+  }
+
+  .help-modal-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .mobile-touch-dpad {
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(3, 46px);
+    gap: 5px;
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    left: max(10px, env(safe-area-inset-left, 0px));
+  }
+
+  .mobile-touch-btn--dpad {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    min-height: 46px;
+    font-size: 18px;
+  }
+
+  .mobile-touch-actions {
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+    gap: 5px;
+  }
+
+  .mobile-touch-row {
+    gap: 5px;
+  }
+
+  .mobile-touch-btn {
+    min-width: 46px;
+    min-height: 46px;
   }
 }

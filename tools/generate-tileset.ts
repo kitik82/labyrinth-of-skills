@@ -2440,4 +2440,93 @@ function drawBrazierBase(p: PNG) {
   save(cr, OUT_TILES, 'decor_cracks');
 }
 
+// oil_barrel: dark oak barrel with rusted iron bands, amber-black oil sheen & flame warning mark
+{
+  const ob = createPng(32, 32);
+  // Soft ground contact shadow (alpha <= 120 so applyOutline ignores it)
+  disc(ob, 16, 26.8, 10.2, 3.0, '#14121a', 115);
+  // Bowed dark oak barrel body (wider at belly for crisp silhouette)
+  for (let y = 9; y <= 26; y++) {
+    const t = (y - 17.5) / 8.5; // -1..1
+    const halfW = Math.round(9.3 - t * t * 1.5);
+    for (let x = 16 - halfW; x <= 16 + halfW; x++) {
+      const rel = x - (16 - halfW);
+      const isSeam = rel === 3 || rel === 7 || rel === 11 || rel === 15;
+      let col = '#3b2416';
+      if (isSeam) col = '#1d120c';
+      else if (x < 12) col = '#5e3e28';
+      else if (x < 15) col = '#4a3222';
+      else if (x < 19) col = '#3d281a';
+      else if (x < 22) col = '#2e1d13';
+      else col = '#241710';
+      setPx(ob, x, y, col);
+    }
+  }
+  // Curved bottom oak shadow lip
+  disc(ob, 16, 25.4, 8.0, 2.0, '#241710');
+
+  // Three rusted wrought-iron hoops (top just below lid, belly, bottom)
+  const drawRustBand = (y0: number, halfW: number, rustXs: number[]) => {
+    for (let dy = 0; dy < 2; dy++) {
+      for (let x = 16 - halfW; x <= 16 + halfW; x++) {
+        let col = dy === 0 ? '#474954' : '#2b2b33';
+        if (dy === 0 && x < 14) col = x < 11 ? '#8d93a1' : '#747885';
+        if (rustXs.includes(x)) col = dy === 0 ? '#994429' : '#6b2b20';
+        setPx(ob, x, y0 + dy, col);
+      }
+    }
+    setPx(ob, 16 - halfW + 2, y0, '#a8b0bd');
+    setPx(ob, 16 + halfW - 2, y0, '#bf6638');
+  };
+  drawRustBand(12, 8, [12, 13, 20, 21]);
+  drawRustBand(19, 9, [9, 10, 18, 22, 23]);
+  drawRustBand(23, 8, [11, 16, 17, 21]);
+
+  // Flame warning dab painted on front belly staves between upper & mid iron bands
+  setPx(ob, 16, 14, '#fff2b2');
+  setPx(ob, 15, 15, '#f5cc53');
+  setPx(ob, 16, 15, '#fff2b2');
+  setPx(ob, 17, 15, '#d4932a');
+  setPx(ob, 14, 16, '#bf6638');
+  setPx(ob, 15, 16, '#d4932a');
+  setPx(ob, 16, 16, '#f5cc53');
+  setPx(ob, 17, 16, '#bf6638');
+  setPx(ob, 15, 17, '#994429');
+  setPx(ob, 16, 17, '#d4932a');
+  setPx(ob, 17, 17, '#994429');
+  setPx(ob, 16, 18, '#6b2b20');
+
+  // Dark glossy oil drip oozing down from lid lip on right side
+  setPx(ob, 21, 11, '#0b0a0e');
+  setPx(ob, 21, 12, '#0b0a0e');
+  setPx(ob, 21, 13, '#0b0a0e');
+  setPx(ob, 21, 14, '#593214');
+  setPx(ob, 20, 14, '#0b0a0e');
+  setPx(ob, 20, 15, '#0b0a0e');
+  setPx(ob, 20, 16, '#1f1c26');
+  setPx(ob, 21, 15, '#1f1c26');
+
+  // Barrel top lid: dark oak rim + glossy crude-oil pool with amber-black sheen
+  disc(ob, 16, 8.6, 8.0, 3.0, '#291c15');
+  disc(ob, 16, 8.6, 7.0, 2.3, '#4a3222');
+  for (let x = 10; x <= 22; x++) {
+    setPx(ob, x, 6, x < 16 ? '#78543a' : '#4a3222');
+  }
+  disc(ob, 16, 8.7, 6.0, 1.8, '#0b0a0e');
+  disc(ob, 15.5, 8.5, 4.4, 1.1, '#1f1c26');
+  // Amber-black oil sheen swirl across lid
+  setPx(ob, 12, 8, '#593214');
+  setPx(ob, 13, 8, '#995c1c');
+  setPx(ob, 14, 8, '#d4932a');
+  setPx(ob, 15, 8, '#f5cc53');
+  setPx(ob, 14, 9, '#593214');
+  setPx(ob, 17, 9, '#995c1c');
+  setPx(ob, 18, 9, '#593214');
+  setPx(ob, 17, 8, '#bf6638');
+  setPx(ob, 18, 8, '#d4932a');
+
+  applyOutline(ob, '#14121a');
+  save(ob, OUT_TILES, 'oil_barrel');
+}
+
 console.log('Cohesive dark-medieval tileset & sprites generated in public/assets/');

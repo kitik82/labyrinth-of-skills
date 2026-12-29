@@ -176,11 +176,28 @@ function renderEquipDelta(player: GameState['player'], itemId: string, large = f
   );
 }
 
+function needsDestroyConfirm(def: ItemDef): boolean {
+  return (
+    Boolean(def.slot) ||
+    def.price >= 120 ||
+    def.tags.includes('relic') ||
+    def.tags.includes('rare') ||
+    def.tags.includes('secret_reward') ||
+    Boolean(def.grantsWeaponSkill) ||
+    Boolean(def.grantsSkill)
+  );
+}
+
 export function InventoryModal({ game }: { game: GameState }) {
   const { sendCommand, setModal, setTargetingMode } = useGameStore();
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [confirmDestroySlot, setConfirmDestroySlot] = useState<number | null>(null);
   const p = game.player;
   const d = computeDerivedStats(p);
+
+  useEffect(() => {
+    setConfirmDestroySlot(null);
+  }, [selectedSlot]);
 
   const usedCount = p.inventory.reduce((acc, it) => acc + (it ? 1 : 0), 0);
   const selItem = selectedSlot !== null ? (p.inventory[selectedSlot] ?? null) : null;
@@ -621,28 +638,44 @@ export function InventoryModal({ game }: { game: GameState }) {
                         Бросить
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="btn-stone font-ui"
-                      data-testid="inv-btn-destroy"
-                      onClick={() => {
-                        sendCommand({ type: 'DESTROY_ITEM', slotIndex: selectedSlot });
-                        setSelectedSlot(null);
-                      }}
-                      title="Безвозвратно уничтожить предмет (весь стак)"
-                      style={{
-                        marginLeft: 'auto',
-                        padding: '6px 12px',
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        background: 'rgba(130, 24, 34, 0.45)',
-                        borderColor: '#eb3b49',
-                        color: '#ff9ca3',
-                      }}
-                    >
-                      Уничтожить
-                    </button>
+                    {(() => {
+                      const requiresConfirm = needsDestroyConfirm(selDef);
+                      const isConfirming = requiresConfirm && confirmDestroySlot === selectedSlot;
+                      return (
+                        <button
+                          type="button"
+                          className="btn-stone font-ui"
+                          data-testid="inv-btn-destroy"
+                          onClick={() => {
+                            if (requiresConfirm && confirmDestroySlot !== selectedSlot) {
+                              setConfirmDestroySlot(selectedSlot);
+                              return;
+                            }
+                            sendCommand({ type: 'DESTROY_ITEM', slotIndex: selectedSlot });
+                            setConfirmDestroySlot(null);
+                            setSelectedSlot(null);
+                          }}
+                          title={
+                            isConfirming
+                              ? 'Нажмите ещё раз, чтобы безвозвратно уничтожить предмет'
+                              : 'Безвозвратно уничтожить предмет (весь стак)'
+                          }
+                          style={{
+                            marginLeft: 'auto',
+                            padding: '6px 12px',
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: isConfirming ? 'rgba(186, 30, 44, 0.85)' : 'rgba(130, 24, 34, 0.45)',
+                            borderColor: isConfirming ? '#ff6b74' : '#eb3b49',
+                            color: isConfirming ? '#fff4f0' : '#ff9ca3',
+                            boxShadow: isConfirming ? '0 0 12px rgba(235, 59, 73, 0.55)' : undefined,
+                          }}
+                        >
+                          {isConfirming ? 'Точно уничтожить?' : 'Уничтожить'}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </>
               ) : (
@@ -840,6 +873,10 @@ export function SkillsModal({ game }: { game: GameState }) {
             if (!def) return null;
             const modeMeta = getModeMeta(def.skillMode);
             const isSlottable = def.skillMode === 'active' || def.skillMode === 'hybrid';
+            const sourceCount =
+              prog.status === 'unlocked'
+                ? Object.keys(prog.masterySources ?? {}).filter((k) => !k.startsWith('__')).length
+                : 0;
             return (
               <div
                 key={id}
@@ -879,6 +916,24 @@ export function SkillsModal({ game }: { game: GameState }) {
                       >
                         {modeMeta.label}
                       </span>
+                      {prog.status === 'unlocked' && (
+                        <span
+                          className="font-ui"
+                          title="Разные враги и ловушки ускоряют рост мастерства — один и тот же противник быстро перестаёт давать опыт."
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            padding: '2px 7px',
+                            borderRadius: 2,
+                            color: '#d6c8ad',
+                            border: '1px solid #4a4550',
+                            background: 'rgba(20, 18, 26, 0.85)',
+                            cursor: 'help',
+                          }}
+                        >
+                          Источников освоено: {sourceCount}
+                        </span>
+                      )}
                       {isSlottable && def.manaCost > 0 && (
                         <span className="font-ui" style={{ fontSize: 12, color: '#8cf2e8', fontWeight: 600 }}>
                           {def.manaCost} MP
@@ -2026,11 +2081,30 @@ export function HelpModal() {
   return (
     <ModalBackdrop onClose={() => setModal('none')}>
       <div
-        className="panel-stone scroll-dark"
-        style={{ padding: '20px 22px', maxWidth: 740, width: '100%', margin: '0 auto', overflowY: 'auto' }}
+        className="panel-stone"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: 'min(88vh, 720px)',
+          overflow: 'hidden',
+          padding: 0,
+          maxWidth: 740,
+          width: '100%',
+          margin: '0 auto',
+        }}
         data-testid="help-modal"
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
+        {/* Pinned Header */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            gap: 12,
+            padding: '18px 22px 12px',
+            flexShrink: 0,
+          }}
+        >
           <div>
             <div className="font-display" style={{ fontSize: 24, color: '#f7d469', lineHeight: 1.15 }}>
               Как играть
@@ -2048,54 +2122,76 @@ export function HelpModal() {
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
-          <div style={cardStyle}>
-            <div className="font-ui" style={cardTitleStyle}>1. Движение и шаги</div>
-            <div><span style={keyStyle}>WASD / Стрелки / Клик по клетке</span> — ходить по карте.</div>
-            <div><span style={keyStyle}>Пробел</span> — пропустить ход на месте.</div>
-            <div style={{ color: '#cbbba0', marginTop: 4 }}>Игра пошаговая: пока вы не сделали ход, враги ждут.</div>
-          </div>
-
-          <div style={cardStyle}>
-            <div className="font-ui" style={cardTitleStyle}>2. Общение, ловушки и предметы</div>
-            <div><span style={keyStyle}>Шагните прямо</span> в персонажа, сундук или подозрительную стену — либо подойдите рядом и нажмите <span style={keyStyle}>E</span>.</div>
-            <div style={{ marginTop: 4 }}><span style={keyStyle}>Обезвреживание ловушек:</span> подойдите к ловушке и нажмите <span style={keyStyle}>[E]</span> (тратит время, навык ускоряет снятие).</div>
-            <div style={{ marginTop: 4 }}><span style={keyStyle}>Подобрать лут:</span> встаньте на мешочек и нажмите <span style={keyStyle}>E</span>.</div>
-          </div>
-
-          <div style={cardStyle}>
-            <div className="font-ui" style={cardTitleStyle}>3. Как сражаться</div>
-            <div><span style={keyStyle}>Ближний бой:</span> шагните прямо в клетку с врагом.</div>
-            <div style={{ marginTop: 4 }}><span style={{ color: '#ff8a82', fontWeight: 700 }}>Красные клетки [!] / пунктирные линии</span> — предупреждения о замахе врага или линии выстрела (<strong style={{ color: '#fff4d0' }}>уйдите в сторону</strong> или нажмите <span style={keyStyle}>[B]</span> Блок).</div>
-            <div style={{ marginTop: 4 }}><span style={keyStyle}>F</span> — наблюдать • <span style={keyStyle}>Q</span> — сменить оружие • <span style={keyStyle}>1–3</span> — активные навыки (<span style={keyStyle}>[K]</span>).</div>
-            <div style={{ marginTop: 4 }}><span style={keyStyle}>Навык оружия:</span> кнопка <span style={keyStyle}>[R]</span> (когда экипирован посох или жезл).</div>
-            <div style={{ marginTop: 4 }}><span style={keyStyle}>Лук / магия / бросок:</span> выберите действие внизу (или в рюкзаке) и кликните по цели.</div>
-          </div>
-
-          <div style={cardStyle}>
-            <div className="font-ui" style={cardTitleStyle}>4. Лечение и меню</div>
-            <div><span style={keyStyle}>Рюкзак [I]:</span> надеть вещи, поесть, перевязать рану, выпить зелье. Любой лишний предмет можно <strong style={{ color: '#ff9ca3' }}>уничтожить</strong> в карточке предмета.</div>
-            <div style={{ marginTop: 4 }}><span style={keyStyle}>K</span> — Навыки • <span style={keyStyle}>C</span> — Статус • <span style={keyStyle}>N</span> — Чат • <span style={keyStyle}>Esc</span> — закрыть окно.</div>
-            <div style={{ color: '#cbbba0', marginTop: 4 }}>Если часть тела на силуэте сверху пожелтела или покраснела — откройте <span style={keyStyle}>I</span> и полечитесь. В безопасных местах кнопка <strong style={{ color: '#e2d7fc' }}>«Отдых»</strong> снимает усталость.</div>
-          </div>
-        </div>
-
+        {/* Scrollable Middle */}
         <div
-          className="font-ui"
+          className="scroll-dark"
           style={{
-            marginTop: 12,
-            padding: '9px 12px',
-            background: 'rgba(27, 110, 120, 0.2)',
-            border: '1px solid #3c9aa0',
-            borderRadius: 3,
-            fontSize: 13,
-            color: '#d8f5f2',
+            flex: 1,
+            overflowY: 'auto',
+            padding: '0 22px 14px',
           }}
         >
-          <strong style={{ color: '#84f0e6' }}>С чего начать:</strong> подойдите к Сломанному человеку у пещеры на севере деревни и поговорите с ним — он выдаст стартовое снаряжение.
+          <div className="help-modal-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
+            <div style={cardStyle}>
+              <div className="font-ui" style={cardTitleStyle}>1. Движение и шаги</div>
+              <div><span style={keyStyle}>WASD / Стрелки / Клик по клетке</span> — ходить по карте.</div>
+              <div><span style={keyStyle}>Пробел</span> — пропустить ход на месте.</div>
+              <div style={{ color: '#cbbba0', marginTop: 4 }}>Игра пошаговая: пока вы не сделали ход, враги ждут.</div>
+            </div>
+
+            <div style={cardStyle}>
+              <div className="font-ui" style={cardTitleStyle}>2. Общение, ловушки и предметы</div>
+              <div><span style={keyStyle}>Шагните прямо</span> в персонажа, сундук или подозрительную стену — либо подойдите рядом и нажмите <span style={keyStyle}>E</span>.</div>
+              <div style={{ marginTop: 4 }}><span style={keyStyle}>Обезвреживание ловушек:</span> подойдите к ловушке и нажмите <span style={keyStyle}>[E]</span> (тратит время, навык ускоряет снятие).</div>
+              <div style={{ marginTop: 4 }}><span style={keyStyle}>Подобрать лут:</span> встаньте на мешочек и нажмите <span style={keyStyle}>E</span>.</div>
+            </div>
+
+            <div style={cardStyle}>
+              <div className="font-ui" style={cardTitleStyle}>3. Как сражаться</div>
+              <div><span style={keyStyle}>Ближний бой:</span> шагните прямо в клетку с врагом.</div>
+              <div style={{ marginTop: 4 }}><span style={{ color: '#ff8a82', fontWeight: 700 }}>Красные клетки [!] / пунктирные линии</span> — предупреждения о замахе врага или линии выстрела (<strong style={{ color: '#fff4d0' }}>уйдите в сторону</strong> или нажмите <span style={keyStyle}>[B]</span> Блок).</div>
+              <div style={{ marginTop: 4 }}><span style={keyStyle}>F</span> — наблюдать • <span style={keyStyle}>Q</span> — сменить оружие • <span style={keyStyle}>1–3</span> — активные навыки (<span style={keyStyle}>[K]</span>).</div>
+              <div style={{ marginTop: 4 }}><span style={keyStyle}>Навык оружия:</span> кнопка <span style={keyStyle}>[R]</span> (когда экипирован посох или жезл).</div>
+              <div style={{ marginTop: 4 }}><span style={keyStyle}>Лук / магия / бросок:</span> выберите действие внизу (или в рюкзаке) и кликните по цели.</div>
+            </div>
+
+            <div style={cardStyle}>
+              <div className="font-ui" style={cardTitleStyle}>4. Лечение и меню</div>
+              <div><span style={keyStyle}>Рюкзак [I]:</span> надеть вещи, поесть, перевязать рану, выпить зелье. Любой лишний предмет можно <strong style={{ color: '#ff9ca3' }}>уничтожить</strong> в карточке предмета.</div>
+              <div style={{ marginTop: 4 }}><span style={keyStyle}>K</span> — Навыки • <span style={keyStyle}>C</span> — Статус • <span style={keyStyle}>N</span> — Чат • <span style={keyStyle}>Esc</span> — закрыть окно.</div>
+              <div style={{ color: '#cbbba0', marginTop: 4 }}>Если часть тела на силуэте сверху пожелтела или покраснела — откройте <span style={keyStyle}>I</span> и полечитесь. В безопасных местах кнопка <strong style={{ color: '#e2d7fc' }}>«Отдых»</strong> снимает усталость.</div>
+            </div>
+          </div>
+
+          <div
+            className="font-ui"
+            style={{
+              marginTop: 12,
+              padding: '9px 12px',
+              background: 'rgba(27, 110, 120, 0.2)',
+              border: '1px solid #3c9aa0',
+              borderRadius: 3,
+              fontSize: 13,
+              color: '#d8f5f2',
+            }}
+          >
+            <strong style={{ color: '#84f0e6' }}>С чего начать:</strong> подойдите к Сломанному человеку у пещеры на севере деревни и поговорите с ним — он выдаст стартовое снаряжение.
+          </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 14, flexWrap: 'wrap' }}>
+        {/* Pinned Footer */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+            padding: '12px 22px 18px',
+            borderTop: '1px solid #3f3a44',
+            flexWrap: 'wrap',
+            flexShrink: 0,
+          }}
+        >
           <label
             className="font-ui"
             style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#cbbba0', cursor: 'pointer' }}

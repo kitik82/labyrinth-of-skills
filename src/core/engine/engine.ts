@@ -64,10 +64,12 @@ import {
   createInitialSkills,
   grantTitle,
   pushToast,
+  showOnceHint,
   syncStaffSkill,
   tickSkillCooldowns,
   unlockSkill,
 } from '../progression/skillEngine.ts';
+export { showOnceHint };
 import { createInitialTelemetry } from '../progression/telemetry.ts';
 import { recomputeFov } from '../world/fov.ts';
 import { chebyshev, getMonsterAt, getNpcAt, getTile, inBounds, isSafeZoneSector, isWalkable, manhattan } from '../world/grid.ts';
@@ -1089,7 +1091,13 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
       }
 
       const t = state.tiles[ny]![nx]!;
-      // Fireball hits oil or wall -> explode!
+      // Any projectile hitting an oil barrel bursts it (fireball ignites immediately!)
+      if (t.kind === 'oil_barrel') {
+        burstOilBarrel(state, nx, ny, pr.kind === 'fireball', events);
+        pr.alive = false;
+        break;
+      }
+      // Fireball hits oil, barricade, or wall -> explode!
       if (pr.kind === 'fireball' && (t.oil || !t.walkable || getMonsterAt(state, nx, ny))) {
         detonateFire(state, nx, ny, 14 + Math.round((derived.intelligence - 10) * 1.5), events, t.oil ? 'oil' : 'staff');
         pr.alive = false;
@@ -1302,6 +1310,103 @@ function resolveSpiritHit(
   }
 }
 
+function damageBarricade(
+  state: GameState,
+  x: number,
+  y: number,
+  dmg: number,
+  events: GameEvent[]
+): boolean {
+  const t = getTile(state, x, y);
+  if (!t || t.kind !== 'goblin_barricade') return false;
+  const nextHp = (t.hp ?? 2) - dmg;
+  if (nextHp <= 0) {
+    t.kind = 'rubble';
+    t.hp = 0;
+    t.walkable = true;
+    t.transparent = true;
+    appendLog(state, 'combat', '[ Баррикада разбита! ]');
+    events.push({ type: 'BARRICADE_BREAK', x, y, sfx: 'barricade_break' });
+    recomputeFov(state, state.player.x, state.player.y, getPlayerDerived(state).fovRadius);
+    return true;
+  }
+  t.hp = nextHp;
+  appendLog(state, 'combat', `Вы бьёте по баррикаде (прочность: ${nextHp}).`);
+  events.push({ type: 'ATTACK', x: state.player.x, y: state.player.y, targetX: x, targetY: y, sfx: 'hit_enemy' });
+  return false;
+}
+
+function burstOilBarrel(
+  state: GameState,
+  x: number,
+  y: number,
+  ignite: boolean,
+  events: GameEvent[]
+): boolean {
+  const t = getTile(state, x, y);
+  if (!t || t.kind !== 'oil_barrel') return false;
+
+  t.kind = 'rubble';
+  t.hp = 0;
+  t.walkable = true;
+  t.transparent = true;
+
+  events.push({ type: 'BARREL_BURST', x, y, sfx: 'barrel_burst' });
+  appendLog(state, 'combat', '[ Бочка с маслом разлетается вдребезги! ]');
+
+  let shouldIgnite = ignite;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nt = getTile(state, x + dx, y + dy);
+      if (!nt) continue;
+      if (nt.fireTurns > 0) shouldIgnite = true;
+      if (nt.walkable) nt.oil = true;
+    }
+  }
+
+  if (shouldIgnite) {
+    const chainBarrels: Array<{ x: number; y: number }> = [];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const nt = getTile(state, nx, ny);
+        if (!nt) continue;
+        if (nt.kind === 'goblin_barricade') {
+          damageBarricade(state, nx, ny, 2, events);
+        } else if (nt.kind === 'oil_barrel') {
+          chainBarrels.push({ x: nx, y: ny });
+        }
+        if (nt.walkable && nt.oil) {
+          nt.oil = false;
+          nt.fireTurns = Math.max(nt.fireTurns, 4);
+          nt.fireSource = 'oil';
+        }
+        const mon = getMonsterAt(state, nx, ny);
+        if (mon) {
+          applyDamageToMonster(state, mon, 14, {
+            events,
+            isFire: true,
+            fireSource: 'oil',
+            label: 'Взрыв бочки масла',
+          });
+          if (mon.alive) {
+            addOrRefreshStatus(mon.statuses, 'burn', 8, 1);
+            appendLog(state, 'combat', `${mon.name} охвачена пламенем [Ожог]!`);
+          }
+        }
+      }
+    }
+    events.push({ type: 'FIREBALL', x, y, amount: 14, sfx: 'fire' });
+    for (const cb of chainBarrels) {
+      burstOilBarrel(state, cb.x, cb.y, true, events);
+    }
+  }
+
+  recomputeFov(state, state.player.x, state.player.y, getPlayerDerived(state).fovRadius);
+  return true;
+}
+
 function detonateFire(
   state: GameState,
   cx: number,
@@ -1314,6 +1419,23 @@ function detonateFire(
   const visited = new Set<string>();
   const q: Array<{ x: number; y: number; r: number }> = [{ x: cx, y: cy, r: 1 }];
 
+  // Bombs splash adjacent barricades and oil barrels across the 3x3 blast radius
+  if (fireSource === 'bomb') {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const bx = cx + dx;
+        const by = cy + dy;
+        const bt = getTile(state, bx, by);
+        if (!bt) continue;
+        if (bt.kind === 'goblin_barricade') {
+          damageBarricade(state, bx, by, 2, events);
+        } else if (bt.kind === 'oil_barrel') {
+          burstOilBarrel(state, bx, by, true, events);
+        }
+      }
+    }
+  }
+
   while (q.length > 0) {
     const cur = q.shift()!;
     const key = `${cur.x},${cur.y}`;
@@ -1321,7 +1443,16 @@ function detonateFire(
     visited.add(key);
 
     const t = getTile(state, cur.x, cur.y);
-    if (!t || !t.walkable) continue;
+    if (!t) continue;
+    if (t.kind === 'goblin_barricade') {
+      damageBarricade(state, cur.x, cur.y, 2, events);
+      continue;
+    }
+    if (t.kind === 'oil_barrel') {
+      burstOilBarrel(state, cur.x, cur.y, true, events);
+      continue;
+    }
+    if (!t.walkable) continue;
 
     if (t.oil) {
       t.oil = false;
@@ -2401,7 +2532,7 @@ function disarmTrapAt(state: GameState, tx: number, ty: number, events: GameEven
     `[ Ловушка обезврежена! ] Вы потратили ${turnsNeeded} ${turnsNeeded === 1 ? 'ход' : 'хода'} на разбор механизма.`
   );
   pushToast(state, `[ ЛОВУШКА СНЯТА (${turnsNeeded} х.) ]`, 'cyan');
-  events.push({ type: 'TRAP_DISABLE', x: tx, y: ty, sfx: 'trap_click' });
+  events.push({ type: 'TRAP_DISABLE', x: tx, y: ty, sfx: 'trap_disarm' });
   for (let i = 0; i < turnsNeeded; i++) {
     advanceWorldTurn(state, 100, events);
     if (state.isDead) break;
@@ -2459,6 +2590,24 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
   }
 
   if (t.kind === 'lever_off' || t.kind === 'lever_on') {
+    if (t.leverTarget) {
+      if (t.kind === 'lever_off') {
+        t.kind = 'lever_on';
+        const target = getTile(state, t.leverTarget.x, t.leverTarget.y);
+        if (target) {
+          target.walkable = true;
+          target.transparent = true;
+          target.discovered = true;
+        }
+        appendLog(state, 'system', '[ Рычаг переведён! Где-то неподалёку открылась решётка короткого пути. ]');
+        pushToast(state, '[ ПУТЬ ОТКРЫТ ]', 'gold');
+        events.push({ type: 'SFX', x: tx, y: ty, sfx: 'lever_pull' });
+        recomputeFov(state, p.x, p.y, getPlayerDerived(state).fovRadius);
+      } else {
+        appendLog(state, 'info', 'Рычаг уже переведён — решётка короткого пути открыта.');
+      }
+      return;
+    }
     state.trapCorridor.disabled = !state.trapCorridor.disabled;
     t.kind = state.trapCorridor.disabled ? 'lever_on' : 'lever_off';
     appendLog(
@@ -2469,6 +2618,12 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
         : '[ Ловушка со стрелами снова ВЗВЕДЕНА. ]'
     );
     events.push({ type: 'TRAP_DISABLE', x: tx, y: ty, sfx: 'trap_click' });
+    return;
+  }
+
+  if (t.kind === 'oil_barrel') {
+    appendLog(state, 'info', 'Бочка с маслом: ударьте, чтобы разлить масло, или подожгите огнём.');
+    events.push({ type: 'INSPECT', x: tx, y: ty });
     return;
   }
 
@@ -3023,7 +3178,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       const name = ITEMS[slot.itemId]?.name ?? slot.itemId;
       consumeItemFromInventory(p, cmd.slotIndex, slot.count);
       appendLog(state, 'info', `[ Предмет уничтожен: ${name} ×${slot.count}. ]`);
-      events.push({ type: 'SFX', sfx: 'ui_click' });
+      events.push({ type: 'SFX', sfx: 'item_destroy' });
       return { state, events };
     }
 
@@ -3571,6 +3726,16 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         appendLog(state, 'info', 'Нажмите [N], чтобы открыть общий чат.');
         return { state, events };
       }
+      if (t.kind === 'goblin_barricade') {
+        damageBarricade(state, nx, ny, 1, events);
+        advanceWorldTurn(state, derived.moveCostTu, events);
+        return { state, events };
+      }
+      if (t.kind === 'oil_barrel') {
+        burstOilBarrel(state, nx, ny, false, events);
+        advanceWorldTurn(state, derived.moveCostTu, events);
+        return { state, events };
+      }
       if (
         t.kind === 'secret_wall' ||
         t.kind === 'mural_wall' ||
@@ -3652,6 +3817,17 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         t.inspected = true;
         appendLog(state, 'info', `[ ${t.noteTitle ?? 'Записка'} ] ${t.noteText}`);
         pushToast(state, t.noteTitle ?? 'Найдена записка', 'gold');
+      }
+
+      // Contextual micro-hint when standing adjacent to an armed disarmable trap
+      outerTrapHint: for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const adj = getTile(state, nx + dx, ny + dy);
+          if (adj && isDisarmableTrap(adj)) {
+            showOnceHint(state, 'hint_trap_disarm', 'Рядом ловушка — нажмите [E], чтобы обезвредить');
+            break outerTrapHint;
+          }
+        }
       }
 
       // Auto fire bow helper if player wants? No, shoot via dedicated command below!

@@ -161,6 +161,8 @@ export function buildFloor2(difficulty: DifficultyId): {
     if (extra.lootSeed !== undefined) t.lootSeed = extra.lootSeed;
     if (extra.variant !== undefined) t.variant = extra.variant;
     if (extra.decor !== undefined) t.decor = extra.decor;
+    if (extra.hp !== undefined) t.hp = extra.hp;
+    if (extra.leverTarget !== undefined) t.leverTarget = extra.leverTarget;
   };
 
   const fillRect = (
@@ -217,10 +219,11 @@ export function buildFloor2(difficulty: DifficultyId): {
   // West Shaft (x 25..41, y 62..78)
   fillRect(25, 62, 41, 78, 'mine_floor', 'goblin_mines', 'ash_floor');
   fillRect(31, 68, 35, 72, 'wall', 'goblin_mines'); // central ore pillar
-  setTile(28, 66, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада' });
-  setTile(28, 74, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада' });
-  setTile(38, 66, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада' });
-  setTile(38, 74, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада' });
+  setTile(28, 66, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(28, 74, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(38, 66, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(38, 74, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(30, 69, 'oil_barrel', 'goblin_mines', { label: 'Бочка с маслом' });
   setTile(29, 71, 'brazier_unlit', 'goblin_mines', { label: 'Потухшая жаровня [E]' });
   setTile(37, 65, 'brazier_unlit', 'goblin_mines', { label: 'Потухшая жаровня [E]' });
   setTile(30, 64, 'spike_trap', 'goblin_mines', { label: 'Шипы рудников' });
@@ -240,15 +243,18 @@ export function buildFloor2(difficulty: DifficultyId): {
   for (let y = 66; y <= 68; y++) setTile(44, y, 'wall', 'goblin_mines');
   for (let y = 70; y <= 74; y++) setTile(44, y, 'wall', 'goblin_mines');
   setTile(44, 69, 'door_iron', 'goblin_mines', { label: 'Шахтная решётчатая дверь' });
+  setTile(43, 68, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(43, 70, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада', hp: 2 });
 
   // East Shaft (x 48..64, y 56..79)
   fillRect(48, 56, 64, 79, 'mine_floor', 'goblin_mines', 'ash_floor');
   fillRect(54, 62, 57, 65, 'wall', 'goblin_mines'); // north ore pillar
   fillRect(54, 71, 57, 74, 'wall', 'goblin_mines'); // south ore pillar
-  setTile(50, 68, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада' });
-  setTile(51, 68, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада' });
-  setTile(60, 64, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада' });
-  setTile(60, 72, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада' });
+  setTile(50, 68, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(51, 68, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(60, 64, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(60, 72, 'goblin_barricade', 'goblin_mines', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(58, 63, 'oil_barrel', 'goblin_mines', { label: 'Бочка с маслом' });
   setTile(52, 60, 'brazier_unlit', 'goblin_mines', { label: 'Потухшая жаровня [E]' });
   setTile(59, 68, 'brazier_unlit', 'goblin_mines', { label: 'Потухшая жаровня [E]' });
   setTile(63, 65, 'brazier_unlit', 'goblin_mines', { label: 'Потухшая жаровня [E]' });
@@ -330,13 +336,21 @@ export function buildFloor2(difficulty: DifficultyId): {
   fillRect(68, 44, 72, 47, 'wall', 'goblin_warrens');
 
   // Tactical barricades & traps
-  setTile(42, 39, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада' });
-  setTile(42, 45, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада' });
-  setTile(50, 39, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада' });
-  setTile(50, 44, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада' });
-  setTile(65, 39, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада' });
-  setTile(65, 44, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада' });
-  setTile(73, 40, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада' });
+  setTile(42, 39, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(42, 45, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(50, 39, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(50, 44, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(65, 39, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(65, 44, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(73, 40, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(49, 35, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(64, 35, 'goblin_barricade', 'goblin_warrens', { label: 'Гоблинская баррикада', hp: 2 });
+  setTile(43, 43, 'oil_barrel', 'goblin_warrens', { label: 'Бочка с маслом' });
+  setTile(67, 43, 'oil_barrel', 'goblin_warrens', { label: 'Бочка с маслом' });
+  setTile(61, 36, 'lever_off', 'goblin_warrens', {
+    label: 'Рычаг решётки (Логово — Святилище)',
+    leverTarget: { x: 63, y: 27 },
+  });
 
   setTile(49, 41, 'brazier_unlit', 'goblin_warrens', { label: 'Потухшая жаровня [E]' });
   setTile(66, 41, 'brazier_unlit', 'goblin_warrens', { label: 'Потухшая жаровня [E]' });
@@ -462,6 +476,10 @@ export function buildFloor2(difficulty: DifficultyId): {
 
   setTile(43, 10, 'crate', 'buried_crypt', { lootSeed: 612, label: 'Разбитый реликварий' });
   setTile(30, 26, 'crate', 'buried_crypt', { lootSeed: 613, label: 'Урна павших' });
+  setTile(47, 26, 'lever_off', 'buried_crypt', {
+    label: 'Рычаг решётки (Склеп — Логово)',
+    leverTarget: { x: 49, y: 30 },
+  });
 
   setTile(35, 20, 'crypt_floor', 'buried_crypt', {
     noteTitle: 'Эпитафия безымянных',
@@ -721,6 +739,12 @@ export function buildFloor2(difficulty: DifficultyId): {
   blockPt(FLOOR2_LANDMARKS.secretChestPos.x, FLOOR2_LANDMARKS.secretChestPos.y);
   blockPt(FLOOR2_LANDMARKS.bossSpawnPos.x, FLOOR2_LANDMARKS.bossSpawnPos.y);
   blockPt(FLOOR2_LANDMARKS.stairsDownPos.x, FLOOR2_LANDMARKS.stairsDownPos.y);
+  blockPt(47, 26);
+  blockPt(61, 36);
+  blockPt(30, 69);
+  blockPt(58, 63);
+  blockPt(43, 43);
+  blockPt(67, 43);
   for (const n of npcs) blockPt(n.x, n.y);
   for (const m of monsters) blockPt(m.x, m.y);
 

@@ -599,8 +599,8 @@ export function TitleScreen() {
                 fontSize: 'clamp(20px, 1.9vw, 23px)',
                 lineHeight: 1.35,
                 letterSpacing: '0.02em',
-                color: '#baa98e',
-                textShadow: '0 2px 12px rgba(0, 0, 0, 0.94)',
+                color: '#d4c5aa',
+                textShadow: '0 2px 12px rgba(0, 0, 0, 0.96), 0 0 2px rgba(0, 0, 0, 0.9)',
               }}
             >
               Тьма испытывает тело, разум и волю.
@@ -628,7 +628,7 @@ export function TitleScreen() {
                         fontWeight: 400,
                         letterSpacing: '0.05em',
                         textTransform: 'none',
-                        color: '#b8a88c',
+                        color: '#cfc0a4',
                         marginTop: 3,
                       }}
                     >

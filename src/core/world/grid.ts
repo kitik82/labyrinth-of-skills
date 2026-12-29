@@ -50,6 +50,7 @@ export function tileDefaults(kind: TileKind): { walkable: boolean; transparent: 
     case 'altar_lakiratas':
     case 'anvil':
     case 'cage_bars':
+    case 'oil_barrel':
       return { walkable: false, transparent: true };
     case 'pressure_plate':
     case 'spike_trap':

@@ -222,6 +222,8 @@ export class GameRenderer {
   private shakeTime = 0;
   private shakeIntensity = 0;
   private hitStop = 0;
+  private screenFlashColor = '210, 45, 55';
+  private screenFlashAlpha = 0;
   private camX = 0;
   private camY = 0;
   private camInit = false;
@@ -249,8 +251,17 @@ export class GameRenderer {
     }
   }
 
+  private triggerScreenFlash(color: string, alpha: number) {
+    const clamped = Math.min(0.36, Math.max(0, alpha));
+    if (clamped >= this.screenFlashAlpha) {
+      this.screenFlashColor = color;
+      this.screenFlashAlpha = clamped;
+    }
+  }
+
   public consumeEvents(events: GameEvent[]) {
     for (const ev of events) {
+      const evType: string = ev.type;
       if (ev.type === 'MOVE') {
         this.stepParity = this.stepParity === 1 ? -1 : 1;
       } else if (ev.type === 'ATTACK' && ev.x !== undefined && ev.y !== undefined && ev.targetX !== undefined && ev.targetY !== undefined) {
@@ -355,9 +366,73 @@ export class GameRenderer {
           }
         }
         if ((ev.amount ?? 0) >= 8 || ev.crit) {
-          this.shakeTime = 0.16;
-          this.shakeIntensity = ev.crit ? 4 : 2;
-          this.hitStop = 0.065;
+          this.shakeTime = Math.max(this.shakeTime, 0.16);
+          this.shakeIntensity = Math.max(this.shakeIntensity, ev.crit ? 4 : 2);
+          this.hitStop = Math.max(this.hitStop, 0.065);
+        }
+        if (ev.entityId === 'player' && (ev.amount ?? 0) >= 10) {
+          this.triggerScreenFlash('210, 45, 55', 0.32);
+          this.shakeTime = Math.max(this.shakeTime, 0.22);
+          this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
+        } else if (ev.crit) {
+          this.triggerScreenFlash('245, 168, 48', 0.24);
+          this.shakeTime = Math.max(this.shakeTime, 0.18);
+          this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+        }
+      } else if (evType === 'PLAYER_HIT' || evType === 'PLAYER_DAMAGE') {
+        if (evType === 'PLAYER_DAMAGE' || (ev.amount ?? 0) >= 10) {
+          this.triggerScreenFlash('210, 45, 55', 0.32);
+          this.shakeTime = Math.max(this.shakeTime, 0.22);
+          this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
+        } else if (ev.crit) {
+          this.triggerScreenFlash('245, 168, 48', 0.24);
+          this.shakeTime = Math.max(this.shakeTime, 0.18);
+          this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+        }
+      } else if (evType === 'TRAP_FIRE') {
+        this.triggerScreenFlash('210, 45, 55', 0.28);
+        this.shakeTime = Math.max(this.shakeTime, 0.2);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+      } else if (evType === 'BARREL_BURST') {
+        this.triggerScreenFlash('245, 152, 42', 0.34);
+        this.shakeTime = Math.max(this.shakeTime, 0.3);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 6);
+        if (ev.x !== undefined && ev.y !== undefined) {
+          const colors = ['#fff2b2', '#f5cc53', '#eb3b49', '#bf6638', '#291c15'];
+          for (let i = 0; i < 18; i++) {
+            const ang = (i / 18) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+            const spd = 1.6 + Math.random() * 2.8;
+            this.sparks.push({
+              x: ev.x + 0.5,
+              y: ev.y + 0.45,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 0.8,
+              color: colors[i % colors.length]!,
+              size: i % 3 === 0 ? 3 : 2,
+              life: 0.28 + Math.random() * 0.28,
+              maxLife: 0.56,
+            });
+          }
+        }
+      } else if (evType === 'BARRICADE_BREAK') {
+        this.shakeTime = Math.max(this.shakeTime, 0.16);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 3.5);
+        if (ev.x !== undefined && ev.y !== undefined) {
+          const splinters = ['#78543a', '#997553', '#4a3222', '#dcc8a2', '#8c8478'];
+          for (let i = 0; i < 12; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 0.9 + Math.random() * 2.2;
+            this.sparks.push({
+              x: ev.x + 0.5,
+              y: ev.y + 0.5,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 0.7,
+              color: splinters[i % splinters.length]!,
+              size: i % 2 === 0 ? 2.5 : 2,
+              life: 0.26 + Math.random() * 0.24,
+              maxLife: 0.5,
+            });
+          }
         }
       } else if (
         ev.type === 'MISS' ||
@@ -629,6 +704,9 @@ export class GameRenderer {
     preview?: { path?: Point[]; los?: { points: Point[]; blockedAt: Point | null } }
   ) {
     this.animTime += dt;
+    if (this.screenFlashAlpha > 0) {
+      this.screenFlashAlpha = Math.max(0, this.screenFlashAlpha - dt * (0.36 / 0.22));
+    }
     if (this.hitStop > 0) {
       this.hitStop -= dt;
     } else {
@@ -913,6 +991,7 @@ export class GameRenderer {
           if (t.kind !== 'tree' && t.kind !== 'lantern' && t.kind !== 'fence') {
             if (t.kind === 'bush') propKey = `bush_${t.variant % 2}`;
             else if (t.kind === 'spike_trap') propKey = t.trapTriggered ? 'spike_trap_armed' : 'spike_trap';
+            else if ((t.kind as string) === 'oil_barrel') propKey = 'oil_barrel';
             else propKey = t.kind;
           }
         }
@@ -2073,6 +2152,17 @@ export class GameRenderer {
       const grad = ctx.createRadialGradient(w / 2, h / 2, w * 0.32, w / 2, h / 2, w * 0.72);
       grad.addColorStop(0, 'rgba(0,0,0,0)');
       grad.addColorStop(1, 'rgba(8, 7, 14, 0.34)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Tactile hit/crit/burst edge vignette flash (transparent center, colored outer rim, alpha <= 0.36)
+    if (this.screenFlashAlpha > 0.005) {
+      const a = Math.min(0.36, this.screenFlashAlpha);
+      const grad = ctx.createRadialGradient(w / 2, h / 2, w * 0.26, w / 2, h / 2, w * 0.68);
+      grad.addColorStop(0, `rgba(${this.screenFlashColor}, 0)`);
+      grad.addColorStop(0.65, `rgba(${this.screenFlashColor}, ${(a * 0.28).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${this.screenFlashColor}, ${a.toFixed(3)})`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
     }

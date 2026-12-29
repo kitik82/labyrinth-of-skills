@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getFloorDef } from '../content/floors/index.ts';
 import { ITEMS } from '../content/items.ts';
 import { SKILLS } from '../content/skills.ts';
@@ -40,7 +40,7 @@ export function BodyHud({ game }: { game: GameState }) {
 
   return (
     <div
-      className={`panel-stone${p.hp <= 25 ? ' hud-danger-pulse' : ''}`}
+      className={`panel-stone hud-body-panel${p.hp <= 25 ? ' hud-danger-pulse' : ''}`}
       style={{
         position: 'absolute',
         top: 10,
@@ -332,9 +332,18 @@ function MiniMeter({ label, val, color, warn }: { label: string; val: number; co
   );
 }
 
-export function MinimapPanel({ game }: { game: GameState }) {
+export function MinimapPanel({
+  game,
+  touchControlsEnabled,
+  onToggleTouchControls,
+}: {
+  game: GameState;
+  touchControlsEnabled?: boolean;
+  onToggleTouchControls?: () => void;
+}) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const { setModal, toggleMute, muted, returnToTitle } = useGameStore();
+  const [mobileExpanded, setMobileExpanded] = useState(false);
 
   useEffect(() => {
     const c = ref.current;
@@ -396,21 +405,49 @@ export function MinimapPanel({ game }: { game: GameState }) {
 
   return (
     <div
-      className="panel-system"
+      className={`panel-system hud-minimap-panel${mobileExpanded ? ' hud-minimap-panel--expanded' : ''}`}
       style={{ position: 'absolute', top: 10, right: 10, width: 252, padding: 10, zIndex: 25 }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-        <span className="font-display" style={{ fontSize: 15, color: '#8cf2e8' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: mobileExpanded ? 6 : 0 }}>
+        <span className="font-display hud-minimap-title" style={{ fontSize: 15, color: '#8cf2e8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {getPlayerSectorLabel(game)}
         </span>
-        <button
-          onClick={toggleMute}
-          title="Звук"
-          style={{ background: 'none', border: 'none', color: '#efe4cc', cursor: 'pointer', fontSize: 14, lineHeight: 1 }}
-        >
-          {muted ? '🔇' : '🔊'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+          {onToggleTouchControls && (
+            <button
+              type="button"
+              data-testid="btn-toggle-touch"
+              className={`hud-minimap-icon-btn${touchControlsEnabled ? ' hud-minimap-icon-btn--active' : ''}`}
+              onClick={onToggleTouchControls}
+              title={touchControlsEnabled ? 'Скрыть сенсорное управление' : 'Показать сенсорное управление'}
+              aria-label="Сенсорное управление"
+              aria-pressed={touchControlsEnabled}
+            >
+              📱
+            </button>
+          )}
+          <button
+            type="button"
+            className={`hud-minimap-icon-btn mobile-minimap-toggle${mobileExpanded ? ' hud-minimap-icon-btn--active' : ''}`}
+            onClick={() => setMobileExpanded((v) => !v)}
+            title={mobileExpanded ? 'Свернуть карту' : 'Карта и меню'}
+            aria-label="Карта и меню"
+            aria-expanded={mobileExpanded}
+          >
+            🗺
+          </button>
+          <button
+            type="button"
+            className="hud-minimap-icon-btn"
+            onClick={toggleMute}
+            title="Звук"
+            aria-label="Звук"
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
+        </div>
       </div>
+      <div className="hud-minimap-body" style={{ marginTop: 6 }}>
       <canvas
         ref={ref}
         width={game.width * 2}
@@ -450,6 +487,7 @@ export function MinimapPanel({ game }: { game: GameState }) {
         >
           <span className="kbd-key">[L]</span>Лидерборд
         </button>
+      </div>
       </div>
     </div>
   );
@@ -565,7 +603,7 @@ export function CombatLogPanel({ game }: { game: GameState }) {
 
   return (
     <div
-      className="panel-stone font-ui"
+      className="panel-stone font-ui hud-log-panel"
       style={{
         position: 'absolute',
         bottom: 10,
@@ -756,7 +794,7 @@ export function HotbarDock({ game }: { game: GameState }) {
 
       {/* Main Bottom Tactical Dock */}
       <div
-        className="panel-stone"
+        className="panel-stone hud-hotbar-dock"
         style={{
           position: 'absolute',
           bottom: 10,
@@ -1202,5 +1240,185 @@ export function HotbarDock({ game }: { game: GameState }) {
         </div>
       )}
     </>
+  );
+}
+
+export function MobileTouchControls({ game }: { game: GameState }) {
+  const { sendCommand, setModal, setTargetingMode, targetingMode } = useGameStore();
+  const p = game.player;
+  const rawSlots = p.equippedActiveSkills ?? [null, null, null];
+
+  const activeSkills = ([0, 1, 2] as const)
+    .map((idx) => {
+      const id = rawSlots[idx] ?? null;
+      if (!id || !SKILLS[id] || !isSkillUnlocked(p, id)) return null;
+      return { slotNum: idx + 1, id, def: SKILLS[id]! };
+    })
+    .filter((entry): entry is { slotNum: number; id: string; def: (typeof SKILLS)[string] } => entry !== null);
+
+  return (
+    <div className="mobile-touch-controls" data-testid="mobile-touch-controls" aria-label="Сенсорное управление">
+      {/* Bottom-left D-Pad */}
+      <div className="mobile-touch-dpad">
+        <div />
+        <button
+          type="button"
+          className="mobile-touch-btn mobile-touch-btn--dpad"
+          aria-label="Вверх"
+          data-testid="touch-up"
+          onClick={() => sendCommand({ type: 'MOVE_OR_ATTACK', dx: 0, dy: -1 })}
+        >
+          ↑
+        </button>
+        <div />
+        <button
+          type="button"
+          className="mobile-touch-btn mobile-touch-btn--dpad"
+          aria-label="Влево"
+          data-testid="touch-left"
+          onClick={() => sendCommand({ type: 'MOVE_OR_ATTACK', dx: -1, dy: 0 })}
+        >
+          ←
+        </button>
+        <button
+          type="button"
+          className="mobile-touch-btn mobile-touch-btn--dpad mobile-touch-btn--center"
+          aria-label="Действие [E]"
+          data-testid="touch-interact"
+          onClick={() => sendCommand({ type: 'INTERACT' })}
+        >
+          E
+        </button>
+        <button
+          type="button"
+          className="mobile-touch-btn mobile-touch-btn--dpad"
+          aria-label="Вправо"
+          data-testid="touch-right"
+          onClick={() => sendCommand({ type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 })}
+        >
+          →
+        </button>
+        <div />
+        <button
+          type="button"
+          className="mobile-touch-btn mobile-touch-btn--dpad"
+          aria-label="Вниз"
+          data-testid="touch-down"
+          onClick={() => sendCommand({ type: 'MOVE_OR_ATTACK', dx: 0, dy: 1 })}
+        >
+          ↓
+        </button>
+        <div />
+      </div>
+
+      {/* Bottom-right Quick Action Cluster */}
+      <div className="mobile-touch-actions">
+        {activeSkills.length > 0 && (
+          <div className="mobile-touch-row">
+            {activeSkills.map(({ slotNum, id, def }) => {
+              const sk = p.skills[id];
+              const cooldown = sk?.cooldown ?? 0;
+              const onCd = cooldown > 0;
+              const noMana = p.mp < def.manaCost;
+              const isFire = id === 'fireball';
+              const isTargetingFire = isFire && targetingMode?.kind === 'fireball';
+              return (
+                <button
+                  key={`touch-skill-${slotNum}`}
+                  type="button"
+                  disabled={onCd || noMana}
+                  data-testid={`touch-skill-${slotNum}`}
+                  className={`mobile-touch-btn mobile-touch-btn--skill${isTargetingFire ? ' mobile-touch-btn--skill-active' : ''}`}
+                  aria-label={`${def.name} [${slotNum}]`}
+                  onClick={() => {
+                    if (isFire) {
+                      setTargetingMode(isTargetingFire ? null : { kind: 'fireball' });
+                    } else {
+                      sendCommand({ type: 'USE_SKILL', skillId: id });
+                    }
+                  }}
+                >
+                  <SkillIcon skillId={id} size={28} dim={onCd || noMana} />
+                  <span
+                    className="mobile-touch-key"
+                    style={{
+                      position: 'absolute',
+                      top: 2,
+                      left: 3,
+                      textShadow: '0 1px 2px rgba(0,0,0,0.95)',
+                    }}
+                  >
+                    {slotNum}
+                  </span>
+                  {onCd && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: 'rgba(6, 5, 10, 0.62)',
+                        color: '#fff4d0',
+                        fontSize: 15,
+                        fontWeight: 800,
+                      }}
+                    >
+                      {cooldown}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="mobile-touch-row">
+          <button
+            type="button"
+            className="mobile-touch-btn"
+            data-testid="touch-block"
+            aria-label="Блок [B]"
+            onClick={() => sendCommand({ type: 'BLOCK' })}
+          >
+            <span className="mobile-touch-key">B</span>
+            <span className="mobile-touch-label">Блок</span>
+          </button>
+          <button
+            type="button"
+            className="mobile-touch-btn"
+            data-testid="touch-observe"
+            aria-label="Наблюдать [F]"
+            onClick={() => sendCommand({ type: 'OBSERVE' })}
+          >
+            <span className="mobile-touch-key">F</span>
+            <span className="mobile-touch-label">Набл.</span>
+          </button>
+        </div>
+
+        <div className="mobile-touch-row">
+          <button
+            type="button"
+            className="mobile-touch-btn"
+            data-testid="touch-inventory"
+            aria-label="Рюкзак [I]"
+            onClick={() => setModal('inventory')}
+          >
+            <span className="mobile-touch-key">I</span>
+            <span className="mobile-touch-label">Рюкзак</span>
+          </button>
+          <button
+            type="button"
+            className="mobile-touch-btn"
+            data-testid="touch-skills"
+            aria-label="Навыки [K]"
+            onClick={() => setModal('skills')}
+          >
+            <span className="mobile-touch-key">K</span>
+            <span className="mobile-touch-label">Навыки</span>
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

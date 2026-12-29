@@ -72,6 +72,7 @@ export class AssetBank {
       'chest_closed',
       'chest_open',
       'crate',
+      'oil_barrel',
       'stele',
       'board_post',
       'fence_h',

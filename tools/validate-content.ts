@@ -48,7 +48,7 @@ const start = FLOOR1_LANDMARKS.villageSpawn;
 const targets: Array<[string, { x: number; y: number }]> = [
   ['Gatekeeper (Broken Man)', FLOOR1_LANDMARKS.gatekeeperPos],
   ['Cave Mouth', FLOOR1_LANDMARKS.caveMouthPos],
-  ['Dwarf Merchant (Village)', FLOOR1_LANDMARKS.shopDwarfPos],
+  ['Dwarf Merchant (Labyrinth Shop)', FLOOR1_LANDMARKS.shopDwarfPos],
   ['Shortcut Door', FLOOR1_LANDMARKS.shortcutDoorPos],
   ['Secret Brick', FLOOR1_LANDMARKS.secretBrickPos],
   ['Secret Chest (Staff of Flame, adjacent)', { x: FLOOR1_LANDMARKS.secretChestPos.x - 1, y: FLOOR1_LANDMARKS.secretChestPos.y }],
@@ -209,24 +209,54 @@ if (springSand > 0) {
   console.log(`OK Floor 1 life_spring: ${springGrass} grass tiles, ${springSand} sand tiles.`);
 }
 
-// Validate Floor 1 starting-area merchant (lost_king_dwarf inside village)
+// Validate Floor 1 labyrinth shop merchant (lost_king_dwarf inside shop)
 const f1Merchant = state.npcs.find((n) => n.id === 'lost_king_dwarf');
 if (!f1Merchant) {
   console.error('MISSING lost_king_dwarf NPC on Floor 1.');
   errors++;
 } else {
   const mTile = state.tiles[f1Merchant.y]?.[f1Merchant.x];
-  if (!mTile || !mTile.walkable || mTile.sector !== 'village') {
+  if (!mTile || !mTile.walkable || mTile.sector !== 'shop') {
     console.error(
       `INVALID Floor 1 lost_king_dwarf placement at (${f1Merchant.x}, ${f1Merchant.y}) — sector=${mTile?.sector ?? 'OOB'}, walkable=${mTile?.walkable ?? false}`
     );
     errors++;
   } else {
-    console.log(`OK Floor 1 merchant lost_king_dwarf in village at (${f1Merchant.x}, ${f1Merchant.y}).`);
+    console.log(`OK Floor 1 merchant lost_king_dwarf in shop at (${f1Merchant.x}, ${f1Merchant.y}).`);
   }
 }
 console.log(`OK Floor 1 environmental decor: ${f1DecorCount} decorated tiles.`);
 
+let f1BarrelCount = 0;
+let f1BarricadeCount = 0;
+let f1LeverOffCount = 0;
+for (let y = 0; y < state.height; y++) {
+  for (let x = 0; x < state.width; x++) {
+    const t = state.tiles[y]![x]!;
+    if (t.kind === 'oil_barrel') f1BarrelCount++;
+    if (t.kind === 'goblin_barricade') f1BarricadeCount++;
+    if (t.kind === 'lever_off') {
+      f1LeverOffCount++;
+      const isTrapLever =
+        x === FLOOR1_LANDMARKS.secretLeverPos.x && y === FLOOR1_LANDMARKS.secretLeverPos.y;
+      if (!isTrapLever) {
+        const tgt = t.leverTarget;
+        const tgtTile = tgt ? state.tiles[tgt.y]?.[tgt.x] : undefined;
+        if (!tgt || !tgtTile || !tgtTile.kind.startsWith('door_')) {
+          console.error(
+            `INVALID Floor 1 lever_off at (${x}, ${y}): leverTarget=${tgt ? `${tgt.x},${tgt.y}` : 'none'} -> ${tgtTile?.kind ?? 'OOB'} (expected door_*)`
+          );
+          errors++;
+        } else {
+          console.log(`OK Floor 1 lever_off (${x}, ${y}) -> ${tgtTile.kind} (${tgt.x}, ${tgt.y})`);
+        }
+      }
+    }
+  }
+}
+console.log(
+  `OK Floor 1 interactives: ${f1BarrelCount} oil_barrel, ${f1BarricadeCount} goblin_barricade, ${f1LeverOffCount} lever_off.`
+);
 console.log(
   `Validated ${Object.keys(ITEMS).length} items, ${Object.keys(SKILLS).length} skills, ${Object.keys(MONSTERS).length} monsters, ${targets.length} landmarks, ${doorCount} doors, ${wingTargets.length} wing zones.`
 );
@@ -315,6 +345,32 @@ for (const m of f2.monsters) {
     errors++;
   }
 }
+let f2BarrelCount = 0;
+let f2BarricadeCount = 0;
+let f2LeverOffCount = 0;
+for (let y = 0; y < f2.height; y++) {
+  for (let x = 0; x < f2.width; x++) {
+    const t = f2.tiles[y]![x]!;
+    if (t.kind === 'oil_barrel') f2BarrelCount++;
+    if (t.kind === 'goblin_barricade') f2BarricadeCount++;
+    if (t.kind === 'lever_off') {
+      f2LeverOffCount++;
+      const tgt = t.leverTarget;
+      const tgtTile = tgt ? f2.tiles[tgt.y]?.[tgt.x] : undefined;
+      if (!tgt || !tgtTile || !tgtTile.kind.startsWith('door_')) {
+        console.error(
+          `INVALID Floor 2 lever_off at (${x}, ${y}): leverTarget=${tgt ? `${tgt.x},${tgt.y}` : 'none'} -> ${tgtTile?.kind ?? 'OOB'} (expected door_*)`
+        );
+        errors++;
+      } else {
+        console.log(`OK Floor 2 lever_off (${x}, ${y}) -> ${tgtTile.kind} (${tgt.x}, ${tgt.y})`);
+      }
+    }
+  }
+}
+console.log(
+  `OK Floor 2 interactives: ${f2BarrelCount} oil_barrel, ${f2BarricadeCount} goblin_barricade, ${f2LeverOffCount} lever_off.`
+);
 console.log(
   `Validated Floor 2: ${f2.monsters.length} monsters, ${f2Targets.length} landmarks, ${f2DoorCount} framed doors (${f2SingleDoorCount} single closed iron/wood), ${f2DecorCount} decorated tiles.`
 );

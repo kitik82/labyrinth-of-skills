@@ -45,7 +45,7 @@ export const FLOOR1_LANDMARKS: Floor1Landmarks = {
   boardPostPos: { x: 14, y: 63 },
   gatekeeperPos: { x: 16, y: 58 },
   caveMouthPos: { x: 16, y: 56 },
-  shopDwarfPos: { x: 13, y: 67 },
+  shopDwarfPos: { x: 26, y: 57 },
   shortcutDoorPos: { x: 54, y: 50 },
   secretBrickPos: { x: 78, y: 54 },
   secretChestPos: { x: 89, y: 40 },
@@ -169,6 +169,10 @@ export function buildFloor1(difficulty: DifficultyId): {
     if (extra.lootSeed !== undefined) t.lootSeed = extra.lootSeed;
     if (extra.variant !== undefined) t.variant = extra.variant;
     if (extra.decor !== undefined) t.decor = extra.decor;
+    if (extra.hp !== undefined) t.hp = extra.hp;
+    if (extra.leverTarget !== undefined) t.leverTarget = extra.leverTarget;
+    if (extra.walkable !== undefined) t.walkable = extra.walkable;
+    if (extra.transparent !== undefined) t.transparent = extra.transparent;
   };
 
   const fillRect = (
@@ -265,11 +269,11 @@ export function buildFloor1(difficulty: DifficultyId): {
   });
   addTorch(17, 50);
 
-  // Former Dwarf Shop Safe Zone — resting supply alcove
+  // Dwarf Shop Safe Zone inside the labyrinth
   fillRect(22, 56, 29, 60, 'stone_floor', 'shop');
-  fillRect(23, 52, 23, 54, 'stone_floor', 'outer_corridors'); // corridor to alcove (W/E walled)
-  setTile(23, 55, 'door_wood', 'shop', { label: 'Дверь кладовки' });
-  setTile(26, 57, 'crate', 'shop', { lootSeed: 106, label: 'Ящик припасов' });
+  fillRect(23, 52, 23, 54, 'stone_floor', 'outer_corridors'); // corridor to shop (W/E walled)
+  setTile(23, 55, 'door_wood', 'shop', { label: 'Дверь в лавку гнома' });
+  setTile(28, 59, 'crate', 'shop', { lootSeed: 106, label: 'Ящик припасов' });
   setTile(25, 57, 'stone_floor', 'shop', { decor: 'barrel' });
   setTile(27, 57, 'stone_floor', 'shop', { decor: 'barrel' });
   addTorch(25, 57, 'torch', 6);
@@ -283,6 +287,7 @@ export function buildFloor1(difficulty: DifficultyId): {
   setTile(40, 44, 'pillar', 'outer_corridors');
   setTile(34, 49, 'pillar', 'outer_corridors');
   setTile(40, 49, 'pillar', 'outer_corridors');
+  setTile(33, 43, 'oil_barrel', 'outer_corridors', { label: 'Бочка с маслом' });
   setTile(37, 47, 'stone_floor', 'outer_corridors', {
     noteTitle: 'Обрывок дневника',
     noteText: '«Крысы ловкие, но тупые: толкни её в стену или на шипы — сама потеряет равновесие.»',
@@ -299,7 +304,11 @@ export function buildFloor1(difficulty: DifficultyId): {
   // Shortcut door from Storerooms back to Sector I (initially closed iron shortcut, N/S walled)
   fillRect(45, 49, 58, 51, 'stone_floor', 'outer_corridors', true);
   setTile(54, 49, 'wall', 'outer_corridors');
-  setTile(54, 50, 'door_shortcut', 'outer_corridors', { label: 'Короткий путь (кладовые)' });
+  setTile(54, 50, 'door_shortcut', 'outer_corridors', {
+    label: 'Короткий путь (кладовые)',
+    walkable: false,
+    transparent: false,
+  });
   setTile(54, 51, 'wall', 'outer_corridors');
 
   // =========================================================================
@@ -308,6 +317,10 @@ export function buildFloor1(difficulty: DifficultyId): {
   fillRect(58, 41, 71, 55, 'stone_floor', 'storerooms', true);
   fillRect(62, 44, 67, 46, 'wall', 'storerooms');
   fillRect(62, 50, 67, 52, 'wall', 'storerooms');
+  setTile(59, 50, 'lever_off', 'storerooms', {
+    label: 'Рычаг короткого пути (кладовые)',
+    leverTarget: { x: 54, y: 50 },
+  });
   setTile(59, 42, 'crate', 'storerooms', { lootSeed: 101, label: 'Старый ящик' });
   setTile(60, 42, 'crate', 'storerooms', { lootSeed: 102, label: 'Ящик припасов' });
   setTile(69, 42, 'crate', 'storerooms', { lootSeed: 103, label: 'Складской ящик' });
@@ -545,6 +558,7 @@ export function buildFloor1(difficulty: DifficultyId): {
   setTile(42, 67, 'pillar', 'outer_corridors');
   setTile(34, 61, 'crate', 'outer_corridors', { lootSeed: 401, label: 'Старый ящик караула' });
   setTile(34, 69, 'crate', 'outer_corridors', { lootSeed: 402, label: 'Сундук дозорного' });
+  setTile(43, 61, 'oil_barrel', 'outer_corridors', { label: 'Бочка с маслом' });
   setTile(40, 61, 'rubble', 'outer_corridors');
   setTile(38, 69, 'rubble', 'outer_corridors');
   addTorch(39, 65, 'torch', 6);
@@ -590,7 +604,15 @@ export function buildFloor1(difficulty: DifficultyId): {
 
   // Walled loop passage up into Southern Storerooms (x = 62, y = 56..58)
   fillRect(62, 56, 62, 58, 'stone_floor', 'storerooms', true);
-  setTile(62, 57, 'door_iron', 'storerooms', { label: 'Железная дверь (в кладовые)' });
+  setTile(62, 57, 'door_shortcut', 'storerooms', {
+    label: 'Решётка короткого пути (в кладовые)',
+    walkable: false,
+    transparent: false,
+  });
+  setTile(63, 59, 'lever_off', 'storerooms', {
+    label: 'Рычаг короткого пути (караулка)',
+    leverTarget: { x: 62, y: 57 },
+  });
   addTorch(62, 58, 'torch', 4);
 
   // =========================================================================
@@ -616,6 +638,7 @@ export function buildFloor1(difficulty: DifficultyId): {
   setTile(104, 53, 'pillar', 'deep_warrens');
   setTile(101, 51, 'rubble', 'deep_warrens');
   setTile(96, 54, 'rubble', 'deep_warrens');
+  setTile(105, 48, 'oil_barrel', 'deep_warrens', { label: 'Бочка с маслом' });
   setTile(96, 47, 'crate', 'deep_warrens', { lootSeed: 501, label: 'Ящик катакомб' });
   addTorch(101, 47, 'torch', 5);
   addTorch(101, 55, 'torch', 5);
@@ -869,6 +892,11 @@ export function buildFloor1(difficulty: DifficultyId): {
   blockPt(FLOOR1_LANDMARKS.ainsharPos.x, FLOOR1_LANDMARKS.ainsharPos.y);
   blockPt(FLOOR1_LANDMARKS.stairsDownPos.x, FLOOR1_LANDMARKS.stairsDownPos.y);
   blockPt(FLOOR1_LANDMARKS.floor2DwarfPos.x, FLOOR1_LANDMARKS.floor2DwarfPos.y);
+  blockPt(59, 50);
+  blockPt(63, 59);
+  blockPt(33, 43);
+  blockPt(43, 61);
+  blockPt(105, 48);
   for (const n of npcs) blockPt(n.x, n.y);
   for (const m of monsters) blockPt(m.x, m.y);
 

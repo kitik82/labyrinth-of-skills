@@ -38,6 +38,17 @@ export function pushToast(
   if (state.pendingToasts.length > 5) state.pendingToasts.shift();
 }
 
+export function showOnceHint(state: GameState, key: string, text: string): boolean {
+  if (!state.player.seenHints) {
+    state.player.seenHints = {};
+  }
+  if (state.player.seenHints[key]) return false;
+  state.player.seenHints[key] = true;
+  appendLog(state, 'info', text);
+  pushToast(state, text, 'cyan');
+  return true;
+}
+
 export function grantTitle(state: GameState, titleId: string, events: GameEvent[]): boolean {
   if (state.player.titles.includes(titleId)) return false;
   const def = TITLES[titleId];
@@ -226,6 +237,16 @@ export function addMastery(
     if (sourceKey === 'dummy' && !prog.masterySources['__dummy_warned']) {
       prog.masterySources['__dummy_warned'] = 1;
       appendLog(state, 'info', 'Манекен больше не даёт нового опыта — нужен живой противник.');
+    } else if (
+      (sourceKey.startsWith('enemy:') || sourceKey.startsWith('trap:')) &&
+      !prog.masterySources[`__warned:${sourceKey}`]
+    ) {
+      prog.masterySources[`__warned:${sourceKey}`] = 1;
+      appendLog(
+        state,
+        'info',
+        `Этот источник больше не даёт опыта для «${def.name}» — нужны другие враги или ловушки.`
+      );
     }
     return;
   }
