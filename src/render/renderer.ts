@@ -1,4 +1,5 @@
 import { ITEMS } from '../content/items.ts';
+import { MONSTERS } from '../content/monsters.ts';
 import type { GameEvent, GameState, TileKind } from '../core/types/index.ts';
 import { getActiveWeapon } from '../core/combat/stats.ts';
 import { hasStatus } from '../core/combat/statuses.ts';
@@ -1131,10 +1132,21 @@ export class GameRenderer {
           const shadowScale = 1 - mVis.hop * 0.18;
           const flashing = this.flashes.some((f) => f.entityId === mon.id);
 
+          const isMatureRat = mon.defId === 'mature_rat';
           const isPlagueRat = mon.defId === 'plague_rat';
           const isArmoredRat = mon.defId === 'armored_rat';
           const isAlphaRat = mon.defId === 'alpha_rat';
-          const monScale = isAlphaRat ? 1.28 : isArmoredRat ? 1.16 : isPlagueRat ? 1.06 : 1;
+          const monScale = isAlphaRat
+            ? 1.28
+            : isArmoredRat
+              ? 1.16
+              : isPlagueRat
+                ? 1.08
+                : isMatureRat
+                  ? 1.07
+                  : mon.defId === 'big_rat'
+                    ? 0.96
+                    : 1;
 
           if (mon.isBoss && mon.phase === 2) {
             ctx.strokeStyle = `rgba(235, 59, 73, ${0.55 + Math.sin(this.animTime * 10) * 0.3})`;
@@ -1177,8 +1189,9 @@ export class GameRenderer {
           );
           ctx.fill();
 
-          const sprKey = flashing ? `${mon.spriteKey}_flash` : mon.spriteKey;
-          const img = assets.get(sprKey) ?? assets.get(mon.spriteKey);
+          const baseKey = MONSTERS[mon.defId]?.spriteKey ?? mon.spriteKey;
+          const sprKey = flashing ? `${baseKey}_flash` : baseKey;
+          const img = assets.get(sprKey) ?? assets.get(baseKey) ?? assets.get(mon.spriteKey);
           const crouch = mon.telegraph ? 2 * this.scale : 0;
           const dw = mon.isBoss ? 64 * this.scale : Math.round(step * monScale);
           const dh = mon.isBoss
@@ -1186,8 +1199,52 @@ export class GameRenderer {
             : mon.isDummy || mon.isNpcSpar
               ? 48 * this.scale
               : Math.round(step * monScale);
+          const drawX = px - (dw - step) / 2;
+          const drawY = py + step - dh + crouch - hopPx - (mon.telegraph ? 0 : idleBob);
           if (img) {
-            ctx.drawImage(img, px - (dw - step) / 2, py + step - dh + crouch - hopPx - (mon.telegraph ? 0 : idleBob), dw, dh);
+            ctx.drawImage(img, drawX, drawY, dw, dh);
+          }
+
+          // Animated visual tells distinguishing rat archetypes by ability & tier
+          if (!flashing) {
+            if (isPlagueRat) {
+              // 3 rising toxic bubbles/spores drifting above the plague rat
+              for (let i = 0; i < 3; i++) {
+                const phase = (this.animTime * 0.85 + i * 0.33 + mon.x * 1.7 + mon.y) % 1;
+                const sx = drawX + dw * (0.28 + i * 0.22) + Math.sin(this.animTime * 3.1 + i * 2.1 + mon.x) * 2.5 * this.scale;
+                const sy = drawY + dh * (0.58 - phase * 0.56);
+                const alpha = Math.sin(phase * Math.PI) * 0.88;
+                ctx.fillStyle = i % 2 === 0
+                  ? `rgba(126, 245, 59, ${alpha.toFixed(2)})`
+                  : `rgba(228, 255, 138, ${alpha.toFixed(2)})`;
+                const sz = (i === 1 ? 2 : 1.5) * this.scale;
+                ctx.fillRect(Math.round(sx), Math.round(sy), sz, sz);
+              }
+            } else if (isArmoredRat) {
+              // Periodic crisp steel-white metallic glint on dorsal armor plate
+              const glintCycle = (this.animTime * 0.9 + mon.x * 0.7 + mon.y * 0.4) % 2.4;
+              if (glintCycle < 0.35) {
+                const alpha = Math.sin((glintCycle / 0.35) * Math.PI);
+                const gx = Math.round(drawX + dw * 0.52);
+                const gy = Math.round(drawY + dh * 0.42);
+                const arm = Math.round((2 + alpha * 2) * this.scale);
+                ctx.fillStyle = `rgba(232, 241, 250, ${(alpha * 0.95).toFixed(2)})`;
+                ctx.fillRect(gx - arm, gy, arm * 2 + this.scale, this.scale);
+                ctx.fillRect(gx, gy - arm, this.scale, arm * 2 + this.scale);
+              }
+            } else if (isAlphaRat) {
+              // 3 rising fiery crimson rage embers drifting from spiked mane
+              for (let i = 0; i < 3; i++) {
+                const phase = (this.animTime * 1.15 + i * 0.33 + mon.x * 0.9 + mon.y * 1.3) % 1;
+                const sx = drawX + dw * (0.3 + i * 0.18) + Math.sin(this.animTime * 4.2 + i * 1.9 + mon.y) * 2.2 * this.scale;
+                const sy = drawY + dh * (0.42 - phase * 0.48);
+                const alpha = Math.sin(phase * Math.PI) * 0.9;
+                ctx.fillStyle = i === 1
+                  ? `rgba(255, 242, 178, ${alpha.toFixed(2)})`
+                  : `rgba(255, 56, 72, ${alpha.toFixed(2)})`;
+                ctx.fillRect(Math.round(sx), Math.round(sy), 1.5 * this.scale, 1.5 * this.scale);
+              }
+            }
           }
 
           if (!mon.isDummy && (mon.hp < mon.maxHp || mon.alerted || mon.isBoss)) {

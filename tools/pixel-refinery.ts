@@ -644,3 +644,417 @@ for (const spec of spriteSpecs) {
     }
   }
 }
+
+// ---------- Contour-aware distinct rat archetype sprites ----------
+function generateRatVariants(bigRatPath: string, outSpritesDir: string) {
+  const basePng = PNG.sync.read(fs.readFileSync(bigRatPath));
+  const W = basePng.width;
+  const H = basePng.height;
+
+  // Compute per-column silhouette bounds of the base rat
+  const topY = new Int32Array(W).fill(H);
+  const botY = new Int32Array(W).fill(-1);
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) {
+      if (basePng.data[(y * W + x) * 4 + 3]! > 128) {
+        if (y < topY[x]!) topY[x] = y;
+        if (y > botY[x]!) botY[x] = y;
+      }
+    }
+  }
+
+  const cloneBase = (): PNG => {
+    const p = new PNG({ width: W, height: H });
+    basePng.data.copy(p.data);
+    return p;
+  };
+
+  const isOpaqueBase = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return false;
+    return basePng.data[(y * W + x) * 4 + 3]! > 128;
+  };
+
+  const lum = (r: number, g: number, b: number) => (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const clampByte = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
+
+  const tintPixel = (
+    r: number,
+    g: number,
+    b: number,
+    target: [number, number, number],
+    strength: number,
+    baseLum = 0.24
+  ): [number, number, number] => {
+    const l = lum(r, g, b);
+    if (l < 0.125) return [r, g, b]; // Preserve crisp #14121a outlines
+    const tr = target[0] / 255;
+    const tg = target[1] / 255;
+    const tb = target[2] / 255;
+    const tLum = Math.max(0.08, 0.299 * tr + 0.587 * tg + 0.114 * tb);
+    const scale = Math.min(2.2, Math.max(0.2, (l / Math.max(0.12, baseLum)) * (0.45 + tLum * 0.68)));
+    const nr = Math.min(255, target[0] * scale);
+    const ng = Math.min(255, target[1] * scale);
+    const nb = Math.min(255, target[2] * scale);
+    return [
+      clampByte(r * (1 - strength) + nr * strength),
+      clampByte(g * (1 - strength) + ng * strength),
+      clampByte(b * (1 - strength) + nb * strength),
+    ];
+  };
+
+  const setPx = (p: PNG, x: number, y: number, r: number, g: number, b: number, a = 255) => {
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    if (ix < 0 || iy < 0 || ix >= W || iy >= H) return;
+    const idx = (iy * W + ix) * 4;
+    p.data[idx] = clampByte(r);
+    p.data[idx + 1] = clampByte(g);
+    p.data[idx + 2] = clampByte(b);
+    p.data[idx + 3] = a;
+  };
+
+  const setHex = (p: PNG, x: number, y: number, hex: string) => {
+    setPx(
+      p,
+      x,
+      y,
+      parseInt(hex.slice(1, 3), 16),
+      parseInt(hex.slice(3, 5), 16),
+      parseInt(hex.slice(5, 7), 16)
+    );
+  };
+
+  const applyOutline = (p: PNG) => {
+    const copy = new Uint8Array(p.data);
+    for (let y = 1; y < H - 1; y++) {
+      for (let x = 1; x < W - 1; x++) {
+        const idx = (y * W + x) * 4;
+        if (copy[idx + 3]! > 0) continue;
+        const adj =
+          copy[((y - 1) * W + x) * 4 + 3]! > 0 ||
+          copy[((y + 1) * W + x) * 4 + 3]! > 0 ||
+          copy[(y * W + (x - 1)) * 4 + 3]! > 0 ||
+          copy[(y * W + (x + 1)) * 4 + 3]! > 0;
+        if (adj) {
+          p.data[idx] = 0x14;
+          p.data[idx + 1] = 0x12;
+          p.data[idx + 2] = 0x1a;
+          p.data[idx + 3] = 255;
+        }
+      }
+    }
+  };
+
+  const writeWithFlash = (p: PNG, name: string) => {
+    const outPath = path.join(outSpritesDir, `${name}.png`);
+    fs.writeFileSync(outPath, PNG.sync.write(p));
+    const flash = new PNG({ width: W, height: H });
+    for (let i = 0; i < p.data.length; i += 4) {
+      if (p.data[i + 3]! > 0) {
+        flash.data[i] = 255;
+        flash.data[i + 1] = 242;
+        flash.data[i + 2] = 178;
+        flash.data[i + 3] = 255;
+      }
+    }
+    fs.writeFileSync(path.join(outSpritesDir, `${name}_flash.png`), PNG.sync.write(flash));
+    console.log(`Generated rat variant ${name} (${W}x${H}) -> ${outPath}`);
+  };
+
+  const paintLine = (p: PNG, x0: number, y0: number, x1: number, y1: number, fn: (x: number, y: number) => void) => {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let i = 0; i <= steps; i++) {
+      const t = steps === 0 ? 0 : i / steps;
+      fn(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t));
+    }
+  };
+
+  // 1. mature_rat (Матёрая крыса — rugged scarred umber-brown veteran)
+  {
+    const p = cloneBase();
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const idx = (y * W + x) * 4;
+        if (p.data[idx + 3]! < 128) continue;
+        const r = p.data[idx]!;
+        const g = p.data[idx + 1]!;
+        const b = p.data[idx + 2]!;
+        const isTail = x >= 50;
+        const [nr, ng, nb] = isTail
+          ? tintPixel(r, g, b, [132, 86, 62], 0.38, 0.3)
+          : tintPixel(r, g, b, [118, 82, 58], 0.58, 0.22);
+        p.data[idx] = nr;
+        p.data[idx + 1] = ng;
+        p.data[idx + 2] = nb;
+      }
+    }
+    // Fierce orange-amber eyes
+    for (const [ex, ey] of [[14, 39], [8, 38]] as const) {
+      setHex(p, ex - 1, ey, '#f58a2e');
+      setHex(p, ex + 1, ey, '#f58a2e');
+      setHex(p, ex, ey - 1, '#c9621c');
+      setHex(p, ex, ey, '#ffe891');
+    }
+    // Organic jagged battle scars across back/flank + brow notch
+    const drawScar = (x0: number, y0: number, x1: number, y1: number) => {
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let i = 0; i <= steps; i++) {
+        const t = steps === 0 ? 0 : i / steps;
+        const jitter = i % 3 === 1 ? 1 : 0;
+        const x = Math.round(x0 + (x1 - x0) * t);
+        const y = Math.round(y0 + (y1 - y0) * t) + (i > 0 && i < steps ? (jitter ? 0 : 0) : 0);
+        const isTip = i === 0 || i === steps;
+        if (isOpaqueBase(x, y)) setHex(p, x, y, isTip ? '#42201b' : '#5e2324');
+        if (!isTip && i % 2 === 0 && isOpaqueBase(x, y - 1)) setHex(p, x, y - 1, '#9e6858');
+        if (!isTip && i === Math.floor(steps / 2) && isOpaqueBase(x + 1, y)) setHex(p, x + 1, y, '#7a3434');
+      }
+    };
+    drawScar(27, 31, 33, 37);
+    drawScar(38, 30, 42, 35);
+    drawScar(11, 34, 14, 36);
+    // Sharper ivory fangs
+    setHex(p, 7, 46, '#f2e6c9');
+    setHex(p, 7, 47, '#f2e6c9');
+    setHex(p, 7, 48, '#d9caa7');
+    setHex(p, 8, 47, '#f2e6c9');
+    setHex(p, 10, 46, '#f2e6c9');
+    setHex(p, 10, 47, '#f2e6c9');
+    setHex(p, 10, 48, '#d9caa7');
+    applyOutline(p);
+    writeWithFlash(p, 'mature_rat');
+  }
+
+  // 2. plague_rat (Чумная крыса — toxic moss-green, glowing pustules & venom drool)
+  {
+    const p = cloneBase();
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const idx = (y * W + x) * 4;
+        if (p.data[idx + 3]! < 128) continue;
+        const r = p.data[idx]!;
+        const g = p.data[idx + 1]!;
+        const b = p.data[idx + 2]!;
+        const isWarmPawOrTail = x >= 50 || y >= 52 || (x <= 12 && y >= 40);
+        const [nr, ng, nb] = isWarmPawOrTail
+          ? tintPixel(r, g, b, [112, 122, 62], 0.62, 0.3)
+          : tintPixel(r, g, b, [76, 138, 48], 0.78, 0.22);
+        p.data[idx] = nr;
+        p.data[idx + 1] = ng;
+        p.data[idx + 2] = nb;
+      }
+    }
+    // Glowing neon-acid green eyes
+    for (const [ex, ey] of [[14, 39], [8, 38]] as const) {
+      setHex(p, ex - 1, ey, '#2d7a1e');
+      setHex(p, ex + 1, ey, '#7ef53b');
+      setHex(p, ex, ey - 1, '#2d7a1e');
+      setHex(p, ex, ey + 1, '#2d7a1e');
+      setHex(p, ex, ey, '#e4ff8a');
+    }
+    // 5 glowing toxic pustules/boils along back & flank
+    const pustules: Array<[number, number, boolean]> = [
+      [24, 30, false],
+      [31, 26, true],
+      [38, 28, false],
+      [34, 36, true],
+      [43, 34, false],
+    ];
+    for (const [cx, cy, wide] of pustules) {
+      const rx = wide ? 2 : 1;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -rx; dx <= rx; dx++) {
+          if (!isOpaqueBase(cx + dx, cy + dy)) continue;
+          const isRim = Math.abs(dx) === rx && Math.abs(dy) === 1;
+          setHex(p, cx + dx, cy + dy, isRim ? '#1e4a18' : '#5ce034');
+        }
+      }
+      setHex(p, cx, cy - 1, '#9dff59');
+      setHex(p, cx, cy, '#e8ff8c');
+    }
+    // Dripping neon-acid venom drool from mouth/fangs
+    setHex(p, 7, 48, '#6be635');
+    setHex(p, 7, 49, '#6be635');
+    setHex(p, 7, 50, '#d6ff7a');
+    setHex(p, 7, 51, '#6be635');
+    setHex(p, 7, 52, '#d6ff7a');
+    setHex(p, 8, 50, '#6be635');
+    setHex(p, 8, 51, '#d6ff7a');
+    setHex(p, 8, 52, '#6be635');
+    setHex(p, 8, 53, '#d6ff7a');
+    setHex(p, 9, 48, '#6be635');
+    setHex(p, 9, 49, '#d6ff7a');
+    setHex(p, 9, 50, '#6be635');
+    setHex(p, 9, 51, '#d6ff7a');
+    applyOutline(p);
+    writeWithFlash(p, 'plague_rat');
+  }
+
+  // 3. armored_rat (Панцирная крыса — heavy segmented iron-plated barding)
+  {
+    const p = cloneBase();
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const idx = (y * W + x) * 4;
+        if (p.data[idx + 3]! < 128) continue;
+        const [nr, ng, nb] = tintPixel(p.data[idx]!, p.data[idx + 1]!, p.data[idx + 2]!, [58, 64, 74], 0.55, 0.22);
+        p.data[idx] = nr;
+        p.data[idx + 1] = ng;
+        p.data[idx + 2] = nb;
+      }
+    }
+    // 3 overlapping curved segmented iron armor plates across x=18..47
+    for (let x = 18; x <= 47; x++) {
+      const ty = topY[x]!;
+      if (ty >= H) continue;
+      for (let dy = 1; dy <= 13; dy++) {
+        const y = ty + dy;
+        if (!isOpaqueBase(x, y)) continue;
+        const slant = Math.floor(dy / 4);
+        const sx = x - slant;
+        const isSeam = sx === 27 || sx === 36 || sx === 44;
+        if (isSeam || dy === 13) {
+          setHex(p, x, y, '#14121a');
+        } else if (sx === 26 || sx === 35 || sx === 43) {
+          setHex(p, x, y, '#363d4a');
+        } else if (dy <= 2) {
+          setHex(p, x, y, '#cad6e6');
+        } else if (dy <= 5) {
+          setHex(p, x, y, '#8c99ab');
+        } else if (dy <= 9) {
+          setHex(p, x, y, '#636e80');
+        } else {
+          setHex(p, x, y, '#363d4a');
+        }
+      }
+    }
+    // Bright steel rivets flanking plate seams
+    for (const seamX of [21, 29, 38, 45]) {
+      const ty = topY[seamX]!;
+      if (ty < H) {
+        if (isOpaqueBase(seamX, ty + 3)) setHex(p, seamX, ty + 3, '#e8f1fa');
+        if (isOpaqueBase(seamX, ty + 8)) setHex(p, seamX, ty + 8, '#e8f1fa');
+      }
+    }
+    // 3 pointed iron dorsal ridge studs protruding above spine
+    for (const rx of [23, 32, 40]) {
+      const ty = topY[rx]!;
+      if (ty >= H) continue;
+      setHex(p, rx - 1, ty, '#636e80');
+      setHex(p, rx, ty, '#9ba8ba');
+      setHex(p, rx + 1, ty, '#636e80');
+      setHex(p, rx - 1, ty - 1, '#9ba8ba');
+      setHex(p, rx, ty - 1, '#dce6f2');
+      setHex(p, rx, ty - 2, '#dce6f2');
+    }
+    // Iron brow/forehead helm plate sitting cleanly between ears (preserves ear silhouette)
+    for (let x = 10; x <= 16; x++) {
+      const browY = 33 + Math.round(Math.abs(x - 13) * 0.5);
+      for (let dy = 0; dy <= 3; dy++) {
+        const y = browY + dy;
+        if (!isOpaqueBase(x, y)) continue;
+        if (dy === 3) setHex(p, x, y, '#14121a');
+        else if (dy === 0) setHex(p, x, y, '#dce6f2');
+        else if (dy === 1) setHex(p, x, y, '#9ba8ba');
+        else setHex(p, x, y, '#586375');
+      }
+    }
+    // Small iron nose-guard ridge between eyes
+    if (isOpaqueBase(11, 38)) setHex(p, 11, 38, '#9ba8ba');
+    if (isOpaqueBase(11, 39)) setHex(p, 11, 39, '#636e80');
+    if (isOpaqueBase(11, 40)) setHex(p, 11, 40, '#363d4a');
+    // Cold icy-blue glinting eyes
+    for (const [ex, ey] of [[14, 39], [8, 38]] as const) {
+      setHex(p, ex - 1, ey, '#3b7396');
+      setHex(p, ex, ey, '#9ee3ff');
+      setHex(p, ex + 1, ey, '#e8f8ff');
+    }
+    applyOutline(p);
+    writeWithFlash(p, 'armored_rat');
+  }
+
+  // 4. alpha_rat (Вожак стаи — obsidian-crimson spiked pack leader)
+  {
+    const p = cloneBase();
+    // Smoothly blended crimson-obsidian mane gradient (no hard cutoffs)
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const idx = (y * W + x) * 4;
+        if (p.data[idx + 3]! < 128) continue;
+        const r = p.data[idx]!;
+        const g = p.data[idx + 1]!;
+        const b = p.data[idx + 2]!;
+        const ty = topY[x]!;
+        const yFade = Math.max(0, Math.min(1, 1 - (y - ty) / 18));
+        const xFadeL = Math.max(0, Math.min(1, (x - 10) / 8));
+        const xFadeR = Math.max(0, Math.min(1, (50 - x) / 6));
+        const maneBlend = yFade * xFadeL * xFadeR;
+        const tr = Math.round(44 + (118 - 44) * maneBlend);
+        const tg = Math.round(24 + (26 - 24) * maneBlend);
+        const tb = Math.round(32 + (38 - 32) * maneBlend);
+        const [nr, ng, nb] = tintPixel(r, g, b, [tr, tg, tb], 0.68 + maneBlend * 0.1, 0.22);
+        p.data[idx] = nr;
+        p.data[idx + 1] = ng;
+        p.data[idx + 2] = nb;
+      }
+    }
+    // 5 wide jagged triangular bone-and-crimson dorsal spikes fused into the mane
+    const spikes: Array<[number, number, number]> = [
+      [20, 4, 2],
+      [26, 5, 2],
+      [32, 6, 3],
+      [38, 5, 2],
+      [43, 4, 2],
+    ];
+    for (const [sx, sh, baseHalf] of spikes) {
+      const ty = topY[sx]!;
+      if (ty >= H) continue;
+      for (let dy = -1; dy < sh; dy++) {
+        const progress = Math.max(0, dy / Math.max(1, sh - 1));
+        const halfW = Math.round(baseHalf * (1 - progress));
+        const lean = Math.floor(progress * 2);
+        const y = ty - dy;
+        const col = dy <= 1 ? '#591220' : dy <= 2 ? '#9c1c30' : dy < sh - 1 ? '#c9283b' : '#e6d7be';
+        for (let dx = -halfW; dx <= halfW; dx++) {
+          setHex(p, sx + dx + lean, y, dx === -halfW && dy >= 2 ? '#e6d7be' : col);
+        }
+      }
+    }
+    // Organic dark-crimson war scars across flank
+    const drawWarScar = (x0: number, y0: number, x1: number, y1: number) => {
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let i = 0; i <= steps; i++) {
+        const t = steps === 0 ? 0 : i / steps;
+        const x = Math.round(x0 + (x1 - x0) * t);
+        const y = Math.round(y0 + (y1 - y0) * t);
+        const isTip = i === 0 || i === steps;
+        if (isOpaqueBase(x, y)) setHex(p, x, y, isTip ? '#591220' : '#9c1f33');
+        if (!isTip && i % 2 === 0 && isOpaqueBase(x, y - 1)) setHex(p, x, y - 1, '#c97b84');
+      }
+    };
+    drawWarScar(29, 34, 35, 40);
+    drawWarScar(38, 33, 42, 38);
+    // Blazing crimson-gold predator eyes
+    for (const [ex, ey] of [[14, 39], [8, 38]] as const) {
+      setHex(p, ex - 1, ey, '#ff263d');
+      setHex(p, ex + 1, ey, '#ff263d');
+      setHex(p, ex, ey - 1, '#ff263d');
+      setHex(p, ex, ey + 1, '#b8142a');
+      setHex(p, ex, ey, '#fff2b2');
+    }
+    // Longer blood-stained curved fangs
+    for (const fx of [7, 10]) {
+      setHex(p, fx, 46, '#f2e5c9');
+      setHex(p, fx, 47, '#f2e5c9');
+      setHex(p, fx, 48, '#f2e5c9');
+      setHex(p, fx, 49, '#c41d31');
+      setHex(p, fx, 50, '#c41d31');
+    }
+    applyOutline(p);
+    writeWithFlash(p, 'alpha_rat');
+  }
+}
+
+const bigRatSpritePath = path.join(OUT_SPRITES, 'big_rat.png');
+if (fs.existsSync(bigRatSpritePath)) {
+  generateRatVariants(bigRatSpritePath, OUT_SPRITES);
+}

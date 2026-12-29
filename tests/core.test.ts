@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createNewGame, dispatch, fireBowSpecificArrow, getDialogueNodeFiltered } from '../src/core/engine/engine.ts';
 import { addItemToInventory } from '../src/core/combat/inventory.ts';
@@ -529,5 +531,17 @@ describe('Core Engine & Locked Design Rules', () => {
     expect(s.activeDialogue?.nodeId).toBe('after_beaten');
     expect(s.player.equipment.mainHand).toBeNull();
     expect(s.player.equipment.armor).toBeNull();
+  });
+
+  it('assigns distinct spriteKeys and existing PNG/flash assets for every rat archetype', () => {
+    const ratIds = ['big_rat', 'mature_rat', 'plague_rat', 'armored_rat', 'alpha_rat', 'giant_rat_boss'] as const;
+    const keys = ratIds.map((id) => MONSTERS[id]!.spriteKey);
+    expect(new Set(keys).size).toBe(ratIds.length);
+
+    const spritesDir = path.resolve(process.cwd(), 'public/assets/sprites');
+    for (const key of keys) {
+      expect(fs.existsSync(path.join(spritesDir, `${key}.png`))).toBe(true);
+      expect(fs.existsSync(path.join(spritesDir, `${key}_flash.png`))).toBe(true);
+    }
   });
 });

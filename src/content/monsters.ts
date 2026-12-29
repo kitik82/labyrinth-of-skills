@@ -40,7 +40,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   mature_rat: {
     id: 'mature_rat',
     name: 'Матёрая крыса',
-    spriteKey: 'big_rat',
+    spriteKey: 'mature_rat',
     maxHp: 38,
     attack: 10,
     defense: 1,
@@ -59,7 +59,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   plague_rat: {
     id: 'plague_rat',
     name: 'Чумная крыса',
-    spriteKey: 'big_rat',
+    spriteKey: 'plague_rat',
     maxHp: 34,
     attack: 9,
     defense: 1,
@@ -78,7 +78,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   armored_rat: {
     id: 'armored_rat',
     name: 'Панцирная крыса',
-    spriteKey: 'big_rat',
+    spriteKey: 'armored_rat',
     maxHp: 52,
     attack: 13,
     defense: 3,
@@ -97,7 +97,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   alpha_rat: {
     id: 'alpha_rat',
     name: 'Вожак стаи',
-    spriteKey: 'big_rat',
+    spriteKey: 'alpha_rat',
     maxHp: 68,
     attack: 15,
     defense: 3,
