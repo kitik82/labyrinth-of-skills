@@ -45,7 +45,7 @@
 ## 4. Графика, шрифты, звук
 - Спрайты/портреты: `raw-assets/` → `tools/pixel-refinery.ts` → `public/assets/`. Тайлы: `tools/generate-tileset.ts`. Герои: `tools/generate-hero-outfits.ts`.
 - Рендерер: offscreen-лайтмап (`multiply`) + `screen`-ореолы, частицы, дуги ударов.
-- Шрифты (только с полной кириллицей): **`Philosopher`** (заголовки) + **`Inter`** (UI). Никогда не возвращать `Tiny5`/`Press Start 2P`.
+- Шрифты (только с полной кириллицей): **`Cormorant Unicase`** (логотип в главном меню), **`Alegreya SC`** (заголовки и кнопки меню), **`Alegreya`** (атмосферный текст/лор) + **`Alegreya Sans`** (компактный UI). Никогда не возвращать `Tiny5`/`Press Start 2P`/`Inter`/`Philosopher`.
 - Звук: процедурный Web Audio (`src/audio/soundEngine.ts`), без внешних файлов.
 
 ## 5. Архитектура и инженерные правила

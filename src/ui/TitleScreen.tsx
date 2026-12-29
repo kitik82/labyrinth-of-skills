@@ -225,78 +225,79 @@ export function TitleScreen() {
           {/* 1. Masthead */}
           <header>
             <div
-              className="font-ui"
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                letterSpacing: '0.22em',
-                color: '#a88c5d',
-                marginBottom: 8,
-              }}
-            >
-              СТО ЭТАЖЕЙ • ОДИН ПУТЬ ВНИЗ
-            </div>
-            <h1
               className="font-display"
               style={{
-                fontSize: 'clamp(34px, 4.4vw, 48px)',
-                fontWeight: 700,
-                lineHeight: 1.04,
-                letterSpacing: '0.03em',
-                margin: 0,
-                color: '#efe4cc',
-                textShadow: '0 3px 0 #141016, 0 8px 24px rgba(0, 0, 0, 0.85)',
+                fontSize: 12.5,
+                fontWeight: 500,
+                letterSpacing: '0.24em',
+                color: '#b89458',
+                marginBottom: 8,
+                textShadow: '0 2px 10px rgba(0, 0, 0, 0.92)',
               }}
             >
-              ЛАБИРИНТ НАВЫКОВ
+              ◆ сто этажей · один путь вниз
+            </div>
+            <h1 className="title-wordmark">
+              Лабиринт
+              <br />
+              Навыков
             </h1>
-            <div
-              style={{
-                width: 96,
-                height: 1,
-                background: 'linear-gradient(90deg, #b88c42 0%, rgba(184, 140, 66, 0) 100%)',
-                marginTop: 14,
-                marginBottom: 12,
-              }}
-            />
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 280 14"
+              width="280"
+              height="14"
+              style={{ display: 'block', maxWidth: '100%', marginTop: 12, marginBottom: 10 }}
+            >
+              <defs>
+                <linearGradient id="titleRuleGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#c89a4d" stopOpacity="0.95" />
+                  <stop offset="65%" stopColor="#8c6a36" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#8c6a36" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <line x1="0" y1="7" x2="54" y2="7" stroke="#c89a4d" strokeWidth="1" strokeOpacity="0.85" />
+              <polygon points="64,2 70,7 64,12 58,7" fill="none" stroke="#e0b868" strokeWidth="1.1" />
+              <polygon points="64,5 66.5,7 64,9 61.5,7" fill="#e0b868" />
+              <line x1="74" y1="7" x2="280" y2="7" stroke="url(#titleRuleGrad)" strokeWidth="1" />
+            </svg>
             <p
-              className="font-ui"
+              className="font-lore"
               style={{
-                fontSize: 14.5,
-                lineHeight: 1.5,
-                color: '#cbbba0',
+                fontSize: 16,
+                fontStyle: 'italic',
+                lineHeight: 1.48,
+                color: '#d4c3a4',
                 margin: 0,
-                textShadow: '0 2px 8px rgba(0, 0, 0, 0.9)',
+                textShadow: '0 2px 10px rgba(0, 0, 0, 0.92)',
               }}
             >
               Тьма испытывает тело, разум и волю.
             </p>
           </header>
 
-          {/* 2. Compact Character Plaque */}
+          {/* 2. Forged Character Plaque */}
           <div
+            className="title-plaque"
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 12,
-              padding: '10px 12px',
-              background: 'rgba(20, 17, 25, 0.82)',
-              border: '1px solid #443b34',
-              borderRadius: 3,
-              boxShadow: 'inset 0 1px 0 rgba(255, 240, 210, 0.06), 0 6px 18px rgba(0, 0, 0, 0.45)',
+              padding: '11px 13px',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-              <HeroPortraitCanvas appearance={characterProfile} size={48} borderColor="#594a38" />
+              <HeroPortraitCanvas appearance={characterProfile} size={50} borderColor="#8c6d42" />
               <div style={{ minWidth: 0 }}>
                 <div
                   className="font-display"
                   data-testid="title-char-name"
                   style={{
-                    fontSize: 18,
-                    color: '#f5ebd3',
-                    lineHeight: 1.15,
+                    fontSize: 19,
+                    color: '#f7ecd0',
+                    lineHeight: 1.12,
+                    letterSpacing: '0.04em',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
@@ -305,22 +306,21 @@ export function TitleScreen() {
                   {characterProfile.name}
                 </div>
                 <div
-                  className="font-ui"
-                  style={{ fontSize: 12.5, color: '#a89a84', marginTop: 2 }}
+                  className="font-lore"
+                  style={{ fontSize: 13.5, fontStyle: 'italic', color: '#b4a38a', marginTop: 2 }}
                 >
-                  {characterProfile.gender === 'female' ? 'Женский' : 'Мужской'} •{' '}
+                  {characterProfile.gender === 'female' ? 'Женский' : 'Мужской'} ·{' '}
                   {getOutfitLabel(characterProfile.outfit)}
                 </div>
               </div>
             </div>
             <button
-              className="btn-stone font-ui"
+              className="title-btn-iron"
               data-testid="btn-character"
               onClick={() => setModal('character')}
               style={{
                 padding: '7px 14px',
-                fontSize: 12.5,
-                fontWeight: 600,
+                fontSize: 13,
                 cursor: 'pointer',
                 flexShrink: 0,
               }}
@@ -329,7 +329,7 @@ export function TitleScreen() {
             </button>
           </div>
 
-          {/* 3. Unified Segmented Difficulty Selector */}
+          {/* 3. Forged Segmented Difficulty Selector */}
           <div>
             <div className="title-diff-segment" role="group" aria-label="Сложность">
               {(['normal', 'true'] as DifficultyId[]).map((id) => {
@@ -337,12 +337,12 @@ export function TitleScreen() {
                 const active = selected === id;
                 const activeBg =
                   id === 'true'
-                    ? 'linear-gradient(180deg, rgba(112, 24, 34, 0.62) 0%, rgba(44, 14, 20, 0.92) 100%)'
-                    : 'linear-gradient(180deg, rgba(24, 84, 92, 0.56) 0%, rgba(14, 36, 42, 0.92) 100%)';
+                    ? 'linear-gradient(180deg, rgba(118, 26, 36, 0.72) 0%, rgba(42, 12, 17, 0.94) 100%)'
+                    : 'linear-gradient(180deg, rgba(24, 84, 92, 0.64) 0%, rgba(12, 34, 40, 0.94) 100%)';
                 const activeShadow =
                   id === 'true'
-                    ? 'inset 0 -2px 0 #c9444c, inset 0 1px 0 rgba(255, 224, 196, 0.14)'
-                    : 'inset 0 -2px 0 #3caeb2, inset 0 1px 0 rgba(196, 250, 244, 0.14)';
+                    ? 'inset 0 -2px 0 #d49a4a, inset 0 1px 0 rgba(255, 224, 190, 0.16)'
+                    : 'inset 0 -2px 0 #4abfb9, inset 0 1px 0 rgba(196, 250, 244, 0.16)';
                 return (
                   <button
                     key={id}
@@ -357,19 +357,41 @@ export function TitleScreen() {
                       color: active ? '#f7ecd4' : undefined,
                     }}
                   >
-                    <div className="font-display" style={{ fontSize: 18, lineHeight: 1.1 }}>
+                    <div
+                      className="font-display"
+                      style={{
+                        fontSize: 19,
+                        lineHeight: 1.08,
+                        letterSpacing: '0.04em',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            fontSize: 9,
+                            color: id === 'true' ? '#e5b869' : '#7cf0e4',
+                          }}
+                        >
+                          ◆
+                        </span>
+                      )}
                       {d.name}
                     </div>
                     <div
-                      className="font-ui"
+                      className="font-lore"
                       style={{
-                        fontSize: 11,
+                        fontSize: 12.5,
+                        fontStyle: 'italic',
                         marginTop: 3,
                         color: active
                           ? id === 'true'
-                            ? '#e89d95'
-                            : '#87ded8'
-                          : '#877c6b',
+                            ? '#e8aa9c'
+                            : '#91e3dd'
+                          : '#8f8371',
                       }}
                     >
                       {d.subtitle}
@@ -379,16 +401,18 @@ export function TitleScreen() {
               })}
             </div>
             <div
-              className="font-ui"
+              className="font-lore"
               style={{
                 marginTop: 8,
-                padding: '10px 12px',
-                fontSize: 12.5,
-                lineHeight: 1.5,
-                color: '#c9bba3',
-                background: 'rgba(14, 12, 19, 0.72)',
+                padding: '10px 13px',
+                fontSize: 14,
+                lineHeight: 1.48,
+                color: '#d2c2a7',
+                background: 'linear-gradient(90deg, rgba(16, 13, 20, 0.84) 0%, rgba(12, 10, 16, 0.66) 100%)',
                 borderLeft: `2px solid ${accentBorder}`,
-                borderRadius: '0 3px 3px 0',
+                borderTop: '1px solid rgba(90, 76, 59, 0.35)',
+                borderBottom: '1px solid rgba(90, 76, 59, 0.25)',
+                borderRadius: '0 1px 1px 0',
                 transition: 'border-color 180ms ease',
               }}
             >
@@ -402,78 +426,81 @@ export function TitleScreen() {
               <>
                 <button
                   type="button"
-                  className="font-ui title-cta-primary"
+                  className="title-cta-primary"
                   data-testid="btn-continue-run"
                   onClick={() => void continueSavedRun()}
                   style={{
                     width: '100%',
                     padding: '14px 20px',
-                    fontSize: 14.5,
+                    fontSize: 17.5,
                     fontWeight: 700,
-                    letterSpacing: '0.06em',
-                    background: 'linear-gradient(180deg, #8b202f 0%, #56121d 100%)',
+                    letterSpacing: '0.11em',
+                    background: 'linear-gradient(180deg, #86202e 0%, #4b1019 100%)',
                     border: '1px solid #c99a4a',
                     color: '#fff4d6',
-                    boxShadow: '0 8px 22px rgba(0, 0, 0, 0.6)',
                   }}
                 >
-                  ПРОДОЛЖИТЬ СПУСК
+                  <span style={{ opacity: 0.72, fontSize: 10, marginRight: 9, verticalAlign: 'middle' }}>◆</span>
+                  Продолжить спуск
+                  <span style={{ opacity: 0.72, fontSize: 10, marginLeft: 9, verticalAlign: 'middle' }}>◆</span>
                   <span
+                    className="font-lore"
                     style={{
                       display: 'block',
-                      fontSize: 11,
+                      fontSize: 12.5,
+                      fontStyle: 'italic',
                       fontWeight: 500,
-                      letterSpacing: '0.04em',
-                      color: '#e8d2ac',
+                      letterSpacing: '0.03em',
+                      color: '#ead4af',
                       marginTop: 2,
                     }}
                   >
-                    {savedRunDifficulty === 'true' ? 'Настоящая' : 'Обычная'} • ход {savedRunTurn}
+                    {savedRunDifficulty === 'true' ? 'Настоящая' : 'Обычная'} · ход {savedRunTurn}
                   </span>
                 </button>
                 <button
                   type="button"
-                  className="btn-stone font-ui"
+                  className="title-btn-iron"
                   data-testid="btn-start-game"
                   onClick={() => void startNewRun(selected)}
                   style={{
                     width: '100%',
                     padding: '11px 18px',
-                    fontSize: 13,
-                    fontWeight: 600,
-                    letterSpacing: '0.06em',
+                    fontSize: 14,
+                    letterSpacing: '0.1em',
                     cursor: 'pointer',
                   }}
                 >
-                  НАЧАТЬ НОВЫЙ СПУСК
+                  Начать новый спуск
                 </button>
               </>
             ) : (
               <button
                 type="button"
-                className="font-ui title-cta-primary"
+                className="title-cta-primary"
                 data-testid="btn-start-game"
                 onClick={() => void startNewRun(selected)}
                 style={{
                   width: '100%',
                   padding: '15px 22px',
-                  fontSize: 15,
+                  fontSize: 18,
                   fontWeight: 700,
-                  letterSpacing: '0.08em',
+                  letterSpacing: '0.12em',
                   background: isTrue
-                    ? 'linear-gradient(180deg, #8b202f 0%, #56121d 100%)'
-                    : 'linear-gradient(180deg, #1f747e 0%, #12464d 100%)',
+                    ? 'linear-gradient(180deg, #86202e 0%, #4b1019 100%)'
+                    : 'linear-gradient(180deg, #1f747e 0%, #103d43 100%)',
                   border: `1px solid ${isTrue ? '#c99a4a' : '#5ac0be'}`,
                   color: '#fff4d6',
-                  boxShadow: '0 8px 22px rgba(0, 0, 0, 0.6)',
                 }}
               >
-                ВОЙТИ В ЛАБИРИНТ
+                <span style={{ opacity: 0.72, fontSize: 10, marginRight: 9, verticalAlign: 'middle' }}>◆</span>
+                Войти в лабиринт
+                <span style={{ opacity: 0.72, fontSize: 10, marginLeft: 9, verticalAlign: 'middle' }}>◆</span>
               </button>
             )}
           </div>
 
-          {/* 5. Quiet Inline Ledger Footer */}
+          {/* 5. Quiet Engraved Footer Ledger */}
           <footer
             style={{
               display: 'flex',
@@ -482,47 +509,49 @@ export function TitleScreen() {
               gap: 12,
               flexWrap: 'wrap',
               paddingTop: 12,
-              borderTop: '1px solid rgba(112, 98, 78, 0.3)',
+              borderTop: '1px solid rgba(184, 140, 66, 0.28)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
               <button
                 type="button"
                 data-testid="btn-chronicles"
                 onClick={() => setModal('chronicles')}
-                className="font-ui"
+                className="font-display"
                 style={{
                   background: 'none',
                   border: 0,
                   padding: 0,
-                  fontSize: 12.5,
-                  fontWeight: 600,
+                  fontSize: 13.5,
+                  fontWeight: 500,
+                  letterSpacing: '0.04em',
                   color: accentText,
                   cursor: 'pointer',
                   textDecoration: 'underline',
                   textUnderlineOffset: 3,
-                  textDecorationColor: 'rgba(203, 187, 160, 0.32)',
+                  textDecorationColor: 'rgba(203, 187, 160, 0.34)',
                 }}
               >
                 Хроники Лабиринта
               </button>
-              <span style={{ color: '#6b6052', fontSize: 12 }} aria-hidden="true">·</span>
+              <span style={{ color: '#826b48', fontSize: 9 }} aria-hidden="true">◆</span>
               <button
                 type="button"
                 data-testid="btn-leaderboard"
                 onClick={() => setModal('leaderboard')}
-                className="font-ui"
+                className="font-display"
                 style={{
                   background: 'none',
                   border: 0,
                   padding: 0,
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  color: '#f7d469',
+                  fontSize: 13.5,
+                  fontWeight: 500,
+                  letterSpacing: '0.04em',
+                  color: '#f2c968',
                   cursor: 'pointer',
                   textDecoration: 'underline',
                   textUnderlineOffset: 3,
-                  textDecorationColor: 'rgba(247, 212, 105, 0.34)',
+                  textDecorationColor: 'rgba(242, 201, 104, 0.36)',
                 }}
               >
                 Лидерборд
@@ -531,9 +560,10 @@ export function TitleScreen() {
             <div
               className="font-ui"
               style={{
-                fontSize: 12,
-                color: '#9e9382',
+                fontSize: 12.5,
+                color: '#a99b84',
                 fontVariantNumeric: 'tabular-nums',
+                letterSpacing: '0.02em',
               }}
             >
               Попыток {chronicles.totalAttempts} · Смертей {chronicles.totalDeaths} · Этаж{' '}
