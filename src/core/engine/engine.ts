@@ -142,6 +142,9 @@ export function createNewGame(
         betweenPhases: false,
       },
       enduranceCooldown: 0,
+      weaponPoisonTurns: 0,
+      armorFortifyBonus: 0,
+      shoveCooldown: 0,
       hasSeenTutorialRat: false,
       lifeSpringDiscovered: false,
       lifeSpringMarked: false,
@@ -473,6 +476,7 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
     p.telemetry.strActions += 2;
     advanceSkillProgress(state, 'block', 1, events);
     events.push({ type: 'BLOCK', x: p.x, y: p.y, text: 'БЛОК!', sfx: 'shield_clang' });
+    events.push({ type: 'BLOCK_IMPACT', x: p.x, y: p.y, sfx: 'shield_clang' });
 
     // Wooden shield warning against Giant Rat Boss
     if (mon.isBoss && p.equipment.offHand?.itemId === 'wooden_shield') {
@@ -496,6 +500,7 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
   let dmg = Math.max(0, incoming - Math.round(derived.defense * 0.55));
   if (blockThreshold > 0 && dmg <= blockThreshold && dmg > 0) {
     appendLog(state, 'skill', `[ Блок ] Слабый удар (${dmg}) полностью поглощён!`);
+    events.push({ type: 'BLOCK_IMPACT', x: p.x, y: p.y, sfx: 'shield_clang' });
     dmg = 0;
   }
 
@@ -894,6 +899,8 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
 
   // Cooldowns & Trap corridor cooldowns
   tickSkillCooldowns(state);
+  if ((p.shoveCooldown ?? 0) > 0) p.shoveCooldown = Math.max(0, (p.shoveCooldown ?? 0) - 1);
+  if ((p.weaponPoisonTurns ?? 0) > 0) p.weaponPoisonTurns = Math.max(0, (p.weaponPoisonTurns ?? 0) - 1);
   for (const k of Object.keys(state.trapCorridor.zoneCooldowns)) {
     const z = Number(k);
     if ((state.trapCorridor.zoneCooldowns[z] ?? 0) > 0) {
@@ -1257,6 +1264,17 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
   const wKind = active ? ITEMS[active.itemId]?.weaponKind ?? 'unarmed' : 'unarmed';
   if (wKind === 'sword' || wKind === 'dagger') advanceSkillProgress(state, 'swordsmanship', 1, events);
   else if (wKind === 'shield' || p.equipment.offHand?.itemId === 'heavy_tower_shield') advanceSkillProgress(state, 'shieldmanship', 1, events);
+  else if (wKind === 'unarmed' && !mon.isDummy) advanceSkillProgress(state, 'unarmed_grit', 1, events);
+
+  // Dark sectors train dark adaptation
+  if (
+    !mon.isDummy &&
+    (state.currentSector === 'deep_warrens' ||
+      state.currentSector === 'secret_corridor' ||
+      state.currentSector === 'boss_antechamber')
+  ) {
+    advanceSkillProgress(state, 'dark_adaptation', 1, events);
+  }
 
   // Adaptive level weights
   if (wKind === 'staff') p.telemetry.intActions += 2;
@@ -1299,6 +1317,17 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
     isClean,
     isCrit,
   });
+
+  if (mon.alive && !mon.isDummy) {
+    if ((p.weaponPoisonTurns ?? 0) > 0) {
+      addOrRefreshStatus(mon.statuses, 'poison', 3, 1);
+      appendLog(state, 'combat', `Яд на оружии отравляет ${mon.name}!`);
+    }
+    if (wKind === 'unarmed' && isSkillUnlocked(p, 'unarmed_grit') && rngChance(state.rngState, 0.25)) {
+      addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
+      appendLog(state, 'skill', `[ Упрямство безоружного ] Жёсткий удар сбивает ${mon.name} с равновесия!`);
+    }
+  }
 }
 
 function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, events: GameEvent[]): void {
@@ -1789,6 +1818,13 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
     return;
   }
 
+  if (t.noteText) {
+    t.inspected = true;
+    appendLog(state, 'info', `[ ${t.noteTitle ?? 'Записка'} ] ${t.noteText}`);
+    pushToast(state, t.noteTitle ?? 'Найдена записка', 'gold');
+    return;
+  }
+
   const mon = getMonsterAt(state, tx, ty);
   if (mon) {
     mon.patternRead = Math.min(100, mon.patternRead + 35);
@@ -2217,6 +2253,21 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
           p.baseStrength += 1;
           appendLog(state, 'system', '[ Древний точильный камень закаляет ваш хват: СИЛ +1! ]');
           events.push({ type: 'SFX', sfx: 'skill' });
+        } else if (def.id === 'plague_gland') {
+          p.weaponPoisonTurns = 9;
+          appendLog(state, 'system', '[ Оружие смазано ядовитой железой (8 ходов). Ваши атаки отравляют врагов! ]');
+          pushToast(state, 'Оружие отравлено (8 х.)', 'gold');
+          events.push({ type: 'SFX', sfx: 'equip' });
+        } else if (def.id === 'chitin_plate') {
+          const curFort = p.armorFortifyBonus ?? 0;
+          if (curFort >= 2) {
+            appendLog(state, 'info', 'Броня уже максимально укреплена хитином (+2 ЗАЩ).');
+            return { state, events };
+          }
+          p.armorFortifyBonus = curFort + 1;
+          appendLog(state, 'system', `[ Хитиновая пластина укрепляет броню: +1 ЗАЩ (всего +${p.armorFortifyBonus})! ]`);
+          pushToast(state, `Броня укреплена (+${p.armorFortifyBonus} ЗАЩ)`, 'gold');
+          events.push({ type: 'SFX', sfx: 'equip' });
         }
         consumeItemFromInventory(p, cmd.slotIndex, 1);
         advanceWorldTurn(state, 100, events);
@@ -2436,6 +2487,22 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       advanceSkillProgress(state, 'field_of_vision', 1, events);
       advanceSkillProgress(state, 'discernment', 1, events);
 
+      // Listening near closed doors or hollow secret walls trains dungeon_hearing
+      let nearWallOrDoor = false;
+      for (let dy = -2; dy <= 2 && !nearWallOrDoor; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const nt = getTile(state, p.x + dx, p.y + dy);
+          if (!nt) continue;
+          if (nt.kind === 'secret_wall' || (!nt.walkable && (nt.kind === 'door_iron' || nt.kind === 'door_wood' || nt.kind === 'door_shortcut'))) {
+            nearWallOrDoor = true;
+            break;
+          }
+        }
+      }
+      if (nearWallOrDoor) {
+        advanceSkillProgress(state, 'dungeon_hearing', 1, events);
+      }
+
       // Reveal patterns of visible enemies!
       const seen = state.monsters.filter((m) => m.alive && state.tiles[m.y]?.[m.x]?.fog === 2);
       for (const m of seen) {
@@ -2474,6 +2541,103 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       return { state, events };
     }
 
+    case 'SHOVE': {
+      if ((p.shoveCooldown ?? 0) > 0) {
+        appendLog(state, 'info', `Толчок перезаряжается (${p.shoveCooldown} х.).`);
+        return { state, events };
+      }
+      if (p.stamina < 12) {
+        appendLog(state, 'danger', 'Недостаточно выносливости для толчка! (Нужно 12 СТ)');
+        return { state, events };
+      }
+      let sdx = cmd.dx !== undefined ? Math.sign(cmd.dx) : 0;
+      let sdy = cmd.dy !== undefined ? Math.sign(cmd.dy) : 0;
+      let target = sdx || sdy ? getMonsterAt(state, p.x + sdx, p.y + sdy) : null;
+      if (!target) {
+        const adj = state.monsters.find(
+          (m) => m.alive && !m.isDummy && !m.isNpcSpar && Math.abs(m.x - p.x) + Math.abs(m.y - p.y) === 1
+        );
+        if (adj) {
+          target = adj;
+          sdx = Math.sign(adj.x - p.x);
+          sdy = Math.sign(adj.y - p.y);
+        }
+      }
+      if (!target || target.isDummy || target.isNpcSpar) {
+        appendLog(state, 'info', 'Рядом нет врага для толчка.');
+        return { state, events };
+      }
+
+      p.stamina -= 12;
+      p.shoveCooldown = 3;
+      p.facingX = sdx;
+      p.facingY = sdy;
+      p.telemetry.strActions += 2;
+      const offItem = p.equipment.offHand ? ITEMS[p.equipment.offHand.itemId] : null;
+      const hasShield = offItem?.category === 'shield';
+      const baseShoveDmg = hasShield ? 7 + (offItem.defenseBonus ?? 0) : 4;
+      const pushX = target.x + sdx;
+      const pushY = target.y + sdy;
+      const destTile = getTile(state, pushX, pushY);
+      const occupied = getMonsterAt(state, pushX, pushY) || getNpcAt(state, pushX, pushY);
+
+      events.push({
+        type: 'SHOVE_IMPACT',
+        x: target.x,
+        y: target.y,
+        targetX: pushX,
+        targetY: pushY,
+        sfx: hasShield ? 'shield_clang' : 'hit_enemy',
+      });
+
+      if (!destTile || !destTile.walkable || occupied) {
+        // Wall / pillar / closed door slam!
+        addOrRefreshStatus(target.statuses, 'off_balance', 2, 1);
+        target.telegraph = null;
+        applyDamageToMonster(state, target, baseShoveDmg + 6, {
+          events,
+          isClean: true,
+          isCrit: true,
+          label: hasShield ? 'Таран щитом в препятствие' : 'Толчок в стену',
+        });
+      } else {
+        target.x = pushX;
+        target.y = pushY;
+        applyDamageToMonster(state, target, baseShoveDmg, {
+          events,
+          isClean: hasShield,
+          label: hasShield ? 'Таран щитом' : 'Толчок',
+        });
+        if (target.alive) {
+          // Trigger floor traps on pushed monster!
+          if (destTile.kind === 'spike_trap') {
+            destTile.trapTriggered = true;
+            addOrRefreshStatus(target.statuses, 'bleeding', 3, 1);
+            addOrRefreshStatus(target.statuses, 'off_balance', 2, 1);
+            applyDamageToMonster(state, target, 14, { events, isClean: true, isCrit: true, label: 'Шипы' });
+          } else if (destTile.kind === 'poison_vent') {
+            addOrRefreshStatus(target.statuses, 'poison', 5, 1);
+            applyDamageToMonster(state, target, 12, { events, isClean: true, label: 'Ядовитый клапан' });
+          } else if (destTile.kind === 'flame_jet') {
+            addOrRefreshStatus(target.statuses, 'burn', 4, 1);
+            applyDamageToMonster(state, target, 16, { events, isFire: true, label: 'Огненная ловушка' });
+          } else if (destTile.kind === 'snare_trap') {
+            destTile.trapTriggered = true;
+            addOrRefreshStatus(target.statuses, 'paralysis', 3, 1);
+            addOrRefreshStatus(target.statuses, 'bleeding', 3, 1);
+            applyDamageToMonster(state, target, 12, { events, isClean: true, isCrit: true, label: 'Капкан' });
+          }
+          if (target.alive && (destTile.oil || destTile.fireTurns > 0)) {
+            destTile.fireTurns = Math.max(destTile.fireTurns, 3);
+            addOrRefreshStatus(target.statuses, 'burn', 3, 1);
+            applyDamageToMonster(state, target, 8, { events, isFire: true, label: 'Огонь масла' });
+          }
+        }
+      }
+      advanceWorldTurn(state, 95, events);
+      return { state, events };
+    }
+
     case 'INSPECT': {
       inspectTileAt(state, cmd.x, cmd.y, events);
       advanceWorldTurn(state, 100, events);
@@ -2499,6 +2663,29 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       // Pick up loot if standing on it
       if (state.lootDrops.some((d) => d.x === p.x && d.y === p.y)) {
         return dispatch(state, { type: 'PICKUP' });
+      }
+      // Close or open adjacent iron/wood door!
+      const doorTile = getTile(state, tx, ty);
+      if (
+        doorTile &&
+        (doorTile.kind === 'door_iron' || doorTile.kind === 'door_wood') &&
+        !getMonsterAt(state, tx, ty) &&
+        !getNpcAt(state, tx, ty) &&
+        !(p.x === tx && p.y === ty)
+      ) {
+        doorTile.walkable = !doorTile.walkable;
+        doorTile.transparent = false;
+        appendLog(state, 'info', doorTile.walkable ? 'Вы открыли дверь.' : 'Вы закрыли дверь.');
+        events.push({ type: 'SFX', sfx: 'door' });
+        advanceWorldTurn(state, 50, events);
+        return { state, events };
+      }
+      // Re-read note if standing on one
+      if (here?.noteText) {
+        here.inspected = true;
+        appendLog(state, 'info', `[ ${here.noteTitle ?? 'Записка'} ] ${here.noteText}`);
+        pushToast(state, here.noteTitle ?? 'Записка', 'gold');
+        return { state, events };
       }
       // Otherwise inspect adjacent tile
       inspectTileAt(state, tx, ty, events);
@@ -2572,6 +2759,15 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         return { state, events };
       }
 
+      if (!t.walkable && (t.kind === 'door_iron' || t.kind === 'door_wood')) {
+        t.walkable = true;
+        t.transparent = false;
+        appendLog(state, 'info', 'Вы открыли дверь.');
+        events.push({ type: 'SFX', sfx: 'door' });
+        advanceWorldTurn(state, 50, events);
+        return { state, events };
+      }
+
       if (!t.walkable) return { state, events };
 
       // Snared in bear-trap: spend a turn wrenching free instead of moving!
@@ -2609,6 +2805,13 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       // Check loot drop pickup prompt
       if (state.lootDrops.some((d) => d.x === nx && d.y === ny)) {
         appendLog(state, 'info', 'На земле лежит добыча — нажмите [E], чтобы подобрать.');
+      }
+
+      // Auto-read fallen-explorer note or past-death epitaph on first step
+      if (t.noteText && !t.inspected) {
+        t.inspected = true;
+        appendLog(state, 'info', `[ ${t.noteTitle ?? 'Записка'} ] ${t.noteText}`);
+        pushToast(state, t.noteTitle ?? 'Найдена записка', 'gold');
       }
 
       // Auto fire bow helper if player wants? No, shoot via dedicated command below!

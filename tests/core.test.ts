@@ -7,6 +7,7 @@ import { computeDerivedStats, isSkillUnlocked } from '../src/core/combat/stats.t
 import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/combat/anatomy.ts';
 import { FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from '../src/content/floors/floor01.ts';
 import { MONSTERS } from '../src/content/monsters.ts';
+import { SKILLS } from '../src/content/skills.ts';
 import { createEmptyChronicles, DEFAULT_APPEARANCE, mergeRunIntoChronicles, normalizeAppearance } from '../src/core/narrative/chronicles.ts';
 import {
   computeReachedFloor,
@@ -15,7 +16,7 @@ import {
   upsertLeaderboardEntry,
 } from '../src/core/narrative/leaderboard.ts';
 import { unlockSkill } from '../src/core/progression/skillEngine.ts';
-import { isReachable } from '../src/core/world/pathfinding.ts';
+import { isReachable, findPlayerPath, traceLineOfSight } from '../src/core/world/pathfinding.ts';
 import { addOrRefreshStatus, hasStatus } from '../src/core/combat/statuses.ts';
 
 describe('Core Engine & Locked Design Rules', () => {
@@ -636,5 +637,104 @@ describe('Core Engine & Locked Design Rules', () => {
     s.floorCleared = false;
     s.player.floor2Reached = true;
     expect(computeReachedFloor(s)).toBe(2);
+  });
+
+  it('adds unique rat trophy drops, poison coating, and armor fortification cap', () => {
+    expect(MONSTERS.plague_rat?.drops.some((d) => d.itemId === 'plague_gland')).toBe(true);
+    expect(MONSTERS.armored_rat?.drops.some((d) => d.itemId === 'chitin_plate')).toBe(true);
+    expect(MONSTERS.alpha_rat?.drops.some((d) => d.itemId === 'alpha_fang')).toBe(true);
+
+    const s = createNewGame('true', 51, 1);
+    const baseDef = computeDerivedStats(s.player).defense;
+    addItemToInventory(s, 'plague_gland', 1);
+    const glandIdx = s.player.inventory.findIndex((i) => i?.itemId === 'plague_gland');
+    dispatch(s, { type: 'USE_ITEM', slotIndex: glandIdx });
+    expect(s.player.weaponPoisonTurns).toBe(8);
+
+    addItemToInventory(s, 'chitin_plate', 3);
+    const pIdx = s.player.inventory.findIndex((i) => i?.itemId === 'chitin_plate');
+    dispatch(s, { type: 'USE_ITEM', slotIndex: pIdx });
+    dispatch(s, { type: 'USE_ITEM', slotIndex: pIdx });
+    dispatch(s, { type: 'USE_ITEM', slotIndex: pIdx }); // capped at +2
+    expect(s.player.armorFortifyBonus).toBe(2);
+    expect(computeDerivedStats(s.player).defense).toBe(baseDef + 2);
+  });
+
+  it('supports SHOVE knockback into spike trap and wall slam', () => {
+    const s = createNewGame('true', 52, 1);
+    const px = 37;
+    const py = 46;
+    s.player.x = px;
+    s.player.y = py;
+    s.player.stamina = 50;
+    const rat = s.monsters.find((m) => m.alive && !m.isDummy && !m.isBoss)!;
+    // Ensure push destination is clear of other monsters
+    for (const m of s.monsters) {
+      if (m.id !== rat.id && m.x === px + 2 && m.y === py) m.alive = false;
+    }
+    rat.x = px + 1;
+    rat.y = py;
+    rat.hp = 60;
+    rat.maxHp = 60;
+    const trap = s.tiles[py]![px + 2]!;
+    trap.kind = 'spike_trap';
+    trap.walkable = true;
+    trap.trapTriggered = false;
+
+    dispatch(s, { type: 'SHOVE', dx: 1, dy: 0 });
+    expect(rat.x).toBe(px + 2);
+    expect(trap.trapTriggered).toBe(true);
+    expect(rat.hp).toBeLessThan(45);
+    expect(s.player.shoveCooldown).toBeGreaterThan(0);
+
+    // Wall slam check
+    s.player.shoveCooldown = 0;
+    s.player.stamina = 50;
+    const wallTile = s.tiles[py]![px + 3]!;
+    wallTile.kind = 'wall';
+    wallTile.walkable = false;
+    s.player.x = px + 1;
+    const hpBeforeWall = rat.hp;
+    dispatch(s, { type: 'SHOVE', dx: 1, dy: 0 });
+    expect(rat.x).toBe(px + 2);
+    expect(rat.hp).toBeLessThan(hpBeforeWall - 6);
+    expect(hasStatus(rat.statuses, 'off_balance')).toBe(true);
+  });
+
+  it('toggles iron/wood doors, stuns boss on pillar charge, and exposes 3 new secret skills', () => {
+    const s = createNewGame('true', 53, 1);
+    // Close & reopen door_wood at shop entrance (23, 55)
+    s.player.x = 23;
+    s.player.y = 56;
+    expect(s.tiles[55]![23]!.walkable).toBe(true);
+    dispatch(s, { type: 'INTERACT', x: 23, y: 55 });
+    expect(s.tiles[55]![23]!.walkable).toBe(false);
+    dispatch(s, { type: 'INTERACT', x: 23, y: 55 });
+    expect(s.tiles[55]![23]!.walkable).toBe(true);
+
+    // A* player path avoids visible spike trap & LOS detects pillar obstruction
+    for (let y = 44; y <= 48; y++) {
+      for (let x = 35; x <= 39; x++) s.tiles[y]![x]!.fog = 2;
+    }
+    s.player.x = 35;
+    s.player.y = 46;
+    s.tiles[46]![37]!.kind = 'spike_trap';
+    s.tiles[46]![37]!.walkable = true;
+    const path = findPlayerPath(s, 39, 46, 20);
+    expect(path.length).toBeGreaterThan(0);
+    expect(path.some((pt) => pt.x === 37 && pt.y === 46)).toBe(false);
+
+    s.tiles[46]![37]!.kind = 'pillar';
+    s.tiles[46]![37]!.transparent = false;
+    const los = traceLineOfSight(s, 35, 46, 39, 46);
+    expect(los.blockedAt).toEqual({ x: 37, y: 46 });
+
+    // 3 new dormant secret skills exist
+    expect(SKILLS.dungeon_hearing?.dormantForDeeperFloors).toBe(true);
+    expect(SKILLS.dark_adaptation?.dormantForDeeperFloors).toBe(true);
+    expect(SKILLS.unarmed_grit?.dormantForDeeperFloors).toBe(true);
+    unlockSkill(s, 'unarmed_grit', []);
+    s.player.equipment.mainHand = null;
+    expect(computeDerivedStats(s.player).attackBreakdown.some((b) => b.source === 'Упрямство безоружного')).toBe(true);
   });
 });

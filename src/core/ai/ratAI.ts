@@ -45,6 +45,75 @@ export function pickNextRatTarget(
       );
       pushToast(state, '[ БЕРСЕРК! ]', 'crimson');
       events.push({ type: 'BOSS_PHASE', x: mon.x, y: mon.y, text: 'БЕРСЕРК', sfx: 'boss_roar' });
+    } else if (pct < 0.5 && !state.monsters.some((m) => m.id.startsWith('boss_add_'))) {
+      // Mid-fight cave-in: spawns 2 rubble tiles + 1 rat add inside the arena (fires once!)
+      const caveSpots = [
+        { x: 74, y: 18 },
+        { x: 84, y: 19 },
+        { x: 78, y: 11 },
+        { x: 78, y: 26 },
+      ];
+      let dropped = 0;
+      for (const cs of caveSpots) {
+        const ct = state.tiles[cs.y]?.[cs.x];
+        if (
+          ct &&
+          ct.kind === 'stone_floor' &&
+          !(cs.x === p.x && cs.y === p.y) &&
+          !(cs.x === mon.x && cs.y === mon.y) &&
+          dropped < 2
+        ) {
+          ct.kind = 'rubble';
+          ct.walkable = false;
+          ct.transparent = true;
+          dropped++;
+        }
+      }
+      const addPos = [
+        { x: 70, y: 14 },
+        { x: 85, y: 25 },
+        { x: 70, y: 25 },
+      ].find((sp) => isWalkable(state, sp.x, sp.y) && !getMonsterAt(state, sp.x, sp.y) && !(sp.x === p.x && sp.y === p.y));
+      if (addPos) {
+        const ratDef = MONSTERS.big_rat!;
+        state.monsters.push({
+          id: `boss_add_${state.nextUid++}`,
+          defId: 'big_rat',
+          name: ratDef.name,
+          x: addPos.x,
+          y: addPos.y,
+          homeX: addPos.x,
+          homeY: addPos.y,
+          patrolPoints: [],
+          patrolIndex: 0,
+          hp: Math.round(ratDef.maxHp * diff.ratHpMult),
+          maxHp: Math.round(ratDef.maxHp * diff.ratHpMult),
+          energy: 0,
+          facingX: Math.sign(p.x - addPos.x),
+          facingY: Math.sign(p.y - addPos.y),
+          alive: true,
+          alerted: true,
+          inCombat: true,
+          patternRead: 0,
+          turnsFought: 0,
+          hitByFireOrBomb: false,
+          cleanHitsTaken: 0,
+          sloppyHitsTaken: 0,
+          phase: 1,
+          statuses: [],
+          telegraph: null,
+          lastKnownPlayerX: p.x,
+          lastKnownPlayerY: p.y,
+          spriteKey: ratDef.spriteKey,
+          sector: 'boss_arena',
+          isBoss: false,
+          isDummy: false,
+          isNpcSpar: false,
+        });
+      }
+      appendLog(state, 'danger', '[ ОБВАЛ! ] От ударов Гигантской крысы рушатся камни свода, и из трещины вылезает крыса!');
+      pushToast(state, '[ ОБВАЛ В ЗАЛЕ БОССА! ]', 'crimson');
+      events.push({ type: 'PILLAR_STUN', x: mon.x, y: mon.y, text: 'ОБВАЛ', sfx: 'boss_roar' });
     }
   }
 
@@ -95,6 +164,47 @@ export function pickNextRatTarget(
   // Execute queued telegraph first if still valid
   if (mon.telegraph) {
     const tg = mon.telegraph;
+    // Boss Charge rushes straight along axis and crashes into stone pillars for a stun!
+    if (mon.isBoss && tg.kind === 'boss_charge') {
+      const cdx = Math.sign(tg.targetX - mon.x);
+      const cdy = Math.sign(tg.targetY - mon.y);
+      let hitPillar = false;
+      let hitPlayer = false;
+      for (let step = 0; step < 3; step++) {
+        const nx = mon.x + cdx;
+        const ny = mon.y + cdy;
+        const nt = state.tiles[ny]?.[nx];
+        if (!nt || nt.sector !== 'boss_arena') break;
+        if (nt.kind === 'pillar') {
+          hitPillar = true;
+          mon.hp = Math.max(1, mon.hp - 14);
+          addOrRefreshStatus(mon.statuses, 'paralysis', 3, 1);
+          addOrRefreshStatus(mon.statuses, 'off_balance', 3, 1);
+          appendLog(state, 'skill', `[ ОГЛУШЕНИЕ! ] ${mon.name} со всего разбега врезается в колонну (-14 HP, оглушена)!`);
+          pushToast(state, '[ БОСС ОГЛУШЁН О КОЛОННУ! ]', 'gold');
+          events.push({ type: 'PILLAR_STUN', x: mon.x, y: mon.y, text: 'ОГЛУШЕНИЕ!', sfx: 'shield_clang' });
+          break;
+        }
+        if (nx === p.x && ny === p.y && !playerInSafe) {
+          hitPlayer = true;
+          resolveMonsterAttack(mon);
+          break;
+        }
+        if (nt.walkable && !getMonsterAt(state, nx, ny) && !getNpcAt(state, nx, ny)) {
+          mon.x = nx;
+          mon.y = ny;
+        } else {
+          break;
+        }
+      }
+      if (!hitPillar && !hitPlayer) {
+        addOrRefreshStatus(mon.statuses, 'off_balance', 1, 1);
+        appendLog(state, 'combat', `${mon.name} проносится мимо и теряет ритм!`);
+      }
+      mon.telegraph = null;
+      return;
+    }
+
     if (tg.targetX === p.x && tg.targetY === p.y && !playerInSafe && dist <= (mon.isBoss ? 2 : 1)) {
       resolveMonsterAttack(mon);
       // Big Rat mandatory bounce-back straight 1 tile behind it!
@@ -225,6 +335,29 @@ export function pickNextRatTarget(
         };
         appendLog(state, 'combat', `${mon.name} напрягает задние лапы — готовит выпад в лодыжку!`);
       }
+      return;
+    }
+
+    // Boss straight-line charge telegraph (2..4 tiles away on same row/col — lure into pillar!)
+    if (
+      mon.isBoss &&
+      !playerInSafe &&
+      dist >= 2 &&
+      dist <= 4 &&
+      (mon.x === p.x || mon.y === p.y) &&
+      rngChance(state.rngState, 0.4)
+    ) {
+      const dmg = Math.round(def.attack * diff.bossDmgMult * 1.25);
+      mon.facingX = Math.sign(p.x - mon.x);
+      mon.facingY = Math.sign(p.y - mon.y);
+      mon.telegraph = {
+        kind: 'boss_charge',
+        targetX: p.x,
+        targetY: p.y,
+        expectedDamage: dmg,
+        targetZone: 'torso',
+      };
+      appendLog(state, 'danger', `${mon.name} бьёт лапами о плиты и готовит РАЗБЕГ по прямой! (Можно заманить в колонну.)`);
       return;
     }
 

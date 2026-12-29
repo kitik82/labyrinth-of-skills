@@ -38,6 +38,29 @@ function ModalBackdrop({ children, onClose, zIndex = 50 }: { children: React.Rea
   );
 }
 
+function renderEquipDelta(player: GameState['player'], itemId: string) {
+  const def = ITEMS[itemId];
+  if (!def?.slot) return null;
+  const curInst = player.equipment[def.slot];
+  const curDef = curInst ? ITEMS[curInst.itemId] : null;
+  const diffs: Array<{ label: string; val: number }> = [
+    { label: 'АТК', val: def.attackBonus - (curDef?.attackBonus ?? 0) },
+    { label: 'ЗАЩ', val: def.defenseBonus - (curDef?.defenseBonus ?? 0) },
+    { label: 'HP', val: def.hpBonus - (curDef?.hpBonus ?? 0) },
+    { label: 'MP', val: def.mpBonus - (curDef?.mpBonus ?? 0) },
+  ].filter((x) => x.val !== 0);
+  if (diffs.length === 0) return null;
+  return (
+    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', fontSize: 10.5, fontWeight: 700, marginTop: 2 }}>
+      {diffs.map((x) => (
+        <span key={x.label} style={{ color: x.val > 0 ? '#88c474' : '#ff8288' }}>
+          {x.label} {x.val > 0 ? `+${x.val}` : x.val}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function InventoryModal({ game }: { game: GameState }) {
   const { sendCommand, setModal, setTargetingMode } = useGameStore();
   const p = game.player;
@@ -188,6 +211,7 @@ export function InventoryModal({ game }: { game: GameState }) {
                         <div style={{ color: it.spoiled ? '#ff8288' : '#efe4cc', fontWeight: 500, fontSize: 12.5, lineHeight: 1.25 }}>
                           {def.name}
                         </div>
+                        {def.slot && renderEquipDelta(p, def.id)}
                         <div style={{ color: '#d6c8ad', fontSize: 12 }}>
                           ×{it.count} {it.quality !== undefined ? `• ${it.quality}%` : ''}
                         </div>
@@ -863,6 +887,7 @@ export function ShopModal({ game }: { game: GameState }) {
                     <div>
                       <div style={{ color: '#efe4cc', fontWeight: 500 }}>{def.name} ({s.count} шт.)</div>
                       <div style={{ fontSize: 12, color: '#b5a892', marginTop: 2 }}>{def.description}</div>
+                      {def.slot && renderEquipDelta(game.player, def.id)}
                     </div>
                     <button
                       className="btn-stone font-ui"

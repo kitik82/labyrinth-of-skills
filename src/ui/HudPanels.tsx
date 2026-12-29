@@ -754,6 +754,18 @@ export function HotbarDock({ game }: { game: GameState }) {
         <button className="btn-stone font-ui" data-testid="btn-observe" onClick={() => sendCommand({ type: 'OBSERVE' })} style={{ padding: '7px 11px', fontSize: 13, cursor: 'pointer' }}>
           <span className="kbd-key">[F]</span>Набл.
         </button>
+        <button
+          className="btn-stone font-ui"
+          data-testid="btn-shove"
+          disabled={(p.shoveCooldown ?? 0) > 0}
+          onClick={() => sendCommand({ type: 'SHOVE' })}
+          title="Оттолкнуть врага в стену или ловушку [G] (12 СТ, КД 3 х.)"
+          style={{ padding: '7px 11px', fontSize: 13, cursor: (p.shoveCooldown ?? 0) > 0 ? 'not-allowed' : 'pointer' }}
+        >
+          <span className="kbd-key">[G]</span>
+          {p.equipment.offHand && ITEMS[p.equipment.offHand.itemId]?.category === 'shield' ? 'Таран' : 'Толчок'}
+          {(p.shoveCooldown ?? 0) > 0 ? ` (${p.shoveCooldown})` : ''}
+        </button>
         <button className="btn-stone font-ui" data-testid="btn-block" onClick={() => sendCommand({ type: 'BLOCK' })} style={{ padding: '7px 11px', fontSize: 13, cursor: 'pointer' }}>
           <span className="kbd-key">[B]</span>Блок
         </button>

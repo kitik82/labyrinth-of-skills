@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { isSkillUnlocked } from './core/combat/stats.ts';
+import { MONSTERS } from './content/monsters.ts';
+import { findPlayerPath, traceLineOfSight, type Point } from './core/world/pathfinding.ts';
+import type { MonsterEntity } from './core/types/index.ts';
 import { assets } from './render/assets.ts';
 import { GameRenderer } from './render/renderer.ts';
 import { useGameStore } from './store/gameStore.ts';
@@ -38,8 +41,27 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<GameRenderer>(new GameRenderer());
   const hoverRef = useRef<{ x: number; y: number } | null>(null);
+  const autoWalkTimerRef = useRef<number | null>(null);
+  const autoWalkPathRef = useRef<Point[]>([]);
   const lastMoveTimeRef = useRef<number>(0);
   const [assetsReady, setAssetsReady] = useState(false);
+  const [hoveredMonster, setHoveredMonster] = useState<MonsterEntity | null>(null);
+
+  const stopAutoWalk = () => {
+    autoWalkPathRef.current = [];
+    if (autoWalkTimerRef.current !== null) {
+      window.clearTimeout(autoWalkTimerRef.current);
+      autoWalkTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => stopAutoWalk(), []);
+
+  useEffect(() => {
+    if (modal !== 'none' || game?.activeDialogue || game?.activeShopNpcId || game?.isDead) {
+      stopAutoWalk();
+    }
+  }, [modal, game?.activeDialogue, game?.activeShopNpcId, game?.isDead]);
 
   useEffect(() => {
     void hydrate();
@@ -71,7 +93,19 @@ export default function App() {
         }
         const ctx = c.getContext('2d');
         if (ctx) {
-          rendererRef.current.render(ctx, curGame, hoverRef.current, dt);
+          const ht = hoverRef.current;
+          const curTarget = useGameStore.getState().targetingMode;
+          const curModal = useGameStore.getState().modal;
+          let preview: { path?: Point[]; los?: { points: Point[]; blockedAt: Point | null } } | undefined;
+          if (ht && curModal === 'none' && !curGame.activeDialogue && !curGame.activeShopNpcId) {
+            if (curTarget) {
+              preview = { los: traceLineOfSight(curGame, curGame.player.x, curGame.player.y, ht.x, ht.y) };
+            } else if (Math.abs(ht.x - curGame.player.x) + Math.abs(ht.y - curGame.player.y) > 1) {
+              const path = findPlayerPath(curGame, ht.x, ht.y, 40);
+              if (path.length > 0) preview = { path };
+            }
+          }
+          rendererRef.current.render(ctx, curGame, ht, dt, preview);
         }
       }
       raf = requestAnimationFrame(frame);
@@ -148,6 +182,7 @@ export default function App() {
       }
 
       const tryMove = (dx: number, dy: number) => {
+        stopAutoWalk();
         const now = performance.now();
         const minGap = e.repeat ? 230 : 140;
         if (now - lastMoveTimeRef.current < minGap) return;
@@ -170,7 +205,11 @@ export default function App() {
       } else if (k === 'f' || k === 'а') {
         sendCommand({ type: 'OBSERVE' });
       } else if (k === 'b' || k === 'и') {
+        stopAutoWalk();
         sendCommand({ type: 'BLOCK' });
+      } else if (k === 'g' || k === 'п') {
+        stopAutoWalk();
+        sendCommand({ type: 'SHOVE' });
       } else if (k === 'e' || k === 'у') {
         sendCommand({ type: 'INTERACT' });
       } else if (k === 'q' || k === 'й') {
@@ -184,7 +223,51 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [screen, modal, game, targetingMode, sendCommand, setModal, setTargetingMode]);
 
+  const stepAutoWalk = (prevHp: number) => {
+    const st = useGameStore.getState();
+    const g = st.game;
+    if (!g || g.isDead || st.modal !== 'none' || g.activeDialogue || g.activeShopNpcId) {
+      stopAutoWalk();
+      return;
+    }
+    const next = autoWalkPathRef.current.shift();
+    if (!next) {
+      stopAutoWalk();
+      return;
+    }
+    if (g.player.hp < prevHp || g.player.stamina < 5) {
+      stopAutoWalk();
+      return;
+    }
+    const dx = next.x - g.player.x;
+    const dy = next.y - g.player.y;
+    if (Math.abs(dx) + Math.abs(dy) !== 1) {
+      stopAutoWalk();
+      return;
+    }
+    const hpBefore = g.player.hp;
+    sendCommand({ type: 'MOVE_OR_ATTACK', dx, dy });
+
+    // Smart stop on hostile monster entering sight, new loot, or note!
+    const after = useGameStore.getState().game;
+    if (!after || after.isDead) {
+      stopAutoWalk();
+      return;
+    }
+    const seesHostile = after.monsters.some(
+      (m) => m.alive && !m.isDummy && !m.isNpcSpar && after.tiles[m.y]?.[m.x]?.fog === 2
+    );
+    const onLoot = after.lootDrops.some((d) => d.x === after.player.x && d.y === after.player.y);
+    const onNote = Boolean(after.tiles[after.player.y]?.[after.player.x]?.noteText);
+    if (seesHostile || onLoot || onNote || after.player.hp < hpBefore || autoWalkPathRef.current.length === 0) {
+      stopAutoWalk();
+      return;
+    }
+    autoWalkTimerRef.current = window.setTimeout(() => stepAutoWalk(hpBefore), 155);
+  };
+
   const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    stopAutoWalk();
     const c = canvasRef.current;
     if (!c || !game || modal !== 'none' || game.activeDialogue || game.activeShopNpcId) return;
     const t = rendererRef.current.screenToTile(c, e.clientX, e.clientY);
@@ -205,15 +288,23 @@ export default function App() {
       sendCommand({ type: 'INTERACT', x: t.x, y: t.y });
       return;
     }
-    const now = performance.now();
-    if (now - lastMoveTimeRef.current < 165) return;
-    lastMoveTimeRef.current = now;
     if (Math.abs(dx) + Math.abs(dy) === 1) {
+      const now = performance.now();
+      if (now - lastMoveTimeRef.current < 165) return;
+      lastMoveTimeRef.current = now;
       sendCommand({ type: 'MOVE_OR_ATTACK', dx, dy });
-    } else if (Math.abs(dx) >= Math.abs(dy)) {
-      sendCommand({ type: 'MOVE_OR_ATTACK', dx: Math.sign(dx), dy: 0 });
+      return;
+    }
+    const path = findPlayerPath(game, t.x, t.y, 40);
+    if (path.length > 0) {
+      autoWalkPathRef.current = path;
+      stepAutoWalk(game.player.hp);
     } else {
-      sendCommand({ type: 'MOVE_OR_ATTACK', dx: 0, dy: Math.sign(dy) });
+      const now = performance.now();
+      if (now - lastMoveTimeRef.current < 165) return;
+      lastMoveTimeRef.current = now;
+      if (Math.abs(dx) >= Math.abs(dy)) sendCommand({ type: 'MOVE_OR_ATTACK', dx: Math.sign(dx), dy: 0 });
+      else sendCommand({ type: 'MOVE_OR_ATTACK', dx: 0, dy: Math.sign(dy) });
     }
   };
 
@@ -234,10 +325,66 @@ export default function App() {
         ref={canvasRef}
         onClick={onCanvasClick}
         onMouseMove={(e) => {
-          if (canvasRef.current) hoverRef.current = rendererRef.current.screenToTile(canvasRef.current, e.clientX, e.clientY);
+          if (canvasRef.current && game) {
+            const ht = rendererRef.current.screenToTile(canvasRef.current, e.clientX, e.clientY);
+            hoverRef.current = ht;
+            const m =
+              game.tiles[ht.y]?.[ht.x]?.fog === 2
+                ? game.monsters.find((mm) => mm.alive && mm.x === ht.x && mm.y === ht.y) ?? null
+                : null;
+            setHoveredMonster((prev) => (prev?.id === m?.id && prev?.hp === m?.hp ? prev : m));
+          }
         }}
         style={{ width: '100%', height: '100%', display: 'block', cursor: targetingMode ? 'crosshair' : 'pointer' }}
       />
+
+      {hoveredMonster && modal === 'none' && game && !game.activeDialogue && !game.activeShopNpcId && (
+        <div
+          className="panel-stone font-ui"
+          data-testid="enemy-hover-card"
+          style={{
+            position: 'absolute',
+            top: 10,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '8px 14px',
+            minWidth: 220,
+            zIndex: 25,
+            pointerEvents: 'none',
+            fontSize: 12,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <strong style={{ color: hoveredMonster.isBoss ? '#ff8a82' : '#f7d469', fontSize: 13 }}>
+              {hoveredMonster.name}
+            </strong>
+            <span style={{ color: '#e6dac2', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+              {hoveredMonster.hp}/{hoveredMonster.maxHp} HP
+            </span>
+          </div>
+          <div style={{ height: 5, background: '#14121a', borderRadius: 2, overflow: 'hidden', margin: '5px 0' }}>
+            <div
+              style={{
+                height: '100%',
+                width: `${Math.max(0, Math.min(100, (hoveredMonster.hp / Math.max(1, hoveredMonster.maxHp)) * 100))}%`,
+                background: hoveredMonster.isBoss ? '#eb3b49' : '#c9444c',
+              }}
+            />
+          </div>
+          <div style={{ display: 'flex', gap: 10, color: '#cbbba0', flexWrap: 'wrap' }}>
+            <span>АТК {MONSTERS[hoveredMonster.defId]?.attack ?? 0}</span>
+            <span>ЗАЩ {MONSTERS[hoveredMonster.defId]?.defense ?? 0}</span>
+            {!hoveredMonster.isDummy && (
+              <span style={{ color: '#84f0e6' }}>Изучено {hoveredMonster.patternRead}%</span>
+            )}
+          </div>
+          {hoveredMonster.statuses.length > 0 && (
+            <div style={{ marginTop: 3, color: '#f7d469', fontSize: 11 }}>
+              {hoveredMonster.statuses.map((s) => s.id).join(', ')}
+            </div>
+          )}
+        </div>
+      )}
 
       {game && (
         <>

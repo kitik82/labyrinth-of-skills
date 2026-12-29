@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createNewGame, dispatch, fireBowAt } from '../core/engine/engine.ts';
+import { computeDerivedStats } from '../core/combat/stats.ts';
 import {
   createEmptyChronicles,
   DEFAULT_APPEARANCE,
@@ -174,10 +175,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const chron = { ...get().chronicles, totalAttempts: get().chronicles.totalAttempts + 1 };
     const seed = 20200101 + chron.totalAttempts * 97;
     const game = createNewGame(difficulty, seed, chron.totalAttempts, get().characterProfile);
+    const ldp = chron.lastDeathPos;
+    if (ldp && ldp.floor === 1) {
+      const dt = game.tiles[ldp.y]?.[ldp.x];
+      if (dt && dt.walkable && !dt.noteText) {
+        dt.noteTitle = 'След прошлой попытки';
+        dt.noteText = `Здесь оборвалась попытка #${ldp.attempt}: ${ldp.cause}.`;
+      }
+    }
     await saveChronicles(chron);
     await saveActiveRun(game);
     soundEngine.startAmbient();
     soundEngine.setSector?.(game.currentSector);
+    soundEngine.setDangerHeartbeat(false);
     set({
       screen: 'playing',
       game,
@@ -201,6 +211,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     active.community.unreadCount = 0;
     soundEngine.startAmbient();
     soundEngine.setSector?.(active.currentSector);
+    const ad = computeDerivedStats(active.player);
+    soundEngine.setDangerHeartbeat(!active.isDead && (active.player.hp / Math.max(1, ad.maxHp) < 0.28 || active.player.pain >= 70));
     set({
       screen: 'playing',
       game: active,
@@ -244,6 +256,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (g.currentSector !== prevSector) {
       soundEngine.setSector?.(g.currentSector);
     }
+    const curDerived = computeDerivedStats(g.player);
+    soundEngine.setDangerHeartbeat(!g.isDead && (g.player.hp / Math.max(1, curDerived.maxHp) < 0.28 || g.player.pain >= 70));
 
     // Update persistent Chronicles & Permadeath storage
     if ((g.isDead || g.floorCleared) && !g.runFinishedRecorded) {

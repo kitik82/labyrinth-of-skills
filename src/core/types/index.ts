@@ -227,6 +227,8 @@ export interface FloorTile {
   lootSeed?: number;
   containerLooted?: boolean;
   label?: string;
+  noteTitle?: string;
+  noteText?: string;
 }
 
 export interface TrapCorridorState {
@@ -458,6 +460,9 @@ export interface PlayerState {
   dive: DiveState;
   sparring: SparringState;
   enduranceCooldown: number;
+  weaponPoisonTurns?: number;
+  armorFortifyBonus?: number;
+  shoveCooldown?: number;
   hasSeenTutorialRat: boolean;
   lifeSpringDiscovered: boolean;
   lifeSpringMarked: boolean;
@@ -539,6 +544,9 @@ export interface GameEvent {
     | 'DAMAGE'
     | 'MISS'
     | 'BLOCK'
+    | 'BLOCK_IMPACT'
+    | 'SHOVE_IMPACT'
+    | 'PILLAR_STUN'
     | 'DEFLECT'
     | 'COUNTER'
     | 'ENDURANCE'
@@ -646,6 +654,7 @@ export type PlayerCommand =
   | { type: 'WAIT' }
   | { type: 'OBSERVE' }
   | { type: 'BLOCK' }
+  | { type: 'SHOVE'; dx?: number; dy?: number }
   | { type: 'INSPECT'; x: number; y: number }
   | { type: 'INTERACT'; x?: number; y?: number }
   | { type: 'SWAP_WEAPON' }
@@ -697,6 +706,7 @@ export interface ChroniclesStats {
   discoveredSkillIds: string[];
   discoveredTitleIds: string[];
   deathLog: DeathRecord[];
+  lastDeathPos?: { floor: number; x: number; y: number; cause: string; attempt: number } | null;
 }
 
 export interface DifficultyProfile {

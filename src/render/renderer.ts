@@ -1,7 +1,8 @@
 import { ITEMS } from '../content/items.ts';
 import { MONSTERS } from '../content/monsters.ts';
 import type { GameEvent, GameState, TileKind } from '../core/types/index.ts';
-import { getActiveWeapon } from '../core/combat/stats.ts';
+import type { Point } from '../core/world/pathfinding.ts';
+import { getActiveWeapon, isSkillUnlocked } from '../core/combat/stats.ts';
 import { hasStatus } from '../core/combat/statuses.ts';
 import { assets } from './assets.ts';
 import { drawHeroMapSprite } from './heroSprite.ts';
@@ -373,18 +374,54 @@ export class GameRenderer {
           this.shakeIntensity = 5;
           this.hitStop = 0.12;
         }
-      } else if (ev.type === 'BOSS_PHASE' || ev.type === 'FIREBALL') {
-        this.shakeTime = 0.35;
-        this.shakeIntensity = 6;
+      } else if (ev.type === 'BOSS_PHASE' || ev.type === 'FIREBALL' || ev.type === 'PILLAR_STUN') {
+        this.shakeTime = ev.type === 'PILLAR_STUN' ? 0.4 : 0.35;
+        this.shakeIntensity = ev.type === 'PILLAR_STUN' ? 7 : 6;
         if (ev.x !== undefined && ev.y !== undefined && ev.text) {
           this.floats.push({
             x: ev.x,
             y: ev.y,
             text: ev.text,
-            color: '#ff8578',
+            color: ev.type === 'PILLAR_STUN' ? '#f7d469' : '#ff8578',
             life: 1.4,
             maxLife: 1.4,
           });
+        }
+        if (ev.type === 'PILLAR_STUN' && ev.x !== undefined && ev.y !== undefined) {
+          for (let i = 0; i < 12; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 1.2 + Math.random() * 2.4;
+            this.sparks.push({
+              x: ev.x + 0.5,
+              y: ev.y + 0.45,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 0.5,
+              color: i % 2 === 0 ? '#c4b89c' : '#8a8275',
+              size: 3,
+              life: 0.32 + Math.random() * 0.25,
+              maxLife: 0.58,
+            });
+          }
+        }
+      } else if (ev.type === 'BLOCK_IMPACT' || ev.type === 'SHOVE_IMPACT') {
+        if (ev.x !== undefined && ev.y !== undefined) {
+          const isBlock = ev.type === 'BLOCK_IMPACT';
+          if (isBlock) this.shieldAnim = { elapsed: 0, duration: 0.28 };
+          for (let i = 0; i < 9; i++) {
+            const ang = isBlock ? Math.random() * Math.PI * 2 : (Math.random() - 0.5) * 1.4;
+            const dx = ev.targetX !== undefined ? Math.sign(ev.targetX - ev.x) : 1;
+            const spd = isBlock ? 1.4 + Math.random() * 2.1 : 1.8 + Math.random() * 2.0;
+            this.sparks.push({
+              x: ev.x + 0.5,
+              y: ev.y + 0.4,
+              vx: (isBlock ? Math.cos(ang) : dx * Math.abs(Math.cos(ang))) * spd,
+              vy: Math.sin(ang) * spd - 0.2,
+              color: isBlock ? (i % 2 === 0 ? '#fff2b2' : '#7cf0e4') : i % 2 === 0 ? '#e6dcc8' : '#b8ad96',
+              size: isBlock ? 2.5 : 2,
+              life: 0.24 + Math.random() * 0.16,
+              maxLife: 0.4,
+            });
+          }
         }
       }
     }
@@ -555,7 +592,8 @@ export class GameRenderer {
     ctx: CanvasRenderingContext2D,
     state: GameState,
     hoverTile: { x: number; y: number } | null,
-    dt: number
+    dt: number,
+    preview?: { path?: Point[]; los?: { points: Point[]; blockedAt: Point | null } }
   ) {
     this.animTime += dt;
     if (this.hitStop > 0) {
@@ -1514,6 +1552,97 @@ export class GameRenderer {
         ctx.fillStyle = `rgba(118, 224, 94, ${(alpha * 0.62).toFixed(2)})`;
         ctx.fillRect(px, py, 2 * this.scale, 2 * this.scale);
       }
+    }
+
+    // Note / Last-death epitaph floor glints on explored walkable tiles
+    for (let ry = 0; ry < state.height; ry++) {
+      for (let rx = 0; rx < state.width; rx++) {
+        const nt = state.tiles[ry]?.[rx];
+        if (!nt || !nt.noteText || nt.fog === 0) continue;
+        const sx = rx * step + offX + step / 2;
+        const sy = ry * step + offY + step / 2;
+        if (sx < -step || sy < -step || sx > ctx.canvas.width + step || sy > ctx.canvas.height + step) continue;
+        const isEpitaph = nt.noteTitle === 'След прошлой попытки';
+        const pulse = 0.65 + Math.sin(this.animTime * 3.2 + rx + ry) * 0.25;
+        ctx.save();
+        ctx.globalAlpha = nt.fog === 2 ? pulse : pulse * 0.45;
+        if (isEpitaph) {
+          ctx.fillStyle = '#c9444c';
+          ctx.fillRect(sx - 2 * this.scale, sy - 4 * this.scale, 1.5 * this.scale, 7 * this.scale);
+          ctx.fillRect(sx - 4 * this.scale, sy + 1 * this.scale, 5.5 * this.scale, 1.5 * this.scale);
+        } else {
+          ctx.fillStyle = '#e8d7ad';
+          ctx.fillRect(sx - 3.5 * this.scale, sy - 2.5 * this.scale, 7 * this.scale, 5 * this.scale);
+          ctx.fillStyle = '#8b6f42';
+          ctx.fillRect(sx - 2.5 * this.scale, sy - 1 * this.scale, 5 * this.scale, 1 * this.scale);
+          ctx.fillRect(sx - 2.5 * this.scale, sy + 0.8 * this.scale, 4 * this.scale, 1 * this.scale);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Dungeon Hearing sonar rings for hidden monsters within 2 tiles through walls/doors
+    if (isSkillUnlocked(state.player, 'dungeon_hearing')) {
+      const pulse = (this.animTime * 1.1) % 1;
+      for (const m of state.monsters) {
+        if (!m.alive || m.isDummy || m.isNpcSpar) continue;
+        const mt = state.tiles[m.y]?.[m.x];
+        if (!mt || mt.fog === 2) continue;
+        if (Math.abs(m.x - state.player.x) + Math.abs(m.y - state.player.y) <= 2) {
+          const sx = m.x * step + offX + step / 2;
+          const sy = m.y * step + offY + step / 2;
+          ctx.save();
+          ctx.strokeStyle = `rgba(124, 240, 228, ${((1 - pulse) * 0.75).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, (4 + pulse * 10) * this.scale, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    // A* Path preview dots
+    if (preview?.path && preview.path.length > 0) {
+      ctx.save();
+      for (let i = 0; i < preview.path.length; i++) {
+        const pt = preview.path[i]!;
+        const px = pt.x * step + offX + step / 2;
+        const py = pt.y * step + offY + step / 2;
+        const isLast = i === preview.path.length - 1;
+        ctx.fillStyle = isLast ? 'rgba(247, 212, 105, 0.88)' : 'rgba(239, 228, 204, 0.5)';
+        ctx.beginPath();
+        ctx.arc(px, py, (isLast ? 3.2 : 1.8) * this.scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Ranged LOS preview line
+    if (preview?.los) {
+      ctx.save();
+      for (const pt of preview.los.points) {
+        const isBlock = preview.los.blockedAt && pt.x === preview.los.blockedAt.x && pt.y === preview.los.blockedAt.y;
+        const px = pt.x * step + offX + step / 2;
+        const py = pt.y * step + offY + step / 2;
+        if (isBlock) {
+          ctx.strokeStyle = 'rgba(235, 59, 73, 0.92)';
+          ctx.lineWidth = 2.2;
+          const r = 4 * this.scale;
+          ctx.beginPath();
+          ctx.moveTo(px - r, py - r);
+          ctx.lineTo(px + r, py + r);
+          ctx.moveTo(px + r, py - r);
+          ctx.lineTo(px - r, py + r);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = 'rgba(132, 240, 230, 0.65)';
+          ctx.beginPath();
+          ctx.arc(px, py, 2 * this.scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
 
     // Hover highlight

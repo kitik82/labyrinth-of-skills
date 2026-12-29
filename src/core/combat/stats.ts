@@ -108,6 +108,7 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
     bonusMp += def.mpBonus;
     defense += def.defenseBonus;
   }
+  defense += player.armorFortifyBonus ?? 0;
 
   // Level HP base: 100 at lvl 1, +10 per lvl
   const maxHp = 100 + (player.level - 1) * 10 + bonusHp;
@@ -157,6 +158,11 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
     }
   }
 
+  if (!getActiveWeapon(player) && isSkillUnlocked(player, 'unarmed_grit')) {
+    equipAtk += 4;
+    attackBreakdown.push({ source: 'Упрямство безоружного', bonus: 4 });
+  }
+
   // Status & Pain adjustments
   let attackMult = 1.0;
   if (hasStatus(player.statuses, 'breathless_attack')) {
@@ -187,6 +193,7 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
   // Evasion
   let evasion = 6 + agi * 1.1;
   if (isSkillUnlocked(player, 'enhanced_sensation')) evasion += 15;
+  if (isSkillUnlocked(player, 'dark_adaptation')) evasion += 5;
   if (!ignorePenalties && isLegInjured(player.anatomy)) evasion -= 12;
 
   // FOV radius
@@ -195,6 +202,7 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
     const m = getSkillMastery(player, 'field_of_vision');
     fovRadius += m >= 60 ? 2 : 1;
   }
+  if (isSkillUnlocked(player, 'dark_adaptation')) fovRadius += 1;
   if (isHeadInjured(player.anatomy) && !ignorePenalties) fovRadius = Math.max(5, fovRadius - 1);
 
   // Move TU cost

@@ -199,6 +199,13 @@ export function mergeRunIntoChronicles(stats: ChroniclesStats, state: GameState)
       timestamp: new Date().toLocaleDateString('ru-RU'),
     });
     if (next.deathLog.length > 25) next.deathLog.length = 25;
+    next.lastDeathPos = {
+      floor: state.floor,
+      x: state.player.x,
+      y: state.player.y,
+      cause: state.deathCause ?? 'Погиб в Лабиринте',
+      attempt: state.runAttemptNumber,
+    };
   }
 
   if (state.floorCleared && !state.runFinishedRecorded) {

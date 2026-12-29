@@ -152,6 +152,8 @@ class SoundEngine {
   private musicDesired = false;
   private activeLayer: ActiveLayer | null = null;
   private pendingDisposals = new Set<number>();
+  private heartbeatInterval: number | null = null;
+  private heartbeatActive = false;
 
   public muted = false;
 
@@ -291,6 +293,7 @@ class SoundEngine {
 
   public setMuted(m: boolean) {
     this.muted = m;
+    if (m) this.clearHeartbeatTimer();
     if (this.masterGain && this.ctx) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
@@ -301,6 +304,7 @@ class SoundEngine {
       if (ctx && this.musicDesired && this.currentSector && !this.activeLayer) {
         this.spawnSectorLayer(this.currentSector);
       }
+      if (ctx && this.heartbeatActive) this.setDangerHeartbeat(true);
     }
   }
 
@@ -339,11 +343,37 @@ class SoundEngine {
   public stopMusic() {
     this.musicDesired = false;
     this.currentSector = null;
+    this.setDangerHeartbeat(false);
     const oldLayer = this.activeLayer;
     this.activeLayer = null;
     if (oldLayer) {
       this.fadeOutLayer(oldLayer, 0.85);
     }
+  }
+
+  private clearHeartbeatTimer() {
+    if (this.heartbeatInterval !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.heartbeatInterval);
+      this.heartbeatInterval = null;
+    }
+  }
+
+  public setDangerHeartbeat(active: boolean) {
+    this.heartbeatActive = active;
+    if (!active || this.muted || typeof window === 'undefined') {
+      this.clearHeartbeatTimer();
+      return;
+    }
+    if (this.heartbeatInterval !== null) return;
+    const thump = () => {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.sfxGain) return;
+      // Subtle low double-thump (lub-dub)
+      this.tone(58, 34, 0.14, 'sine', 0.14, 0, 0.012, 'none');
+      this.tone(52, 30, 0.18, 'sine', 0.1, 0.22, 0.014, 'none');
+    };
+    thump();
+    this.heartbeatInterval = window.setInterval(thump, 1150);
   }
 
   private clearLayerTimers(layer: ActiveLayer) {

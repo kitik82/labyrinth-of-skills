@@ -72,6 +72,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     drops: [
       { itemId: 'big_rat_hide', chance: 1.0, minCount: 1, maxCount: 1, usesQuality: true },
       { itemId: 'big_rat_meat', chance: 1.0, minCount: 1, maxCount: 1, usesQuality: true },
+      { itemId: 'plague_gland', chance: 0.75, minCount: 1, maxCount: 1, usesQuality: false },
     ],
     size: 'normal',
   },
@@ -91,6 +92,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     drops: [
       { itemId: 'big_rat_hide', chance: 1.0, minCount: 1, maxCount: 2, usesQuality: true },
       { itemId: 'big_rat_meat', chance: 1.0, minCount: 1, maxCount: 1, usesQuality: true },
+      { itemId: 'chitin_plate', chance: 0.75, minCount: 1, maxCount: 1, usesQuality: false },
     ],
     size: 'normal',
   },
@@ -110,6 +112,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     drops: [
       { itemId: 'big_rat_hide', chance: 1.0, minCount: 2, maxCount: 2, usesQuality: true },
       { itemId: 'big_rat_meat', chance: 1.0, minCount: 1, maxCount: 1, usesQuality: true },
+      { itemId: 'alpha_fang', chance: 1.0, minCount: 1, maxCount: 1, usesQuality: false },
     ],
     size: 'large',
   },

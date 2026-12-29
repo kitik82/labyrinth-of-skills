@@ -257,6 +257,10 @@ export function buildFloor1(difficulty: DifficultyId): {
   // =========================================================================
   // Entry hall from cave mouth
   fillRect(14, 48, 21, 53, 'stone_floor', 'outer_corridors', true);
+  setTile(18, 51, 'stone_floor', 'outer_corridors', {
+    noteTitle: 'Записка у входа',
+    noteText: '«То, что кажется бесполезной привычкой на первом этаже, внизу спасает жизнь. Не торопись проскочить мимо.»',
+  });
   addTorch(17, 50);
 
   // Dwarf Shop Safe Zone (studio-sized alcove connected by single-wide walled corridor)
@@ -274,6 +278,10 @@ export function buildFloor1(difficulty: DifficultyId): {
   setTile(40, 44, 'pillar', 'outer_corridors');
   setTile(34, 49, 'pillar', 'outer_corridors');
   setTile(40, 49, 'pillar', 'outer_corridors');
+  setTile(37, 47, 'stone_floor', 'outer_corridors', {
+    noteTitle: 'Обрывок дневника',
+    noteText: '«Крысы ловкие, но тупые: толкни её в стену или на шипы — сама потеряет равновесие.»',
+  });
   addTorch(37, 46);
   addTorch(32, 42);
 
@@ -354,6 +362,10 @@ export function buildFloor1(difficulty: DifficultyId): {
   setTile(78, 54, 'secret_wall', 'storerooms', { label: 'Странная кладка' });
   // Small hint rubble nearby
   setTile(77, 50, 'rubble', 'storerooms');
+  setTile(76, 53, 'stone_floor', 'storerooms', {
+    noteTitle: 'Нацарапано на плите',
+    noteText: '«Восточный камень звучит пусто. Прислушайся [F] возле трещин и дверей — за ними кто-то дышит.»',
+  });
   addTorch(76, 51, 'torch', 4);
 
   // SECRET ROOM: 3×14 Vertical Arrow Trap Corridor (x 79..81, y 39..54) -> Treasure alcove (x 82..90, y 39..42)
@@ -405,6 +417,10 @@ export function buildFloor1(difficulty: DifficultyId): {
   fillRect(35, 6, 49, 18, 'sand', 'life_spring');
   // Entrance threshold
   fillRect(40, 17, 42, 19, 'stone_floor', 'life_spring');
+  setTile(41, 16, 'sand', 'life_spring', {
+    noteTitle: 'Мокрый пергамент',
+    noteText: '«Вода убирает раны, но не усталость разума. А в самой глубине, на последнем вдохе, тело учится новому.»',
+  });
   // Turquoise water pool in center (waist-deep + deep-dive center)
   fillRect(39, 10, 45, 14, 'water_shallow', 'life_spring');
   setTile(42, 12, 'water_deep', 'life_spring', { label: 'Глубина Источника (нырнуть)' });
@@ -456,6 +472,10 @@ export function buildFloor1(difficulty: DifficultyId): {
   // Pre-boss alcove
   fillRect(58, 18, 64, 23, 'stone_floor', 'boss_antechamber');
   setTile(60, 19, 'crate', 'boss_antechamber', { lootSeed: 301, label: 'Забытый ранец' });
+  setTile(62, 20, 'stone_floor', 'boss_antechamber', {
+    noteTitle: 'Запись охотника',
+    noteText: '«Не жги Хозяйку залпа — шкура сгорит. Лучше встань за каменной колонной и замани её разбег прямо в столб.»',
+  });
   addTorch(61, 20, 'torch', 5);
 
   // Double Crimson Boss Door!
