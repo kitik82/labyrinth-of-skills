@@ -286,11 +286,19 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
   const tile = getTile(state, mon.x, mon.y);
   if (tile) tile.blood = Math.min(3, tile.blood + (mon.isBoss ? 3 : 2));
 
-  // Loot quality & boss scorch tier!
+  // Loot quality, boss scorch tier & arena retreat check!
   const bossTier = mon.isBoss ? getBossScorchTier(mon) : 'clean';
+  const fledBossArena = mon.isBoss && Boolean(p.bossArenaLeft);
+  const bossRewardTier: 'clean' | 'reduced' | 'charred' = !mon.isBoss
+    ? 'clean'
+    : bossTier === 'charred'
+      ? 'charred'
+      : bossTier === 'singed' || fledBossArena
+        ? 'reduced'
+        : 'clean';
   const quality = computeLootQuality(state, mon);
   const rawGold = rngInt(state.rngState, def.goldMin, def.goldMax);
-  const goldMult = mon.isBoss ? (bossTier === 'charred' ? 0.25 : bossTier === 'singed' ? 0.6 : 1.0) : 1.0;
+  const goldMult = mon.isBoss ? (bossRewardTier === 'charred' ? 0.25 : bossRewardTier === 'reduced' ? 0.6 : 1.0) : 1.0;
   const gold = Math.round(rawGold * goldMult);
   p.gold += gold;
 
@@ -349,7 +357,7 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
       advanceSkillProgress(state, 'unyielding_will', 1, events);
     }
 
-    const expMult = mon.isBoss ? (bossTier === 'charred' ? 0.3 : bossTier === 'singed' ? 0.6 : 1.0) : 1.0;
+    const expMult = mon.isBoss ? (bossRewardTier === 'charred' ? 0.3 : bossRewardTier === 'reduced' ? 0.6 : 1.0) : 1.0;
     grantExp(state, Math.round(def.expReward * expMult), events);
   }
 
@@ -358,7 +366,7 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
     p.bossDefeated = true;
     p.bossScorchTier = bossTier;
     const diff = DIFFICULTIES[state.difficulty];
-    if (bossTier === 'clean') {
+    if (bossRewardTier === 'clean') {
       addItemToInventory(state, 'random_stat_potion', 1);
       if (diff.allowSupremeSoloRewards || p.secretRoomDiscovered) {
         addItemToInventory(state, 'designated_stat_potion', diff.allowSupremeSoloRewards ? 2 : 1);
@@ -372,10 +380,16 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
       else if (wKind === 'unarmed') advanceSkillProgress(state, 'unarmed_grit', 2, events);
       appendLog(state, 'system', '[ Квест 1-го этажа выполнен! Босс повержен чисто — полные награды получены! ]');
       pushToast(state, '[ ЧИСТАЯ ПОБЕДА НАД БОССОМ! ]', 'gold');
-    } else if (bossTier === 'singed') {
+    } else if (bossRewardTier === 'reduced') {
       addItemToInventory(state, 'random_stat_potion', 1);
-      appendLog(state, 'system', '[ Босс повержен, но его шкура опалена огнём: золото, опыт и зелья урезаны. ]');
-      pushToast(state, '[ БОСС ПОВЕРЖЕН (ОПАЛЕНА) ]', 'gold');
+      const reason =
+        bossTier === 'singed' && fledBossArena
+          ? 'шкура опалена, и вы покидали зал во время боя'
+          : bossTier === 'singed'
+            ? 'его шкура опалена огнём'
+            : 'вы покидали зал во время боя';
+      appendLog(state, 'system', `[ Босс повержен, но ${reason}: золото, опыт и зелья урезаны. ]`);
+      pushToast(state, bossTier === 'singed' ? '[ БОСС ПОВЕРЖЕН (ОПАЛЕНА) ]' : '[ БОСС ПОВЕРЖЕН (ОТСТУПЛЕНИЕ) ]', 'gold');
     } else {
       appendLog(state, 'danger', '[ Босс обуглен дотла: зелья статов не сохранились, золото и опыт резко урезаны. ]');
       pushToast(state, '[ БОСС ПОВЕРЖЕН (ОБУГЛЕНА) ]', 'crimson');
@@ -444,6 +458,11 @@ function applyDamageToMonster(
   }
 
   mon.hp -= dmg;
+  if (mon.isBoss && !state.player.bossDefeated && state.currentSector !== 'boss_arena' && !state.player.bossArenaLeft) {
+    state.player.bossArenaEntered = true;
+    state.player.bossArenaLeft = true;
+    appendLog(state, 'danger', 'Вы атакуете Гигантскую крысу из-за порога зала — полная награда за бой потеряна!');
+  }
   const tile = getTile(state, mon.x, mon.y);
   if (tile && !mon.isDummy && !mon.isNpcSpar) tile.blood = Math.min(3, tile.blood + 1);
 
@@ -1170,6 +1189,17 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
   if (tile) {
     state.currentSector = tile.sector;
 
+    // Boss arena commitment check: leaving after entering (before boss dies) cuts the full victory reward
+    if (!p.bossDefeated) {
+      if (tile.sector === 'boss_arena' && !p.bossArenaEntered) {
+        p.bossArenaEntered = true;
+        appendLog(state, 'danger', 'Вы вошли в зал Гигантской крысы. Если покинете его до победы, полная награда будет снижена.');
+      } else if (tile.sector !== 'boss_arena' && p.bossArenaEntered && !p.bossArenaLeft) {
+        p.bossArenaLeft = true;
+        appendLog(state, 'danger', 'Вы покинули зал Гигантской крысы до победы — полная награда за бой потеряна!');
+      }
+    }
+
     // Pressure plate trigger!
     if (tile.kind === 'pressure_plate' && tile.trapZone) {
       fireArrowWave(state, tile.trapZone, events);
@@ -1580,12 +1610,15 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       }
       if (soldAny) {
         const tier = p.bossScorchTier ?? 'clean';
-        const payout = tier === 'charred' ? 50 : tier === 'singed' ? 200 : 500;
+        const fled = Boolean(p.bossArenaLeft);
+        const payout = tier === 'charred' ? 50 : tier === 'singed' || fled ? 200 : 500;
         p.gold += payout;
         if (tier === 'charred') {
           appendLog(state, 'npc', 'Потерянный король морщится над чёрной тушей: «Да это же угли, а не мясо! На растопку дам 50G — и хватит.»');
         } else if (tier === 'singed') {
           appendLog(state, 'npc', 'Потерянный король принюхивается: «Края обгорели — за такое плачу только 200G.»');
+        } else if (fled) {
+          appendLog(state, 'npc', 'Потерянный король усмехается: «Ты выбегал из зала, а не стоял до конца — за такое дам только 200G.»');
         }
         appendLog(state, 'system', `[ Вы продали всё крысиное мясо за ${payout}G! ]`);
         events.push({ type: 'SFX', sfx: 'gold' });

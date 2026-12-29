@@ -934,6 +934,7 @@ describe('Core Engine & Locked Design Rules', () => {
       const boss = s.monsters.find((m) => m.isBoss)!;
       s.player.x = boss.x - 1;
       s.player.y = boss.y;
+      s.currentSector = 'boss_arena';
       s.player.equipment.mainHand = { uid: 'test_sw', itemId: 'rusty_sword', count: 1, durability: 100 };
       setup(s, boss);
       boss.hp = 1;
@@ -1009,5 +1010,56 @@ describe('Core Engine & Locked Design Rules', () => {
     dispatch(charred.s, { type: 'INTERACT', x: dwarfCharred.x, y: dwarfCharred.y });
     dispatch(charred.s, { type: 'DIALOGUE_CHOICE', choiceId: 'sell_meat_500' });
     expect(charred.s.player.gold - charredGoldBeforeMeat).toBe(50);
+  });
+
+  it('reduces boss rewards when leaving boss_arena before victory or attacking from outside the doorway', () => {
+    // 1. Enter boss_arena, step back onto door_boss (boss_antechamber), return and kill cleanly => reduced reward
+    const s = createNewGame('true', 95, 1);
+    const boss = s.monsters.find((m) => m.isBoss)!;
+    s.player.x = 67;
+    s.player.y = 20;
+    dispatch(s, { type: 'WAIT' });
+    expect(s.player.bossArenaEntered).toBe(true);
+    expect(s.player.bossArenaLeft).toBeFalsy();
+
+    // Exit to boss_antechamber (door_boss at x=65, y=20)
+    s.player.x = 66;
+    s.player.y = 20;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: -1, dy: 0 });
+    expect(s.player.bossArenaLeft).toBe(true);
+
+    // Return and defeat boss with zero bombs
+    s.player.x = boss.x - 1;
+    s.player.y = boss.y;
+    s.currentSector = 'boss_arena';
+    boss.hp = 1;
+    addOrRefreshStatus(boss.statuses, 'paralysis', 2, 1);
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.player.bossScorchTier).toBe('clean');
+    expect(s.player.titles).not.toContain('clean_hunter');
+    expect(s.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(true);
+    expect(s.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(false);
+    const goldBeforeMeat = s.player.gold;
+    const dwarf = s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
+    s.player.x = dwarf.x - 1;
+    s.player.y = dwarf.y;
+    dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'sell_meat_500' });
+    expect(s.player.gold - goldBeforeMeat).toBe(200);
+
+    // 2. Attacking boss from outside boss_arena (doorway snipe) also flags bossArenaLeft
+    const s2 = createNewGame('true', 96, 1);
+    const boss2 = s2.monsters.find((m) => m.isBoss)!;
+    s2.player.x = 65;
+    s2.player.y = 20;
+    s2.currentSector = 'boss_antechamber';
+    boss2.x = 66;
+    boss2.y = 20;
+    boss2.hp = 1;
+    addOrRefreshStatus(boss2.statuses, 'paralysis', 2, 1);
+    dispatch(s2, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s2.player.bossArenaLeft).toBe(true);
+    expect(s2.player.titles).not.toContain('clean_hunter');
+    expect(s2.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(false);
   });
 });

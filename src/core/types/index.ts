@@ -480,6 +480,8 @@ export interface PlayerState {
   ainsharTrialActive: boolean;
   bossDefeated: boolean;
   bossScorchTier?: 'clean' | 'singed' | 'charred';
+  bossArenaEntered?: boolean;
+  bossArenaLeft?: boolean;
   floor2Reached: boolean;
   dwarfFinalMet: boolean;
   dwarfInitialReturned: boolean;
