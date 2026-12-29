@@ -272,11 +272,11 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
         data-testid="new-run-modal"
         style={{
           width: '100%',
-          maxWidth: 480,
-          padding: '22px 22px 20px',
+          maxWidth: 520,
+          padding: '24px 24px 22px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 16,
+          gap: 18,
         }}
       >
         {/* Header */}
@@ -285,7 +285,7 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
             id="new-run-title"
             style={{
               margin: 0,
-              fontSize: 20,
+              fontSize: 23,
               fontWeight: 700,
               letterSpacing: '0.12em',
               textTransform: 'uppercase',
@@ -327,7 +327,7 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
               <div
                 data-testid="title-char-name"
                 style={{
-                  fontSize: 16.5,
+                  fontSize: 18.5,
                   fontWeight: 600,
                   color: '#f5ebd6',
                   whiteSpace: 'nowrap',
@@ -337,7 +337,7 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
               >
                 {characterProfile.name}
               </div>
-              <div style={{ fontSize: 13, color: '#a99a84', marginTop: 2 }}>
+              <div style={{ fontSize: 15, color: '#a99a84', marginTop: 2 }}>
                 {characterProfile.gender === 'female' ? 'Женский' : 'Мужской'} ·{' '}
                 {getOutfitLabel(characterProfile.outfit)}
               </div>
@@ -345,7 +345,7 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
           </div>
           <span
             style={{
-              fontSize: 12.5,
+              fontSize: 14,
               fontWeight: 600,
               letterSpacing: '0.08em',
               textTransform: 'uppercase',
@@ -361,7 +361,7 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
         <div>
           <div
             style={{
-              fontSize: 11.5,
+              fontSize: 13,
               fontWeight: 600,
               letterSpacing: '0.16em',
               textTransform: 'uppercase',
@@ -403,7 +403,7 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
                       display: 'flex',
                       alignItems: 'center',
                       gap: 7,
-                      fontSize: 15.5,
+                      fontSize: 17.5,
                       fontWeight: 600,
                       letterSpacing: '0.04em',
                     }}
@@ -421,7 +421,7 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
                     />
                     {d.name}
                   </div>
-                  <div style={{ fontSize: 12.5, color: subColor, marginTop: 4 }}>{d.subtitle}</div>
+                  <div style={{ fontSize: 14.5, color: subColor, marginTop: 4 }}>{d.subtitle}</div>
                 </button>
               );
             })}
@@ -430,7 +430,7 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
             id="new-run-diff-desc"
             style={{
               margin: '10px 0 0',
-              fontSize: 14,
+              fontSize: 15.5,
               lineHeight: 1.5,
               color: '#d4c6ae',
             }}
@@ -444,11 +444,11 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
           <div
             role="alert"
             style={{
-              padding: '9px 12px',
+              padding: '10px 13px',
               background: 'rgba(122, 41, 38, 0.2)',
               border: '1px solid rgba(182, 71, 58, 0.55)',
               borderRadius: 2,
-              fontSize: 13,
+              fontSize: 14.5,
               lineHeight: 1.45,
               color: '#e6b2a6',
             }}
@@ -465,8 +465,8 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
             className="btn-stone font-ui"
             onClick={onClose}
             style={{
-              padding: '10px 16px',
-              fontSize: 13.5,
+              padding: '11px 18px',
+              fontSize: 15,
               fontWeight: 600,
               letterSpacing: '0.06em',
               cursor: 'pointer',
@@ -482,8 +482,8 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
               void startNewRun(selected);
             }}
             style={{
-              padding: '10px 20px',
-              fontSize: 14,
+              padding: '11px 22px',
+              fontSize: 15.5,
               fontWeight: 700,
               letterSpacing: '0.09em',
               textTransform: 'uppercase',
@@ -596,7 +596,7 @@ export function TitleScreen() {
               className="font-lore"
               style={{
                 margin: 0,
-                fontSize: 19,
+                fontSize: 'clamp(20px, 1.9vw, 23px)',
                 lineHeight: 1.35,
                 letterSpacing: '0.02em',
                 color: '#baa98e',
@@ -624,12 +624,12 @@ export function TitleScreen() {
                     <span
                       style={{
                         display: 'block',
-                        fontSize: 12,
+                        fontSize: 14,
                         fontWeight: 400,
-                        letterSpacing: '0.06em',
+                        letterSpacing: '0.05em',
                         textTransform: 'none',
                         color: '#b8a88c',
-                        marginTop: 2,
+                        marginTop: 3,
                       }}
                     >
                       {characterProfile.name} ·{' '}

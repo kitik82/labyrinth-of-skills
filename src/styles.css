@@ -287,14 +287,14 @@ button, input {
 }
 
 .title-icon-btn {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid rgba(196, 158, 92, 0.34);
   background: rgba(12, 10, 15, 0.54);
   color: #d6c5a7;
   font-family: var(--font-ui);
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 600;
   cursor: pointer;
   display: flex;
@@ -324,10 +324,10 @@ button, input {
 }
 
 .title-column {
-  width: min(440px, 100%);
+  width: min(490px, 100%);
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: 28px;
 }
 
 .title-wordmark {
@@ -349,12 +349,12 @@ button, input {
 
 .title-wordmark-top {
   display: block;
-  font-size: clamp(44px, 5.4vw, 68px);
+  font-size: clamp(48px, 6vw, 76px);
 }
 
 .title-wordmark-bottom {
   display: block;
-  font-size: clamp(40px, 4.9vw, 61px);
+  font-size: clamp(43px, 5.4vw, 68px);
   letter-spacing: 0.075em;
   margin-top: 2px;
 }
@@ -362,18 +362,18 @@ button, input {
 .title-rule-svg {
   width: 100%;
   height: 12px;
-  margin-top: 14px;
-  margin-bottom: 10px;
+  margin-top: 16px;
+  margin-bottom: 12px;
 }
 
 .title-rule-desktop {
   display: block;
-  max-width: 360px;
+  max-width: 400px;
 }
 
 .title-rule-mobile {
   display: none;
-  max-width: 280px;
+  max-width: 300px;
   margin-left: auto;
   margin-right: auto;
 }
@@ -390,14 +390,14 @@ button, input {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  min-height: 44px;
+  min-height: 46px;
   padding: 8px 26px 8px 0;
   border: 0;
   background: transparent;
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 500;
-  letter-spacing: 0.19em;
+  letter-spacing: 0.17em;
   text-transform: uppercase;
   color: #c6b79c;
   cursor: pointer;
@@ -425,7 +425,7 @@ button, input {
   transform: translateX(-6px);
   transition: opacity 220ms ease, transform 220ms ease;
   color: #e4bc72;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .title-nav-item:hover,
@@ -447,15 +447,15 @@ button, input {
 }
 
 .title-nav-item--primary {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   color: #f5e6c4;
-  padding-top: 12px;
-  padding-bottom: 12px;
+  padding-top: 13px;
+  padding-bottom: 13px;
   border-top: 1px solid rgba(212, 162, 89, 0.34);
   border-bottom: 1px solid rgba(212, 162, 89, 0.24);
-  min-width: 290px;
+  min-width: 330px;
   margin-bottom: 6px;
 }
 
@@ -475,10 +475,10 @@ button, input {
   bottom: 20px;
   z-index: 3;
   font-family: var(--font-ui);
-  font-size: 12.5px;
+  font-size: 14px;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
-  color: rgba(196, 180, 152, 0.68);
+  color: rgba(196, 180, 152, 0.72);
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
   pointer-events: none;
 }
@@ -551,12 +551,12 @@ button, input {
   .title-layout {
     justify-content: flex-end;
     align-items: center;
-    padding: 84px 24px 36px;
+    padding: 80px 20px 28px;
   }
   .title-column {
     align-items: center;
     text-align: center;
-    gap: 18px;
+    gap: 16px;
   }
   .title-rule-desktop {
     display: none;
@@ -571,9 +571,10 @@ button, input {
   }
   .title-nav-item {
     justify-content: center;
-    padding: 10px 18px;
+    padding: 9px 14px;
+    font-size: 17px;
     width: 100%;
-    max-width: 300px;
+    max-width: 360px;
   }
   .title-nav-item::before {
     background: linear-gradient(90deg, rgba(212, 162, 89, 0) 0%, rgba(212, 162, 89, 0.14) 50%, rgba(212, 162, 89, 0) 100%);
@@ -583,6 +584,8 @@ button, input {
   }
   .title-nav-item--primary {
     min-width: 0;
+    font-size: 22px;
+    letter-spacing: 0.12em;
   }
   .title-stat-corner {
     position: static;
