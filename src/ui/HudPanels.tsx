@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { FLOOR1_LANDMARKS } from '../content/floors/floor01.ts';
+import { getFloorDef } from '../content/floors/index.ts';
 import { ITEMS } from '../content/items.ts';
 import { SKILLS } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, getZoneSeverity } from '../core/combat/anatomy.ts';
-import { computeDerivedStats, getActiveWeapon, getPlayerSectorLabel, isSkillUnlocked } from '../core/combat/stats.ts';
+import { computeDerivedStats, getActiveWeapon, getActiveWeaponSkillId, getPlayerSectorLabel, isSkillUnlocked } from '../core/combat/stats.ts';
 import { STATUS_LABELS } from '../core/combat/statuses.ts';
 import { isSafeZoneSector } from '../core/world/grid.ts';
 import { useGameStore } from '../store/gameStore.ts';
@@ -356,23 +356,38 @@ export function MinimapPanel({ game }: { game: GameState }) {
         else if (t.sector === 'village') ctx.fillStyle = t.kind === 'cobble' ? '#59565e' : '#3a5735';
         else if (t.sector === 'life_spring') ctx.fillStyle = '#32b5b8';
         else if (t.sector === 'shop') ctx.fillStyle = '#d4932a';
-        else if (t.sector === 'boss_arena') ctx.fillStyle = '#731424';
-        else if (t.sector === 'deep_warrens') ctx.fillStyle = '#4a3222';
+        else if (t.sector === 'boss_arena' || t.sector === 'f2_boss_sanctum') ctx.fillStyle = '#731424';
+        else if (t.sector === 'deep_warrens' || t.sector === 'goblin_warrens') ctx.fillStyle = '#4a3222';
+        else if (t.sector === 'f2_entry_camp') ctx.fillStyle = '#5c4936';
+        else if (t.sector === 'goblin_mines') ctx.fillStyle = '#78543a';
+        else if (t.sector === 'miasma_drift') ctx.fillStyle = '#3c4a2e';
+        else if (t.sector === 'lakiratas_altar') ctx.fillStyle = '#6b1420';
+        else if (t.sector === 'buried_crypt') ctx.fillStyle = '#3e3d4a';
+        else if (t.sector === 'f2_secret_vault') ctx.fillStyle = '#5e4b8a';
+        else if (t.sector === 'floor3_stairs') ctx.fillStyle = '#d4932a';
         else ctx.fillStyle = t.fog === 2 ? '#747b82' : '#474954';
         ctx.fillRect(x * 2, y * 2, 2, 2);
       }
     }
 
-    // Life Spring beacon when marked by Dwarf or discovered
-    if (game.player.lifeSpringMarked || game.player.lifeSpringDiscovered) {
-      const ls = FLOOR1_LANDMARKS.lifeSpringCenter;
+    const floorLm = getFloorDef(game.floor)?.landmarks;
+    // Life Spring beacon when marked by Dwarf or discovered (Floor 1)
+    if (floorLm?.lifeSpringCenter && (game.player.lifeSpringMarked || game.player.lifeSpringDiscovered)) {
+      const ls = floorLm.lifeSpringCenter;
       ctx.fillStyle = '#7cf0e4';
       ctx.fillRect(ls.x * 2 - 2, ls.y * 2 - 2, 6, 6);
     }
+    // Lakiratas Altar beacon (Floor 2)
+    if (floorLm?.altarPos) {
+      ctx.fillStyle = '#b81d31';
+      ctx.fillRect(floorLm.altarPos.x * 2 - 1, floorLm.altarPos.y * 2 - 1, 4, 4);
+    }
     // Crimson boss marker
-    const bd = FLOOR1_LANDMARKS.bossDoorPos[0]!;
-    ctx.fillStyle = '#eb3b49';
-    ctx.fillRect(bd.x * 2 - 1, bd.y * 2 - 1, 4, 4);
+    const bd = floorLm?.bossDoorPos?.[0];
+    if (bd) {
+      ctx.fillStyle = '#eb3b49';
+      ctx.fillRect(bd.x * 2 - 1, bd.y * 2 - 1, 4, 4);
+    }
 
     // Player dot
     ctx.fillStyle = '#fff2b2';
@@ -1062,6 +1077,121 @@ export function HotbarDock({ game }: { game: GameState }) {
             );
           })}
         </div>
+
+        {/* Dedicated Weapon / Relic Skill Button [R] — keeps 3-slot skill bar clean! */}
+        {(() => {
+          const wSkillId = getActiveWeaponSkillId(p);
+          const wSkill = wSkillId ? SKILLS[wSkillId] : null;
+          if (!wSkillId || !wSkill) return null;
+          const sk = p.skills[wSkillId];
+          const cd = sk?.cooldown ?? 0;
+          const onCd = cd > 0;
+          const noMana = p.mp < wSkill.manaCost;
+          const isTarget = targetingMode?.kind === 'weapon_skill' && targetingMode.skillId === wSkillId;
+          return (
+            <>
+              <div
+                aria-hidden="true"
+                style={{
+                  width: 1,
+                  height: 44,
+                  margin: '0 2px',
+                  background: 'linear-gradient(180deg, rgba(140,242,232,0.08) 0%, rgba(140,242,232,0.65) 50%, rgba(140,242,232,0.08) 100%)',
+                  flexShrink: 0,
+                }}
+              />
+              <button
+                type="button"
+                data-testid="weapon-skill-btn"
+                disabled={onCd || noMana}
+                onClick={() => {
+                  setTargetingMode(isTarget ? null : { kind: 'weapon_skill', skillId: wSkillId });
+                }}
+                title={`Навык оружия: ${wSkill.name} [R] • ${wSkill.manaCost} MP${onCd ? ` • КД: ${cd} х.` : ''}\n${wSkill.description}`}
+                style={{
+                  width: 52,
+                  height: 52,
+                  padding: 0,
+                  borderRadius: 4,
+                  position: 'relative',
+                  overflow: 'hidden',
+                  cursor: onCd || noMana ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: isTarget
+                    ? 'linear-gradient(180deg, rgba(94,75,138,0.68) 0%, rgba(22,16,36,0.96) 100%)'
+                    : 'linear-gradient(180deg, #1d222e 0%, #10121a 100%)',
+                  border: `1px solid ${isTarget ? '#7cf0e4' : onCd ? '#4a444a' : noMana ? '#6e343c' : '#58a8c2'}`,
+                  boxShadow: isTarget
+                    ? '0 0 12px rgba(124,240,228,0.72), inset 0 1px 0 rgba(217,255,249,0.45)'
+                    : 'inset 0 1px 0 rgba(124,240,228,0.28), inset 0 -2px 4px rgba(0,0,0,0.72)',
+                  flexShrink: 0,
+                }}
+              >
+                <SkillIcon skillId={wSkillId} size={36} dim={onCd || noMana} />
+                {onCd && (
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      background: 'rgba(6, 5, 10, 0.6)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <span className="font-ui" style={{ fontSize: 18, fontWeight: 800, color: '#fff4d0' }}>
+                      {cd}
+                    </span>
+                  </div>
+                )}
+                <span
+                  className="font-ui"
+                  style={{
+                    position: 'absolute',
+                    top: 2,
+                    left: 2,
+                    fontSize: 11,
+                    fontWeight: 800,
+                    lineHeight: '12px',
+                    padding: '1px 4px',
+                    borderRadius: 2,
+                    color: '#8cf2e8',
+                    background: 'rgba(10, 9, 14, 0.94)',
+                    border: '1px solid rgba(124,240,228,0.68)',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  R
+                </span>
+                {wSkill.manaCost > 0 && (
+                  <span
+                    className="font-ui"
+                    style={{
+                      position: 'absolute',
+                      bottom: 2,
+                      right: 2,
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      lineHeight: '12px',
+                      padding: '1px 3px',
+                      borderRadius: 2,
+                      color: noMana ? '#ff8a82' : '#8cf2e8',
+                      background: 'rgba(10, 9, 14, 0.94)',
+                      border: `1px solid ${noMana ? 'rgba(235,59,73,0.75)' : 'rgba(60,154,160,0.7)'}`,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    {wSkill.manaCost}
+                  </span>
+                )}
+              </button>
+            </>
+          );
+        })()}
       </div>
 
       {/* Targeting banner */}
@@ -1080,7 +1210,7 @@ export function HotbarDock({ game }: { game: GameState }) {
             zIndex: 30,
           }}
         >
-          Выберите клетку на карте для цели ({targetingMode.kind === 'fireball' ? 'Огненный шар' : targetingMode.kind === 'bow' ? 'Выстрел' : 'Бросок'}) • Esc отмена
+          Выберите клетку на карте для цели ({targetingMode.kind === 'fireball' ? 'Огненный шар' : targetingMode.kind === 'weapon_skill' ? (SKILLS[targetingMode.skillId ?? '']?.name ?? 'Навык оружия') : targetingMode.kind === 'bow' ? 'Выстрел' : 'Бросок'}) • Esc отмена
         </div>
       )}
     </>

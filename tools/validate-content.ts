@@ -1,9 +1,10 @@
 import { DIFFICULTIES } from '../src/content/difficulty.ts';
 import { FLOOR1_LANDMARKS } from '../src/content/floors/floor01.ts';
+import { FLOOR2_LANDMARKS } from '../src/content/floors/floor02.ts';
 import { ITEMS } from '../src/content/items.ts';
 import { MONSTERS } from '../src/content/monsters.ts';
 import { SKILLS } from '../src/content/skills.ts';
-import { createNewGame } from '../src/core/engine/engine.ts';
+import { createNewGame, enterFloor } from '../src/core/engine/engine.ts';
 import { DifficultyProfileSchema, ItemDefSchema, MonsterDefSchema, SkillDefSchema } from '../src/core/schemas.ts';
 import { isReachable } from '../src/core/world/pathfinding.ts';
 
@@ -186,6 +187,54 @@ console.log(`OK validated ${state.monsters.length} monster spawns & patrol point
 console.log(
   `Validated ${Object.keys(ITEMS).length} items, ${Object.keys(SKILLS).length} skills, ${Object.keys(MONSTERS).length} monsters, ${targets.length} landmarks, ${doorCount} doors, ${wingTargets.length} wing zones.`
 );
+
+// --- Floor 2 Validation ---
+const f2 = createNewGame('true', 42, 1);
+enterFloor(f2, 2, []);
+const f2Start = FLOOR2_LANDMARKS.spawnPos;
+const f2Targets: Array<[string, { x: number; y: number }]> = [
+  ['F2 Entry Camp Anvil (adjacent)', { x: FLOOR2_LANDMARKS.anvilPos.x, y: FLOOR2_LANDMARKS.anvilPos.y + 1 }],
+  ['F2 Blacksmith Cage (adjacent)', { x: FLOOR2_LANDMARKS.cagePos.x, y: FLOOR2_LANDMARKS.cagePos.y + 1 }],
+  ['F2 Miasma Chest (adjacent)', { x: FLOOR2_LANDMARKS.miasmaChestPos.x + 1, y: FLOOR2_LANDMARKS.miasmaChestPos.y }],
+  ['F2 Lakiratas Altar (adjacent)', { x: FLOOR2_LANDMARKS.altarPos.x, y: FLOOR2_LANDMARKS.altarPos.y + 1 }],
+  ['F2 Secret Brick (adjacent)', { x: FLOOR2_LANDMARKS.secretBrickPos.x + 1, y: FLOOR2_LANDMARKS.secretBrickPos.y }],
+  ['F2 Boss Door', FLOOR2_LANDMARKS.bossDoorPos[0]!],
+  ['F2 Boss Sanctum', FLOOR2_LANDMARKS.bossSpawnPos],
+  ['F2 Floor 3 Stairs', FLOOR2_LANDMARKS.stairsDownPos],
+];
+for (const [label, pt] of f2Targets) {
+  if (!isReachable(f2, f2Start.x, f2Start.y, pt.x, pt.y)) {
+    console.error(`UNREACHABLE F2 landmark: ${label} (${pt.x}, ${pt.y})`);
+    errors++;
+  } else {
+    console.log(`OK reachable: ${label} (${pt.x}, ${pt.y})`);
+  }
+}
+
+let f2DoorCount = 0;
+const isF2DoorFrameSolid = (tile: (typeof f2.tiles)[number][number] | undefined): boolean =>
+  !tile || !tile.walkable || tile.kind.startsWith('door_');
+for (let y = 0; y < f2.height; y++) {
+  for (let x = 0; x < f2.width; x++) {
+    const t = f2.tiles[y]![x]!;
+    if (!t.kind.startsWith('door_')) continue;
+    f2DoorCount++;
+    const nsFramed = isF2DoorFrameSolid(f2.tiles[y - 1]?.[x]) && isF2DoorFrameSolid(f2.tiles[y + 1]?.[x]);
+    const weFramed = isF2DoorFrameSolid(f2.tiles[y]?.[x - 1]) && isF2DoorFrameSolid(f2.tiles[y]?.[x + 1]);
+    if (!nsFramed && !weFramed) {
+      console.error(`FLOATING/BYPASSABLE F2 door: ${t.kind} at (${x}, ${y})`);
+      errors++;
+    }
+  }
+}
+for (const m of f2.monsters) {
+  const mt = f2.tiles[m.y]?.[m.x];
+  if (!mt || !mt.walkable) {
+    console.error(`INVALID F2 monster spawn: ${m.defId} at (${m.x}, ${m.y})`);
+    errors++;
+  }
+}
+console.log(`Validated Floor 2: ${f2.monsters.length} monsters, ${f2Targets.length} landmarks, ${f2DoorCount} framed doors.`);
 
 if (errors > 0) {
   console.error(`FAILED with ${errors} error(s).`);

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { useEffect, useRef, useState } from 'react';
 import { ITEMS } from '../content/items.ts';
+import { BLACKSMITH_RECIPES } from '../content/recipes.ts';
 import { SKILLS, TITLES } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
 import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL, getActiveWeapon } from '../core/combat/stats.ts';
@@ -964,7 +965,9 @@ export function DialogueModal({ game }: { game: GameState }) {
       ? `${assetsBase}assets/portraits/portrait_ainshar.png`
       : data.npc.id === 'lost_king_dwarf'
         ? `${assetsBase}assets/portraits/portrait_dwarf.png`
-        : `${assetsBase}assets/portraits/portrait_broken_man.png`;
+        : data.npc.id === 'captive_blacksmith'
+          ? `${assetsBase}assets/portraits/portrait_blacksmith.png`
+          : `${assetsBase}assets/portraits/portrait_broken_man.png`;
 
   return (
     <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_DIALOGUE' })}>
@@ -1459,18 +1462,129 @@ export function DeathModal({ game }: { game: GameState }) {
   );
 }
 
+export function BlacksmithCraftModal({ game }: { game: GameState }) {
+  const { sendCommand } = useGameStore();
+  if (!game.activeCraftOpen) return null;
+
+  const p = game.player;
+  const countItem = (id: string) =>
+    p.inventory.reduce((sum, it) => (it && it.itemId === id ? sum + it.count : sum), 0);
+
+  return (
+    <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_CRAFT' })}>
+      <div className="panel-stone scroll-dark" data-testid="blacksmith-craft-modal" style={{ padding: 18, maxWidth: 680, width: '100%', margin: '0 auto', overflowY: 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <span className="font-display" style={{ fontSize: 22, color: '#f7d469' }}>
+            Кузница у входа • <span className="font-ui" style={{ fontSize: 17 }}>{p.gold} G</span>
+          </span>
+          <button
+            className="btn-stone font-ui"
+            onClick={() => sendCommand({ type: 'CLOSE_CRAFT' })}
+            style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+          >
+            <span className="kbd-key">[Esc]</span>Закрыть
+          </button>
+        </div>
+        <div className="font-ui" style={{ fontSize: 13, color: '#c4b59d', marginBottom: 12 }}>
+          Кузнец перековывает трофеи нижних и верхних ярусов в надёжное снаряжение.
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {BLACKSMITH_RECIPES.map((recipe) => {
+            const outDef = ITEMS[recipe.outputItemId];
+            if (!outDef) return null;
+            const hasPrimary = recipe.ingredients.every((ing) => countItem(ing.itemId) >= ing.count);
+            const hasAlt = Boolean(
+              recipe.altIngredients &&
+                recipe.altIngredients.length > 0 &&
+                recipe.altIngredients.every((ing) => countItem(ing.itemId) >= ing.count)
+            );
+            const canAfford = p.gold >= recipe.goldCost && (hasPrimary || hasAlt);
+            return (
+              <div
+                key={recipe.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: '10px 12px',
+                  background: '#14121a',
+                  border: `1px solid ${canAfford ? '#8c6a38' : '#2f2c36'}`,
+                  borderRadius: 3,
+                }}
+              >
+                <div style={{ flex: 1 }}>
+                  <div className="font-ui" style={{ fontSize: 14, fontWeight: 700, color: canAfford ? '#fff4d0' : '#b8ab95' }}>
+                    {outDef.name}{recipe.outputCount > 1 ? ` ×${recipe.outputCount}` : ''}
+                  </div>
+                  <div className="font-ui" style={{ fontSize: 12, color: '#b5a892', marginTop: 2 }}>
+                    {outDef.description}
+                  </div>
+                  <div className="font-ui" style={{ fontSize: 12, marginTop: 5, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    {recipe.ingredients.map((ing) => {
+                      const have = countItem(ing.itemId);
+                      const ok = have >= ing.count;
+                      return (
+                        <span key={ing.itemId} style={{ color: ok ? '#88c474' : '#d98a7c' }}>
+                          {ITEMS[ing.itemId]?.name ?? ing.itemId}: {have}/{ing.count}
+                        </span>
+                      );
+                    })}
+                    {recipe.altIngredients && recipe.altIngredients.length > 0 && (
+                      <span style={{ color: '#9c9282' }}>
+                        или {recipe.altIngredients.map((ing) => `${ITEMS[ing.itemId]?.name ?? ing.itemId} (${countItem(ing.itemId)}/${ing.count})`).join(', ')}
+                      </span>
+                    )}
+                    <span style={{ color: p.gold >= recipe.goldCost ? '#f7d469' : '#d98a7c' }}>
+                      {recipe.goldCost} G
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-stone font-ui"
+                  data-testid={`craft-${recipe.id}`}
+                  disabled={!canAfford}
+                  onClick={() => sendCommand({ type: 'CRAFT_RECIPE', recipeId: recipe.id })}
+                  style={{
+                    padding: '7px 14px',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: canAfford ? 'pointer' : 'not-allowed',
+                    borderColor: canAfford ? '#f5cc53' : '#3a343a',
+                    color: canAfford ? '#f7d469' : '#736a7a',
+                    flexShrink: 0,
+                  }}
+                >
+                  Выковать
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </ModalBackdrop>
+  );
+}
+
 export function VictoryFloor1Modal({ game }: { game: GameState }) {
   const { returnToTitle, startNewRun } = useGameStore();
   const foundSkills = Object.entries(game.player.skills)
     .filter(([, s]) => s.status === 'unlocked' || s.status === 'absorbed')
     .map(([id]) => SKILLS[id]?.name ?? id);
+  const floorLabel = game.floor >= 2 ? '2-й этаж пройден!' : '1-й этаж пройден!';
 
   return (
     <ModalBackdrop>
       <div className="panel-gold scroll-dark" style={{ padding: 26, textAlign: 'center', overflowY: 'auto' }}>
         <div className="font-display" style={{ fontSize: 34, color: '#f7d469', marginBottom: 8 }}>
-          1-й этаж пройден!
+          {floorLabel}
         </div>
+        {game.floor >= 2 && (
+          <p style={{ color: '#cbbba0', fontSize: 13.5, marginTop: 0 }}>
+            Путь на 3-й этаж пока запечатан. Ваши подвиги вписаны в Хроники.
+          </p>
+        )}
         <p style={{ color: '#f2e7d2', fontSize: 15 }}>
           Режим: <strong>{game.difficulty === 'true' ? 'Настоящая' : 'Обычная'}</strong> • Ходов: <strong>{game.turn}</strong> • Уровень: <strong>{game.player.level}</strong>
         </p>

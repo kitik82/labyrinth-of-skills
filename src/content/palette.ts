@@ -1,7 +1,8 @@
 /**
- * Locked 52-color hue-shifted dark-medieval pixel-art palette
+ * Locked 57-color hue-shifted dark-medieval pixel-art palette
  * inspired by Stoneshard's mossy stone, rusted iron, warm parchment,
- * turquoise Life Spring oasis, crimson Boss Door, and golden Paladin armor.
+ * turquoise Life Spring oasis, crimson Boss Door, golden Paladin armor,
+ * and Floor 2 ochre mines, bone ash, sulfur miasma, and astral runes.
  */
 export const PALETTE_HEX = [
   // Darkness, fog, outlines (3)
@@ -68,6 +69,12 @@ export const PALETTE_HEX = [
   '#2d234a',
   '#5e4b8a',
   '#5d9e3e',
+  // Floor 2: ochre mine stone, bone ash, sulfur miasma, astral cyan-violet (5)
+  '#4d3623',
+  '#755436',
+  '#8c8478',
+  '#6d8f34',
+  '#8e82d9',
 ] as const;
 
 export const PALETTE_RGB: ReadonlyArray<readonly [number, number, number]> = PALETTE_HEX.map((hex) => [
@@ -123,4 +130,9 @@ export const COLORS = {
   indigoDark: '#2d234a',
   indigo: '#5e4b8a',
   poison: '#5d9e3e',
+  mineDark: '#4d3623',
+  mineMid: '#755436',
+  boneAsh: '#8c8478',
+  sulfurMiasma: '#6d8f34',
+  astralViolet: '#8e82d9',
 } as const;

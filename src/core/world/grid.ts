@@ -44,12 +44,24 @@ export function tileDefaults(kind: TileKind): { walkable: boolean; transparent: 
     case 'chest_closed':
     case 'stele':
     case 'board_post':
+    case 'goblin_barricade':
+    case 'brazier_unlit':
+    case 'brazier_lit':
+    case 'altar_lakiratas':
+    case 'anvil':
+    case 'cage_bars':
       return { walkable: false, transparent: true };
     case 'pressure_plate':
     case 'spike_trap':
     case 'poison_vent':
     case 'flame_jet':
     case 'snare_trap':
+    case 'mine_floor':
+    case 'ash_floor':
+    case 'crypt_floor':
+    case 'obsidian_floor':
+    case 'miasma_tile':
+    case 'arcane_rune_floor':
       return { walkable: true, transparent: true };
     default:
       return { walkable: true, transparent: true };
@@ -57,7 +69,14 @@ export function tileDefaults(kind: TileKind): { walkable: boolean; transparent: 
 }
 
 export function isSafeZoneSector(sector: FloorTile['sector']): boolean {
-  return sector === 'village' || sector === 'shop' || sector === 'life_spring' || sector === 'floor2_stairs';
+  return (
+    sector === 'village' ||
+    sector === 'shop' ||
+    sector === 'life_spring' ||
+    sector === 'floor2_stairs' ||
+    sector === 'f2_entry_camp' ||
+    sector === 'floor3_stairs'
+  );
 }
 
 export function getMonsterAt(state: GameState, x: number, y: number) {

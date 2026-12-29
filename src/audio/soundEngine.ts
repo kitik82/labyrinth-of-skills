@@ -64,6 +64,79 @@ function getSectorProfile(sector: string): SectorProfile {
       return { kind: 'boss', wetRatio: 0.42, arena: true };
     case 'floor2_stairs':
       return { kind: 'stairs', wetRatio: 0.66 };
+    case 'f2_entry_camp':
+      return { kind: 'shop', wetRatio: 0.48 };
+    case 'goblin_mines':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.62,
+        droneCutoff: 145,
+        droneLevel: 0.17,
+        windCutoff: 160,
+        windLevel: 0.14,
+        dripMinMs: 2100,
+        dripMaxMs: 4900,
+        chimeChance: 0.3,
+        subWeight: 0.15,
+      };
+    case 'goblin_warrens':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.56,
+        droneCutoff: 150,
+        droneLevel: 0.18,
+        windCutoff: 190,
+        windLevel: 0.15,
+        dripMinMs: 2500,
+        dripMaxMs: 5600,
+        chimeChance: 0.35,
+        subWeight: 0.16,
+      };
+    case 'miasma_drift':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.68,
+        droneCutoff: 125,
+        droneLevel: 0.16,
+        windCutoff: 230,
+        windLevel: 0.17,
+        dripMinMs: 3200,
+        dripMaxMs: 7000,
+        chimeChance: 0.25,
+        subWeight: 0.18,
+      };
+    case 'lakiratas_altar':
+      return { kind: 'boss', wetRatio: 0.62, arena: false };
+    case 'buried_crypt':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.72,
+        droneCutoff: 130,
+        droneLevel: 0.15,
+        windCutoff: 175,
+        windLevel: 0.12,
+        dripMinMs: 3800,
+        dripMaxMs: 8200,
+        chimeChance: 0.62,
+        subWeight: 0.14,
+      };
+    case 'f2_secret_vault':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.7,
+        droneCutoff: 140,
+        droneLevel: 0.13,
+        windCutoff: 210,
+        windLevel: 0.11,
+        dripMinMs: 3600,
+        dripMaxMs: 7800,
+        chimeChance: 0.68,
+        subWeight: 0.1,
+      };
+    case 'f2_boss_sanctum':
+      return { kind: 'boss', wetRatio: 0.54, arena: true };
+    case 'floor3_stairs':
+      return { kind: 'stairs', wetRatio: 0.72 };
     case 'storerooms':
       return {
         kind: 'dungeon',
@@ -1465,6 +1538,67 @@ class SoundEngine {
         // Subtle crisp wooden/iron click
         this.noiseBurst(0.018, 1750 * jitter, 3.8, 0.065, 'bandpass', 950, 0, 0.002, 'none');
         this.tone(240 * jitter, 110, 0.028, 'triangle', 0.055, 0, 0.002, 'none');
+        break;
+
+      case 'war_horn':
+        // Low brassy sawtooth/triangle fifth swell (220Hz -> 293Hz)
+        this.tone(220 * jitter, 293.66 * jitter, 0.72, 'sawtooth', 0.095, 0, 0.14, 'cavern', 680);
+        this.tone(110 * jitter, 146.83 * jitter, 0.8, 'triangle', 0.12, 0.02, 0.16, 'cavern', 420);
+        this.tone(329.63 * jitter, 440.0 * jitter, 0.65, 'triangle', 0.048, 0.06, 0.14, 'cavern', 920);
+        this.noiseBurst(0.55, 540 * jitter, 2.2, 0.045, 'bandpass', 880, 0.04, 0.12, 'cavern', 'pink');
+        break;
+
+      case 'arcane_cast':
+        // Shimmering high-pass + sine/triangle sweep (620Hz -> 240Hz)
+        this.noiseBurst(0.32, 2600 * jitter, 2.8, 0.085, 'highpass', 1400, 0, 0.025, 'cavern', 'pink');
+        this.tone(620 * jitter, 240 * jitter, 0.34, 'sine', 0.11, 0, 0.018, 'cavern');
+        this.tone(930 * jitter, 360 * jitter, 0.28, 'triangle', 0.065, 0.02, 0.015, 'cavern', 1900);
+        break;
+
+      case 'spirit_burst':
+        // Crystalline dual-detuned chime burst
+        if (this.sfxGain) {
+          const base = 659.25 * jitter;
+          this.playChimeTone(ctx, this.sfxGain, base, 0.75, 0.085, true, 0);
+          this.playChimeTone(ctx, this.sfxGain, base * 1.008, 0.72, 0.065, true, 0.025);
+          this.playChimeTone(ctx, this.sfxGain, base * 1.5, 0.82, 0.07, true, 0.055);
+          this.playChimeTone(ctx, this.sfxGain, base * 1.512, 0.78, 0.055, true, 0.08);
+        }
+        this.noiseBurst(0.18, 3400 * jitter, 3.2, 0.04, 'highpass', 1800, 0.01, 0.015, 'cavern', 'white');
+        break;
+
+      case 'anvil_clang':
+        // Metallic FM/harmonic smithing strike ring
+        [587, 1178, 1790, 2620, 3540].forEach((f, idx) => {
+          this.tone(f * jitter, f * jitter * 0.992, 0.42 + idx * 0.1, 'sine', 0.09 / (idx * 0.55 + 1), 0, 0.002, 'cavern');
+        });
+        this.tone(1480 * jitter, 880 * jitter, 0.065, 'square', 0.055, 0, 0.002, 'sfx', 2400);
+        this.noiseBurst(0.035, 3800 * jitter, 3.6, 0.14, 'highpass', 2000, 0, 0.001, 'sfx', 'white');
+        break;
+
+      case 'altar_pulse':
+        // Ominous sub-bass crimson thrum
+        this.tone(68 * jitter, 42, 0.78, 'sine', 0.22, 0, 0.09, 'cavern');
+        this.tone(102 * jitter, 73.42, 0.68, 'sawtooth', 0.075, 0.02, 0.12, 'cavern', 260);
+        this.noiseBurst(0.62, 180, 1.2, 0.11, 'lowpass', 72, 0, 0.12, 'cavern', 'brown');
+        break;
+
+      case 'brazier_ignite':
+        // Warm filtered noise whoosh + ember crackle
+        this.noiseBurst(0.46, 260, 0.9, 0.2, 'lowpass', 1150, 0, 0.05, 'sfx', 'brown');
+        this.noiseBurst(0.32, 920 * jitter, 1.4, 0.1, 'bandpass', 1900, 0.03, 0.04, 'sfx', 'pink');
+        if (this.sfxGain) {
+          this.playHearthCracklePop(ctx, this.sfxGain, 0.08);
+          this.playHearthCracklePop(ctx, this.sfxGain, 0.06);
+        }
+        break;
+
+      case 'disarm_clang':
+        // Sharp high metallic parry/clatter
+        this.tone(1920 * jitter, 1480 * jitter, 0.16, 'triangle', 0.09, 0, 0.002, 'sfx');
+        this.tone(2840 * jitter, 2410 * jitter, 0.22, 'sine', 0.075, 0.015, 0.002, 'cavern');
+        this.tone(1140 * jitter, 760 * jitter, 0.12, 'sine', 0.065, 0.06, 0.002, 'sfx');
+        this.noiseBurst(0.045, 4200 * jitter, 4.0, 0.14, 'highpass', 2400, 0, 0.001, 'sfx', 'white');
         break;
     }
   }

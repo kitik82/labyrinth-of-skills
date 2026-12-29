@@ -45,6 +45,7 @@ export function createEmptyChronicles(): ChroniclesStats {
     maxFloorReached: 0,
     bestFloor1Turns: null,
     bestFloor1Difficulty: null,
+    bestFloorTurns: {},
     discoveredSkillIds: [],
     discoveredTitleIds: [],
     deathLog: [],
@@ -210,7 +211,12 @@ export function mergeRunIntoChronicles(stats: ChroniclesStats, state: GameState)
 
   if (state.floorCleared && !state.runFinishedRecorded) {
     next.totalClears += 1;
-    if (next.bestFloor1Turns === null || state.turn < next.bestFloor1Turns) {
+    const fk = String(state.floor || 1);
+    const prevBest = next.bestFloorTurns?.[fk];
+    if (!prevBest || state.turn < prevBest.turns) {
+      next.bestFloorTurns = { ...(next.bestFloorTurns ?? {}), [fk]: { turns: state.turn, difficulty: state.difficulty } };
+    }
+    if ((state.floor || 1) === 1 && (next.bestFloor1Turns === null || state.turn < next.bestFloor1Turns)) {
       next.bestFloor1Turns = state.turn;
       next.bestFloor1Difficulty = state.difficulty;
     }

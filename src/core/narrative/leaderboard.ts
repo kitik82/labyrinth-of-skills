@@ -22,8 +22,10 @@ export function isDefaultNickname(name?: string | null): boolean {
 }
 
 export function computeReachedFloor(state: Pick<GameState, 'floor' | 'floorCleared' | 'player'>): number {
-  const base = Number.isFinite(state.floor) ? Math.floor(state.floor) : 1;
-  return Math.max(1, state.floorCleared || state.player.floor2Reached ? base + 1 : base);
+  const base = Number.isFinite(state.floor) ? Math.max(1, Math.floor(state.floor)) : 1;
+  if (state.floorCleared) return base + 1;
+  if (base === 1 && state.player.floor2Reached) return 2;
+  return base;
 }
 
 export function sortLeaderboard(entries: LeaderboardEntry[]): LeaderboardEntry[] {

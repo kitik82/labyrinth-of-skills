@@ -1601,4 +1601,504 @@ for (const [name, tip] of [
   save(fb, OUT_SPRITES, 'proj_fireball');
 }
 
+// =========================================================================
+// FLOOR 2 TILES: Ochre Mines, Bone Ash, Sepulcher Crypt, Obsidian & Props
+// =========================================================================
+
+// ---------- 1. MINE FLOOR (4 variants: warm ochre-brown rock slabs + iron seams/pebbles) ----------
+for (let i = 0; i < 4; i++) {
+  const p = createPng(32, 32);
+  const rnd = makeHash(7100 + i * 107);
+  const sites: Array<{ x: number; y: number; shadeIdx: number; lift: number }> = [];
+  const points = i % 2 === 0 ? 4 : 5;
+  const cols = Math.round(Math.sqrt(points));
+  const rows = Math.ceil(points / cols);
+  for (let k = 0; k < points; k++) {
+    const gx = k % cols;
+    const gy = Math.floor(k / cols);
+    sites.push({
+      x: ((gx + 0.18 + rnd() * 0.64) / cols) * 32,
+      y: ((gy + 0.18 + rnd() * 0.64) / rows) * 32,
+      shadeIdx: Math.floor(rnd() * 3),
+      lift: rnd(),
+    });
+  }
+  const dist2Wrap = (ax: number, ay: number, bx: number, by: number) => {
+    let dx = Math.abs(ax - bx);
+    let dy = Math.abs(ay - by);
+    if (dx > 16) dx = 32 - dx;
+    if (dy > 16) dy = 32 - dy;
+    return dx * dx + dy * dy;
+  };
+  const shades = ['#3a2819', '#4d3623', '#5c412b'];
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const wx = x + (tileNoise(x, y, 4, 7111 + i * 17) - 0.5) * 1.6;
+      const wy = y + (tileNoise(x, y, 4, 7129 + i * 17) - 0.5) * 1.6;
+      let d1 = Infinity;
+      let d2 = Infinity;
+      let best = sites[0]!;
+      for (const s of sites) {
+        const d = Math.sqrt(dist2Wrap(wx, wy, s.x, s.y));
+        if (d < d1) {
+          d2 = d1;
+          d1 = d;
+          best = s;
+        } else if (d < d2) {
+          d2 = d;
+        }
+      }
+      const edge = d2 - d1;
+      const n = tileNoise(x, y, 5, 7171 + i * 31);
+      if (edge < 1.0) {
+        setPx(p, x, y, '#21160e');
+      } else {
+        let col = shades[best.shadeIdx]!;
+        const nTop = dist2Wrap(wx, wy - 1.1, best.x, best.y);
+        const nLeft = dist2Wrap(wx - 1.1, wy, best.x, best.y);
+        if (edge < 2.0 && (nTop > d1 * d1 + 1.5 || nLeft > d1 * d1 + 1.5) && n > 0.36) {
+          col = '#755436';
+        } else if (n < 0.25) {
+          col = '#3a2819';
+        } else if (n > 0.82 && best.lift > 0.35) {
+          col = '#755436';
+        }
+        setPx(p, x, y, col);
+      }
+    }
+  }
+  // Subtle iron-ore vein seam
+  if (i === 1 || i === 3) {
+    let sx = 4 + Math.floor(rnd() * 14);
+    let sy = 5 + Math.floor(rnd() * 12);
+    for (let k = 0; k < 8; k++) {
+      setPx(p, sx, sy, k % 3 === 0 ? '#747885' : '#474954');
+      setPx(p, sx, sy + 1, '#291c15');
+      sx += 1;
+      sy += rnd() < 0.55 ? 1 : 0;
+    }
+  }
+  // Small ochre pebbles & iron flecks
+  for (let k = 0; k < 5; k++) {
+    const px = 2 + Math.floor(rnd() * 27);
+    const py = 2 + Math.floor(rnd() * 27);
+    setPx(p, px, py, rnd() < 0.35 ? '#755436' : '#8c694a');
+    setPx(p, px + 1, py + 1, '#21160e');
+  }
+  save(p, OUT_TILES, `mine_floor_${i}`);
+}
+
+// ---------- 2. ASH FLOOR (4 variants: soot & pale bone-ash cracked floor) ----------
+for (let i = 0; i < 4; i++) {
+  genOrganicFlagstones({
+    name: `ash_floor_${i}`,
+    seed: 7300 + i * 97,
+    points: i % 2 === 0 ? 4 : 5,
+    mortar: '#171519',
+    shades: ['#262326', '#312d30', '#3e393a'],
+    bevel: '#5c5652',
+    crackChance: 0.75,
+  });
+  const p = PNG.sync.read(fs.readFileSync(path.join(OUT_TILES, `ash_floor_${i}.png`)));
+  const rnd = makeHash(7350 + i * 83);
+  // Subtle bone-ash drifts pooling along cracks & corners
+  const drifts = 2 + (i % 2);
+  for (let d = 0; d < drifts; d++) {
+    const cx = 5 + Math.floor(rnd() * 22);
+    const cy = 5 + Math.floor(rnd() * 22);
+    disc(p, cx, cy, 3.2 + rnd() * 1.4, 2.0 + rnd(), '#57514c', 165);
+    disc(p, cx - 0.5, cy - 0.5, 2.0, 1.3, '#8c8478', 130);
+    if (rnd() < 0.7) setPx(p, cx, cy, '#a8a093');
+  }
+  // Tiny bone chips
+  if (i === 1 || i === 2) {
+    const bx = 6 + Math.floor(rnd() * 20);
+    const by = 6 + Math.floor(rnd() * 20);
+    setPx(p, bx, by, '#8c8478');
+    setPx(p, bx + 1, by, '#b0a798');
+    setPx(p, bx + 2, by + 1, '#57514c');
+  }
+  save(p, OUT_TILES, `ash_floor_${i}`);
+}
+
+// ---------- 3. CRYPT FLOOR (4 variants: aged dusty-slate sepulcher flagstones with carved borders) ----------
+for (let i = 0; i < 4; i++) {
+  const p = createPng(32, 32);
+  const rnd = makeHash(7500 + i * 73);
+  rect(p, 0, 0, 32, 32, '#171720');
+  const drawCarvedSlab = (x: number, y: number, w: number, h: number, shade: string) => {
+    rect(p, x, y, w, h, shade);
+    // Crisp carved stone bevel border
+    rect(p, x, y, w, 1, '#515666');
+    rect(p, x, y, 1, h, '#494d5c');
+    rect(p, x, y + h - 1, w, 1, '#1f2029');
+    rect(p, x + w - 1, y, 1, h, '#22232d');
+    // Inset sepulcher groove
+    if (w >= 12 && h >= 12) {
+      rect(p, x + 2, y + 2, w - 4, 1, '#232530');
+      rect(p, x + 2, y + 2, 1, h - 4, '#232530');
+      rect(p, x + 2, y + h - 3, w - 4, 1, '#484c5b');
+      rect(p, x + w - 3, y + 2, 1, h - 4, '#444857');
+    }
+  };
+  if (i % 2 === 0) {
+    drawCarvedSlab(1, 1, 14, 14, '#2d303b');
+    drawCarvedSlab(17, 1, 14, 14, '#343743');
+    drawCarvedSlab(1, 17, 14, 14, '#333642');
+    drawCarvedSlab(17, 17, 14, 14, '#2b2d38');
+  } else {
+    drawCarvedSlab(1, 1, 30, 14, '#2f323d');
+    drawCarvedSlab(1, 17, 14, 14, '#353844');
+    drawCarvedSlab(17, 17, 14, 14, '#2c2f3a');
+  }
+  // Subtle weathering dust & hairline crack
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const n = tileNoise(x, y, 6, 7550 + i * 29);
+      if (n > 0.88 && rnd() < 0.35) setPx(p, x, y, '#8c8478', 85);
+    }
+  }
+  if (i >= 2) {
+    let cx = 8 + i * 3;
+    let cy = 6;
+    for (let k = 0; k < 6; k++) {
+      setPx(p, cx, cy, '#191922');
+      cx += rnd() < 0.5 ? 1 : 0;
+      cy += 1;
+    }
+  }
+  save(p, OUT_TILES, `crypt_floor_${i}`);
+}
+
+// ---------- 4. OBSIDIAN FLOOR (2 variants: dark glossy volcanic slabs + faint crimson vein) ----------
+for (let i = 0; i < 2; i++) {
+  const p = createPng(32, 32);
+  const rnd = makeHash(7700 + i * 113);
+  rect(p, 0, 0, 32, 32, '#0b0a0e');
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const n = tileNoise(x, y, 4, 7711 + i * 41);
+      const band = Math.sin((x - y * 0.7) * 0.28 + i * 1.4) * 0.5 + 0.5;
+      let col = '#14121a';
+      if (n > 0.68 && band > 0.55) col = '#252333';
+      else if (n > 0.45) col = '#1b1824';
+      else if (n < 0.2) col = '#0f0e14';
+      setPx(p, x, y, col);
+    }
+  }
+  // Sharp slab seam grid with glossy bevel
+  const splitY = i === 0 ? 16 : 12;
+  const splitX = i === 0 ? 16 : 20;
+  rect(p, 0, splitY, 32, 1, '#0b0a0e');
+  rect(p, 0, splitY + 1, 32, 1, '#312f42');
+  rect(p, splitX, 0, 1, 32, '#0b0a0e');
+  rect(p, splitX + 1, 0, 1, 32, '#2a2838');
+  // Subtle glassy sheen diagonal
+  for (let k = 0; k < 6; k++) {
+    setPx(p, 4 + k + i * 7, 5 + k + i * 3, '#3c3952', 170);
+    setPx(p, 5 + k + i * 7, 5 + k + i * 3, '#51565e', 120);
+  }
+  // Faint glowing crimson volcanic vein
+  let vx = i === 0 ? 2 : 29;
+  let vy = i === 0 ? 22 : 4;
+  for (let k = 0; k < 14; k++) {
+    setPx(p, vx, vy, k % 4 === 0 ? '#b81d31' : '#731424');
+    if (k % 3 === 0) setPx(p, vx, vy + 1, '#380b14');
+    vx += i === 0 ? (rnd() < 0.8 ? 1 : 0) : (rnd() < 0.8 ? -1 : 0);
+    vy += rnd() < 0.55 ? 1 : 0;
+  }
+  save(p, OUT_TILES, `obsidian_floor_${i}`);
+}
+
+// ---------- 5. MIASMA TILE (dark stone floor with sulfur-green billowing gas wisps) ----------
+{
+  const m = createPng(32, 32);
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const n = tileNoise(x, y, 4, 7901);
+      setPx(m, x, y, n < 0.35 ? '#1c1d18' : n < 0.7 ? '#242620' : '#2d3026');
+    }
+  }
+  // Subtle cracked flagstone line underneath
+  rect(m, 0, 15, 32, 1, '#14121a');
+  rect(m, 16, 0, 1, 16, '#14121a');
+  rect(m, 8, 16, 1, 16, '#14121a');
+  // Layered billowing sulfur-green miasma wisps
+  const puffs: Array<[number, number, number, number, string, number]> = [
+    [10, 20, 8, 6, '#394f1c', 175],
+    [22, 14, 9, 6, '#394f1c', 170],
+    [16, 22, 10, 5, '#4c6925', 180],
+    [12, 15, 7, 5, '#6d8f34', 170],
+    [21, 18, 7, 4, '#6d8f34', 165],
+    [16, 11, 6, 4, '#6d8f34', 145],
+    [11, 13, 3.5, 2.5, '#99bf4e', 175],
+    [20, 17, 3, 2, '#99bf4e', 165],
+    [16, 21, 4, 2, '#8ab043', 155],
+  ];
+  for (const [cx, cy, rx, ry, col, a] of puffs) {
+    disc(m, cx, cy, rx, ry, col, a);
+  }
+  // Crisp floating spore motes
+  setPx(m, 9, 8, '#c2e075', 220);
+  setPx(m, 24, 9, '#99bf4e', 210);
+  setPx(m, 6, 24, '#6d8f34', 200);
+  setPx(m, 26, 25, '#c2e075', 200);
+  setPx(m, 15, 6, '#c2e075', 185);
+  save(m, OUT_TILES, 'miasma_tile');
+}
+
+// ---------- 6. GOBLIN BARRICADE (spiked timber logs lashed with iron & rope) ----------
+{
+  const b = createPng(32, 32);
+  // Contact shadow
+  disc(b, 16, 26, 13, 4, '#14121a', 170);
+  // Horizontal brace beam behind spikes
+  rect(b, 3, 18, 26, 5, '#3d281a');
+  rect(b, 3, 18, 26, 1, '#6e4931');
+  rect(b, 3, 22, 26, 1, '#291c15');
+  // Sharpened diagonal/upright stakes
+  const drawStake = (bx: number, topY: number, lean: number, w: number) => {
+    for (let y = topY; y <= 26; y++) {
+      const t = (y - topY) / Math.max(1, 26 - topY);
+      const sx = Math.round(bx + lean * (1 - t));
+      const curW = t < 0.28 ? Math.max(1, Math.round(w * (t / 0.28))) : w;
+      for (let dx = 0; dx < curW; dx++) {
+        let col = dx === 0 ? '#78543a' : dx === curW - 1 ? '#291c15' : '#4a3222';
+        if (t < 0.22) col = dx === 0 ? '#dcc8a2' : '#b89c74';
+        setPx(b, sx + dx, y, col);
+      }
+    }
+  };
+  drawStake(5, 8, -2, 4);
+  drawStake(11, 5, -1, 4);
+  drawStake(17, 6, 1, 4);
+  drawStake(23, 9, 2, 4);
+  // Front lower cross-log
+  rect(b, 2, 21, 28, 4, '#4a3222');
+  rect(b, 2, 21, 28, 1, '#755436');
+  rect(b, 2, 24, 28, 1, '#291c15');
+  // Rope & iron band lashings
+  for (const lx of [8, 15, 22]) {
+    rect(b, lx, 17, 3, 8, '#b89c74');
+    rect(b, lx, 18, 3, 1, '#dcc8a2');
+    rect(b, lx, 20, 3, 1, '#5c4936');
+    rect(b, lx, 23, 3, 1, '#5c4936');
+  }
+  // Iron reinforcement nails & spikes
+  rect(b, 5, 19, 2, 2, '#747885');
+  rect(b, 25, 19, 2, 2, '#747885');
+  setPx(b, 6, 19, '#a8b0bd');
+  setPx(b, 26, 19, '#a8b0bd');
+  applyOutline(b, '#14121a');
+  save(b, OUT_TILES, 'goblin_barricade');
+}
+
+// ---------- 7. BRAZIER (unlit & lit) ----------
+function drawBrazierBase(p: PNG) {
+  disc(p, 16, 27, 10, 3.2, '#14121a', 175);
+  // Tripod legs
+  rect(p, 9, 21, 3, 6, '#2b2b33');
+  rect(p, 10, 21, 1, 5, '#474954');
+  rect(p, 20, 21, 3, 6, '#2b2b33');
+  rect(p, 21, 21, 1, 5, '#474954');
+  rect(p, 14, 22, 4, 5, '#2b2b33');
+  rect(p, 15, 22, 1, 4, '#51565e');
+  // Heavy iron fire bowl
+  disc(p, 16, 19, 9.5, 5.2, '#2b2b33');
+  rect(p, 6, 14, 20, 5, '#373a42');
+  rect(p, 6, 14, 20, 2, '#474954');
+  // Left highlight & right shadow
+  rect(p, 7, 15, 5, 4, '#51565e');
+  rect(p, 21, 15, 4, 4, '#25262e');
+  // Iron rim rivets
+  for (const rx of [8, 13, 18, 23]) {
+    setPx(p, rx, 16, '#747885');
+  }
+  // Open bowl mouth
+  disc(p, 16, 14, 8.8, 3.0, '#14121a');
+  // Front lip highlight
+  for (let x = 8; x <= 24; x++) {
+    setPx(p, x, 17, x < 16 ? '#747885' : '#474954');
+  }
+}
+
+{
+  const bu = createPng(32, 32);
+  drawBrazierBase(bu);
+  // Cold dark coals & bone ash
+  disc(bu, 16, 14, 7, 2.2, '#25262e');
+  disc(bu, 13, 13.5, 2.5, 1.5, '#373a42');
+  disc(bu, 19, 13.8, 2.4, 1.4, '#373a42');
+  disc(bu, 16, 12.8, 2.2, 1.3, '#51565e');
+  setPx(bu, 14, 13, '#8c8478');
+  setPx(bu, 18, 14, '#8c8478');
+  setPx(bu, 16, 12, '#8c8478');
+  applyOutline(bu, '#14121a');
+  save(bu, OUT_TILES, 'brazier_unlit');
+
+  const bl = createPng(32, 32);
+  drawBrazierBase(bl);
+  // Glowing ember bed
+  disc(bl, 16, 14, 7.2, 2.4, '#731424');
+  disc(bl, 16, 13.6, 5.8, 1.9, '#b81d31');
+  disc(bl, 16, 13.2, 4.4, 1.5, '#d4932a');
+  // Warm amber-gold flame tongues
+  disc(bl, 16, 10.5, 5.2, 4.2, '#bf6638');
+  disc(bl, 13, 11.5, 2.4, 2.6, '#d4932a');
+  disc(bl, 19, 11.2, 2.4, 2.8, '#d4932a');
+  disc(bl, 16, 9.2, 3.6, 4.2, '#d4932a');
+  disc(bl, 16, 8.8, 2.4, 3.4, '#f5cc53');
+  disc(bl, 16, 10.2, 1.5, 2.2, '#fff2b2');
+  // Flame tips & sparks
+  setPx(bl, 15, 4, '#f5cc53');
+  setPx(bl, 16, 3, '#fff2b2');
+  setPx(bl, 12, 6, '#f5cc53');
+  setPx(bl, 20, 5, '#bf6638');
+  // Warm glint reflected on iron lip
+  rect(bl, 12, 17, 8, 1, '#d4932a');
+  applyOutline(bl, '#14121a');
+  save(bl, OUT_TILES, 'brazier_lit');
+}
+
+// ---------- 8. ALTAR OF LAKIRATAS (obsidian monolith + crimson rune slit & blood basin) ----------
+{
+  const al = createPng(32, 32);
+  disc(al, 16, 27, 13, 3.5, '#0b0a0e', 185);
+  // Stepped obsidian plinth
+  rect(al, 5, 24, 22, 4, '#1f1c26');
+  rect(al, 5, 24, 22, 1, '#474954');
+  rect(al, 7, 20, 18, 4, '#25262e');
+  rect(al, 7, 20, 18, 1, '#51565e');
+  // Monolith body with beveled sides
+  rect(al, 9, 5, 14, 16, '#1f1c26');
+  rect(al, 9, 5, 3, 16, '#373a42');
+  rect(al, 19, 5, 4, 16, '#14121a');
+  // Horned obsidian crown
+  rect(al, 8, 4, 3, 4, '#373a42');
+  rect(al, 7, 2, 2, 3, '#51565e');
+  rect(al, 21, 4, 3, 4, '#25262e');
+  rect(al, 23, 2, 2, 3, '#373a42');
+  rect(al, 11, 5, 10, 2, '#474954');
+  // Glowing crimson vertical rune slit
+  rect(al, 14, 8, 4, 9, '#380b14');
+  rect(al, 15, 7, 2, 11, '#b81d31');
+  rect(al, 15, 9, 2, 7, '#eb3b49');
+  setPx(al, 15, 11, '#ff8578');
+  setPx(al, 16, 12, '#ff8578');
+  setPx(al, 12, 11, '#b81d31');
+  setPx(al, 19, 11, '#b81d31');
+  // Blood basin carved into altar front ledge
+  rect(al, 6, 17, 20, 4, '#2b2b33');
+  rect(al, 6, 17, 20, 1, '#747885');
+  rect(al, 9, 18, 14, 2, '#731424');
+  rect(al, 11, 18, 10, 1, '#eb3b49');
+  setPx(al, 15, 18, '#ff8578');
+  // Blood drip down plinth
+  rect(al, 15, 20, 2, 4, '#731424');
+  setPx(al, 16, 22, '#b81d31');
+  applyOutline(al, '#14121a');
+  save(al, OUT_TILES, 'altar_lakiratas');
+}
+
+// ---------- 9. ARCANE RUNE FLOOR (slate stone inlaid with pale violet-cyan geometric ring) ----------
+{
+  const rf = createPng(32, 32);
+  rect(rf, 0, 0, 32, 32, '#171720');
+  rect(rf, 1, 1, 30, 30, '#2a2c36');
+  rect(rf, 1, 1, 30, 1, '#474954');
+  rect(rf, 1, 1, 1, 30, '#414452');
+  rect(rf, 2, 2, 28, 28, '#25262e');
+  // Subtle indigo ambient glow under ring
+  disc(rf, 16, 16, 12, 12, '#2d234a', 150);
+  // Crisp geometric outer circle & inner diamond
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    const rx = Math.round(16 + Math.cos(a) * 11);
+    const ry = Math.round(16 + Math.sin(a) * 11);
+    setPx(rf, rx, ry, i % 4 === 0 ? '#7cf0e4' : '#8e82d9');
+    const ix = Math.round(16 + Math.cos(a) * 7.2);
+    const iy = Math.round(16 + Math.sin(a) * 7.2);
+    setPx(rf, ix, iy, '#5e4b8a');
+  }
+  // Cardinal rune ticks
+  for (const [rx, ry] of [[16, 3], [16, 29], [3, 16], [29, 16]] as const) {
+    setPx(rf, rx, ry, '#d9fff9');
+  }
+  // Crisp inscribed inner diamond + central sigil
+  for (let d = 0; d <= 6; d++) {
+    setPx(rf, 16 - d, 10 + d, '#8e82d9');
+    setPx(rf, 16 + d, 10 + d, '#8e82d9');
+    setPx(rf, 16 - d, 22 - d, '#8e82d9');
+    setPx(rf, 16 + d, 22 - d, '#8e82d9');
+  }
+  rect(rf, 15, 14, 2, 4, '#7cf0e4');
+  rect(rf, 14, 15, 4, 2, '#7cf0e4');
+  rect(rf, 15, 15, 2, 2, '#d9fff9');
+  save(rf, OUT_TILES, 'arcane_rune_floor');
+}
+
+// ---------- 10. ANVIL (heavy blacksmith iron anvil on oak stump) ----------
+{
+  const av = createPng(32, 32);
+  disc(av, 16, 27, 10, 3.2, '#14121a', 175);
+  // Oak stump base
+  rect(av, 8, 19, 16, 8, '#4a3222');
+  rect(av, 9, 19, 5, 8, '#78543a');
+  rect(av, 20, 19, 4, 8, '#291c15');
+  rect(av, 9, 18, 14, 2, '#997553');
+  // Iron hoop around stump
+  rect(av, 8, 22, 16, 2, '#474954');
+  rect(av, 8, 22, 16, 1, '#747885');
+  // Heavy iron anvil flared foot
+  rect(av, 9, 15, 14, 4, '#2b2b33');
+  rect(av, 10, 15, 10, 1, '#51565e');
+  // Narrow forged waist
+  rect(av, 12, 12, 8, 4, '#373a42');
+  rect(av, 12, 12, 3, 4, '#51565e');
+  // Broad flat face & left tapered horn
+  rect(av, 10, 7, 17, 5, '#474954');
+  rect(av, 10, 7, 16, 2, '#747885');
+  rect(av, 11, 7, 14, 1, '#a8b0bd');
+  // Left curved horn
+  rect(av, 6, 8, 4, 4, '#474954');
+  rect(av, 4, 9, 3, 2, '#747885');
+  setPx(av, 3, 9, '#a8b0bd');
+  setPx(av, 6, 8, '#a8b0bd');
+  // Right heel & hardy hole
+  rect(av, 25, 8, 2, 3, '#2b2b33');
+  setPx(av, 22, 8, '#14121a');
+  // Bottom bevel shadow on face
+  rect(av, 10, 11, 16, 1, '#25262e');
+  applyOutline(av, '#14121a');
+  save(av, OUT_TILES, 'anvil');
+}
+
+// ---------- 11. CAGE BARS (thick iron prison grate bars on stone rim) ----------
+{
+  const cg = createPng(32, 32);
+  // Bottom stone curb rim
+  rect(cg, 1, 25, 30, 5, '#373a42');
+  rect(cg, 1, 25, 30, 1, '#747b82');
+  rect(cg, 1, 29, 30, 1, '#25262e');
+  // Top iron lintel rail
+  rect(cg, 1, 2, 30, 4, '#373a42');
+  rect(cg, 1, 2, 30, 1, '#747885');
+  rect(cg, 1, 5, 30, 1, '#1f1c26');
+  // Middle horizontal cross-bar
+  rect(cg, 1, 14, 30, 3, '#2b2b33');
+  rect(cg, 1, 14, 30, 1, '#747885');
+  // 5 thick vertical wrought-iron bars
+  for (const bx of [3, 9, 15, 21, 27]) {
+    rect(cg, bx, 4, 3, 22, '#2b2b33');
+    rect(cg, bx, 4, 1, 22, '#747885');
+    rect(cg, bx + 1, 4, 1, 22, '#474954');
+    // Specular glint & rivets on cross-bar
+    setPx(cg, bx, 15, '#a8b0bd');
+    setPx(cg, bx, 3, '#a8b0bd');
+    setPx(cg, bx, 25, '#25262e');
+  }
+  applyOutline(cg, '#14121a');
+  save(cg, OUT_TILES, 'cage_bars');
+}
+
 console.log('Cohesive dark-medieval tileset & sprites generated in public/assets/');

@@ -1,7 +1,8 @@
-import { createNewGame, dispatch, fireBowSpecificArrow } from '../src/core/engine/engine.ts';
+import { createNewGame, dispatch, enterFloor, fireBowSpecificArrow } from '../src/core/engine/engine.ts';
 import { addItemToInventory } from '../src/core/combat/inventory.ts';
 import { computeDerivedStats } from '../src/core/combat/stats.ts';
 import { unlockSkill } from '../src/core/progression/skillEngine.ts';
+import { findPath } from '../src/core/world/pathfinding.ts';
 import type { DifficultyId } from '../src/core/types/index.ts';
 
 interface SimResult {
@@ -166,6 +167,130 @@ for (const diff of ['normal', 'true'] as DifficultyId[]) {
     const r = runBossSim(diff, b, 30);
     console.log(
       `${r.build.padEnd(18)} | Wins: ${String(r.wins).padStart(2)}/${r.trials} (${Math.round((r.wins / r.trials) * 100)}%) | AvgTurns: ${r.avgTurns} | AvgHP: ${r.avgHpLeft}`
+    );
+  }
+}
+
+function runFloor2EncounterSim(
+  difficulty: DifficultyId,
+  encounter: 'goblin_squad' | 'shaman_duo' | 'lakiratas_servant',
+  trials = 25
+) {
+  let wins = 0;
+  let deaths = 0;
+  let timeouts = 0;
+  let totalTurns = 0;
+  let totalHp = 0;
+  let avgDef = 0;
+  for (let t = 0; t < trials; t++) {
+    const s = createNewGame(difficulty, 5000 + t * 41, 1);
+    enterFloor(s, 2, []);
+    s.player.level = 5;
+    s.player.baseStrength = 14;
+    s.player.baseAgility = 15;
+    s.player.baseIntelligence = 13;
+    s.player.equipment.mainHand = { uid: 'f2w', itemId: 'clawed_spear', count: 1 };
+    s.player.equipment.offHand = { uid: 'f2s', itemId: 'mine_shield', count: 1 };
+    s.player.equipment.armor = { uid: 'f2a', itemId: 'rat_hide_brigandine', count: 1 };
+    s.player.equipment.gloves = { uid: 'f2g', itemId: 'claw_gauntlets', count: 1 };
+    addItemToInventory(s, 'hp_potion', encounter === 'lakiratas_servant' ? 1 : 2);
+    unlockSkill(s, 'block', []);
+    unlockSkill(s, 'shieldmanship', []);
+    unlockSkill(s, 'deflection', []);
+    if (encounter === 'shaman_duo') {
+      unlockSkill(s, 'magic_resistance', []);
+      unlockSkill(s, 'mental_resistance', []);
+    }
+    const d = computeDerivedStats(s.player);
+    avgDef = d.defense;
+    s.player.hp = d.maxHp;
+    s.player.mp = d.maxMp;
+    s.player.stamina = d.maxStamina;
+
+    if (encounter === 'lakiratas_servant') {
+      s.player.x = 92;
+      s.player.y = 69;
+      s.currentSector = 'lakiratas_altar';
+      dispatch(s, { type: 'INTERACT', x: 92, y: 68 });
+    } else if (encounter === 'shaman_duo') {
+      const shaman = s.monsters.find((m) => m.defId === 'goblin_shaman')!;
+      s.player.x = shaman.x - 2;
+      s.player.y = shaman.y;
+      s.currentSector = 'f2_boss_sanctum';
+    } else {
+      const sk = s.monsters.find((m) => m.defId === 'goblin_shield')!;
+      s.player.x = sk.x - 1;
+      s.player.y = sk.y;
+    }
+
+    const squadIds =
+      encounter === 'goblin_squad'
+        ? new Set(
+            s.monsters
+              .filter(
+                (m) =>
+                  m.alive &&
+                  m.defId.startsWith('goblin_') &&
+                  m.sector === s.tiles[s.player.y]?.[s.player.x]?.sector &&
+                  Math.abs(m.x - s.player.x) + Math.abs(m.y - s.player.y) <= 7
+              )
+              .map((m) => m.id)
+          )
+        : null;
+
+    const targets =
+      encounter === 'lakiratas_servant'
+        ? () => s.monsters.filter((m) => m.alive && m.defId === 'lakiratas_servant')
+        : encounter === 'shaman_duo'
+          ? () => s.monsters.filter((m) => m.alive && (m.defId === 'goblin_shaman' || m.defId === 'goblin_guard'))
+          : () => s.monsters.filter((m) => m.alive && squadIds!.has(m.id));
+
+    let finished = false;
+    for (let step = 0; step < 90 && !s.isDead; step++) {
+      const rem = targets();
+      if (rem.length === 0) {
+        wins++;
+        totalTurns += s.turn;
+        totalHp += s.player.hp;
+        finished = true;
+        break;
+      }
+      const hpSlot = s.player.inventory.findIndex((it) => it?.itemId === 'hp_potion');
+      if (s.player.hp < d.maxHp * 0.4 && hpSlot >= 0) {
+        dispatch(s, { type: 'USE_ITEM', slotIndex: hpSlot });
+        continue;
+      }
+      const closest = rem.sort(
+        (a, b) => Math.abs(a.x - s.player.x) + Math.abs(a.y - s.player.y) - (Math.abs(b.x - s.player.x) + Math.abs(b.y - s.player.y))
+      )[0]!;
+      const dist = Math.abs(closest.x - s.player.x) + Math.abs(closest.y - s.player.y);
+      if (closest.telegraph && s.player.stamina >= 10 && step % 2 === 0) {
+        dispatch(s, { type: 'BLOCK' });
+      } else if (dist === 1) {
+        dispatch(s, { type: 'MOVE_OR_ATTACK', dx: closest.x - s.player.x, dy: closest.y - s.player.y });
+      } else {
+        const path = findPath(s, s.player.x, s.player.y, closest.x, closest.y, { maxSteps: 40, allowSafeZone: true });
+        if (path.length > 0) {
+          const nxt = path[0]!;
+          dispatch(s, { type: 'MOVE_OR_ATTACK', dx: nxt.x - s.player.x, dy: nxt.y - s.player.y });
+        } else {
+          dispatch(s, { type: 'WAIT' });
+        }
+      }
+    }
+    if (s.isDead) deaths++;
+    else if (!finished) timeouts++;
+  }
+  return { wins, deaths, timeouts, trials, avgDef, avgHp: wins ? Math.round(totalHp / wins) : 0, avgTurns: wins ? Math.round(totalTurns / wins) : 0 };
+}
+
+console.log('\n=== FLOOR 2 ENCOUNTER BALANCE SIMULATIONS ===');
+for (const diff of ['normal', 'true'] as DifficultyId[]) {
+  console.log(`\n--- Floor 2 (${diff.toUpperCase()}) ---`);
+  for (const enc of ['goblin_squad', 'shaman_duo', 'lakiratas_servant'] as const) {
+    const r = runFloor2EncounterSim(diff, enc, 25);
+    console.log(
+      `${enc.padEnd(18)} | Wins: ${String(r.wins).padStart(2)}/${r.trials} (${Math.round((r.wins / r.trials) * 100)}%) | Deaths: ${r.deaths} | TO: ${r.timeouts} | AvgTurns: ${r.avgTurns} | AvgHP: ${r.avgHp} | DEF: ${r.avgDef}`
     );
   }
 }

@@ -27,6 +27,9 @@ export class AssetBank {
       entries.push([`cobble_${i}`, `${ASSETS_BASE}assets/tiles/cobble_${i}.png`]);
       entries.push([`dirt_path_${i}`, `${ASSETS_BASE}assets/tiles/dirt_path_${i}.png`]);
       entries.push([`wall_face_${i}`, `${ASSETS_BASE}assets/tiles/wall_face_${i}.png`]);
+      entries.push([`mine_floor_${i}`, `${ASSETS_BASE}assets/tiles/mine_floor_${i}.png`]);
+      entries.push([`ash_floor_${i}`, `${ASSETS_BASE}assets/tiles/ash_floor_${i}.png`]);
+      entries.push([`crypt_floor_${i}`, `${ASSETS_BASE}assets/tiles/crypt_floor_${i}.png`]);
     }
     entries.push(['wall_top_solid', `${ASSETS_BASE}assets/tiles/wall_top_solid.png`]);
     for (const w of ['wall', 'secret_wall', 'mural_wall', 'arrow_slit_wall', 'house_wall']) {
@@ -42,6 +45,7 @@ export class AssetBank {
     for (let v = 0; v < 2; v++) {
       entries.push([`sand_${v}`, `${ASSETS_BASE}assets/tiles/sand_${v}.png`]);
       entries.push([`bush_${v}`, `${ASSETS_BASE}assets/tiles/bush_${v}.png`]);
+      entries.push([`obsidian_floor_${v}`, `${ASSETS_BASE}assets/tiles/obsidian_floor_${v}.png`]);
     }
     for (let f = 0; f < 3; f++) {
       entries.push([`water_shallow_${f}`, `${ASSETS_BASE}assets/tiles/water_shallow_${f}.png`]);
@@ -73,6 +77,14 @@ export class AssetBank {
       'fence_h',
       'fence_v',
       'fence_post',
+      'miasma_tile',
+      'goblin_barricade',
+      'brazier_unlit',
+      'brazier_lit',
+      'altar_lakiratas',
+      'arcane_rune_floor',
+      'anvil',
+      'cage_bars',
     ]) {
       entries.push([k, `${ASSETS_BASE}assets/tiles/${k}.png`]);
     }
@@ -100,6 +112,23 @@ export class AssetBank {
       'alpha_rat_flash',
       'giant_rat_boss',
       'giant_rat_boss_flash',
+      'goblin_skirmisher',
+      'goblin_skirmisher_flash',
+      'goblin_shield',
+      'goblin_shield_flash',
+      'goblin_spear',
+      'goblin_spear_flash',
+      'goblin_archer',
+      'goblin_archer_flash',
+      'goblin_drummer',
+      'goblin_drummer_flash',
+      'goblin_guard',
+      'goblin_guard_flash',
+      'goblin_shaman',
+      'goblin_shaman_flash',
+      'lakiratas_servant',
+      'lakiratas_servant_flash',
+      'captive_blacksmith',
       'dwarf_king',
       'ainshar',
       'broken_man',
@@ -121,10 +150,14 @@ export class AssetBank {
       'weapon_shield_tower',
       'weapon_bow',
       'weapon_staff',
+      'weapon_wand_spirits',
+      'weapon_lakiratas_sword',
       'proj_arrow_reg',
       'proj_arrow_poison',
       'proj_arrow_para',
       'proj_fireball',
+      'proj_arcane_bolt',
+      'proj_spirit_shard',
     ]) {
       entries.push([s, `${ASSETS_BASE}assets/sprites/${s}.png`]);
     }
@@ -142,6 +175,7 @@ export class AssetBank {
       'portrait_broken_man',
       'portrait_ainshar',
       'portrait_dwarf',
+      'portrait_blacksmith',
     ]) {
       entries.push([p, `${ASSETS_BASE}assets/portraits/${p}.png`]);
     }

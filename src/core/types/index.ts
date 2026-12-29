@@ -11,7 +11,16 @@ export type SectorId =
   | 'deep_warrens'
   | 'boss_antechamber'
   | 'boss_arena'
-  | 'floor2_stairs';
+  | 'floor2_stairs'
+  | 'f2_entry_camp'
+  | 'goblin_mines'
+  | 'goblin_warrens'
+  | 'miasma_drift'
+  | 'lakiratas_altar'
+  | 'buried_crypt'
+  | 'f2_secret_vault'
+  | 'f2_boss_sanctum'
+  | 'floor3_stairs';
 
 export type BodyZone = 'head' | 'torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
 
@@ -51,7 +60,7 @@ export type ItemCategory =
   | 'food'
   | 'loot';
 
-export type WeaponKind = 'sword' | 'shield' | 'bow' | 'staff' | 'dagger' | 'unarmed';
+export type WeaponKind = 'sword' | 'shield' | 'bow' | 'staff' | 'dagger' | 'spear' | 'unarmed';
 
 export interface ItemDef {
   id: string;
@@ -71,6 +80,8 @@ export interface ItemDef {
   maxStack: number; // max 20
   spriteKey: string;
   range?: number;
+  armorPierce?: number;
+  magicResistPct?: number;
   arrowType?: 'regular' | 'poison' | 'paralysis';
   healHp?: number;
   healHpPct?: number;
@@ -83,6 +94,7 @@ export interface ItemDef {
   spoilsAfterTurns?: number;
   isRawMeat?: boolean;
   grantsSkill?: string;
+  grantsWeaponSkill?: string;
   tags: string[];
 }
 
@@ -200,7 +212,19 @@ export type TileKind =
   | 'pillar'
   | 'rubble'
   | 'stele'
-  | 'board_post';
+  | 'board_post'
+  | 'mine_floor'
+  | 'ash_floor'
+  | 'crypt_floor'
+  | 'obsidian_floor'
+  | 'miasma_tile'
+  | 'goblin_barricade'
+  | 'brazier_unlit'
+  | 'brazier_lit'
+  | 'altar_lakiratas'
+  | 'arcane_rune_floor'
+  | 'anvil'
+  | 'cage_bars';
 
 export type FogState = 0 | 1 | 2; // 0 unexplored, 1 explored, 2 visible
 
@@ -208,7 +232,7 @@ export interface MapLight {
   x: number;
   y: number;
   radius: number;
-  color: 'torch' | 'spring' | 'boss' | 'village' | 'mural';
+  color: 'torch' | 'spring' | 'boss' | 'village' | 'mural' | 'crimson_altar' | 'arcane' | 'miasma' | 'brazier';
 }
 
 export interface FloorTile {
@@ -241,7 +265,7 @@ export interface TrapCorridorState {
 
 export interface ProjectileEntity {
   id: string;
-  kind: 'arrow_regular' | 'arrow_poison' | 'arrow_paralysis' | 'fireball';
+  kind: 'arrow_regular' | 'arrow_poison' | 'arrow_paralysis' | 'fireball' | 'arcane_bolt' | 'spirit_shard';
   x: number;
   y: number;
   dx: number;
@@ -252,6 +276,7 @@ export interface ProjectileEntity {
   rangeLeft: number;
   alive: boolean;
   targetZone?: BodyZone;
+  spiritEffect?: 'frost' | 'drain' | 'gust' | 'sunder' | 'disrupt';
 }
 
 export interface DroppedLoot {
@@ -281,7 +306,13 @@ export type StatusEffectId =
   | 'fear'
   | 'confusion'
   | 'snared'
-  | 'dying';
+  | 'dying'
+  | 'disarmed'
+  | 'magic_ward'
+  | 'miasma_choke'
+  | 'frost_slow'
+  | 'armor_sunder'
+  | 'shield_brace';
 
 export interface ActiveStatus {
   id: StatusEffectId;
@@ -290,7 +321,21 @@ export interface ActiveStatus {
 }
 
 export interface MonsterTelegraph {
-  kind: 'ankle_lunge' | 'back_bite' | 'claw_swipe' | 'boss_charge' | 'boss_cleave' | 'ainshar_trial' | 'ainshar_strike';
+  kind:
+    | 'ankle_lunge'
+    | 'back_bite'
+    | 'claw_swipe'
+    | 'boss_charge'
+    | 'boss_cleave'
+    | 'ainshar_trial'
+    | 'ainshar_strike'
+    | 'horn_call'
+    | 'arcane_cast'
+    | 'rune_blast'
+    | 'spear_lunge'
+    | 'disarm_sweep'
+    | 'crimson_cleave'
+    | 'shield_brace';
   targetX: number;
   targetY: number;
   bounceX?: number;
@@ -300,6 +345,16 @@ export interface MonsterTelegraph {
   nonLethal?: boolean;
 }
 
+export type MonsterRole =
+  | 'skirmisher'
+  | 'shield'
+  | 'spear'
+  | 'archer'
+  | 'drummer'
+  | 'shaman'
+  | 'guard'
+  | 'lakiratas_servant';
+
 export interface MonsterDef {
   id: string;
   name: string;
@@ -307,6 +362,7 @@ export interface MonsterDef {
   isBoss?: boolean;
   isDummy?: boolean;
   isNpcSpar?: boolean;
+  role?: MonsterRole;
   maxHp: number;
   attack: number;
   defense: number;
@@ -356,10 +412,17 @@ export interface MonsterEntity {
   isBoss: boolean;
   isDummy: boolean;
   isNpcSpar: boolean;
+  role?: MonsterRole;
+  awakened?: boolean;
+  activeCombatTurns?: number;
+  bombWardActive?: boolean;
+  disarmCooldown?: number;
+  hornUsed?: boolean;
+  hopCooldown?: number;
 }
 
 export interface NpcEntity {
-  id: 'broken_man' | 'lost_king_dwarf' | 'ainshar' | 'ancient_stele';
+  id: 'broken_man' | 'lost_king_dwarf' | 'ainshar' | 'ancient_stele' | 'captive_blacksmith';
   name: string;
   title: string;
   x: number;
@@ -368,6 +431,19 @@ export interface NpcEntity {
   visible: boolean;
   disposition: number; // -100..100
   flags: Record<string, boolean | number | string>;
+}
+
+export interface FloorProgressState {
+  bossDefeated: boolean;
+  bossArenaEntered: boolean;
+  bossArenaLeft: boolean;
+  bossScorchTier?: 'clean' | 'singed' | 'charred';
+  altarState?: 'idle' | 'fake' | 'awakened' | 'cleared' | 'sealed';
+  blacksmithRescued?: boolean;
+  secretPuzzleSolved?: boolean;
+  secretPlatesPressed?: string[];
+  sustainedCombatStreak?: number;
+  thresholdRescueUsed?: boolean;
 }
 
 export interface DiveState {
@@ -412,6 +488,13 @@ export interface ActionTelemetry {
   strActions: number;
   agiActions: number;
   intActions: number;
+  // Floor 2+ counters (optional for backwards compatibility with older saves)
+  arrowsBlockedOrDodged?: number;
+  heavyHitsBlocked?: number;
+  magicHitsEndured?: number;
+  mentalChecksEndured?: number;
+  goblinsKilled?: number;
+  braziersLit?: number;
 }
 
 export type OutfitId = 'wanderer' | 'mercenary' | 'ranger' | 'acolyte';
@@ -482,6 +565,7 @@ export interface PlayerState {
   bossScorchTier?: 'clean' | 'singed' | 'charred';
   bossArenaEntered?: boolean;
   bossArenaLeft?: boolean;
+  floorProgress?: Record<number, FloorProgressState>;
   floor2Reached: boolean;
   dwarfFinalMet: boolean;
   dwarfInitialReturned: boolean;
@@ -646,6 +730,7 @@ export interface GameState {
   nextUid: number;
   activeDialogue: ActiveDialogue | null;
   activeShopNpcId: 'lost_king_dwarf' | null;
+  activeCraftOpen?: boolean;
   shopStock: Array<{ itemId: string; count: number; price: number }>;
   isDead: boolean;
   deathCause: string | null;
@@ -668,6 +753,9 @@ export type PlayerCommand =
   | { type: 'INTERACT'; x?: number; y?: number }
   | { type: 'SWAP_WEAPON' }
   | { type: 'USE_SKILL'; skillId: string; targetX?: number; targetY?: number }
+  | { type: 'USE_WEAPON_SKILL'; targetX?: number; targetY?: number }
+  | { type: 'CRAFT_RECIPE'; recipeId: string }
+  | { type: 'CLOSE_CRAFT' }
   | { type: 'SET_ACTIVE_SKILL_SLOT'; slotIndex: 0 | 1 | 2; skillId: string | null }
   | { type: 'USE_ITEM'; slotIndex: number; targetZone?: BodyZone; targetX?: number; targetY?: number }
   | { type: 'EQUIP_ITEM'; slotIndex: number; targetSlot?: EquipmentSlot }
@@ -712,6 +800,7 @@ export interface ChroniclesStats {
   maxFloorReached: number;
   bestFloor1Turns: number | null;
   bestFloor1Difficulty: DifficultyId | null;
+  bestFloorTurns?: Record<string, { turns: number; difficulty: DifficultyId }>;
   discoveredSkillIds: string[];
   discoveredTitleIds: string[];
   deathLog: DeathRecord[];

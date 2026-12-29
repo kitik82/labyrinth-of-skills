@@ -78,7 +78,40 @@ export function getTitleMasteryMult(player: PlayerState): number {
   return player.titles.reduce((mult, id) => mult * (TITLES[id]?.masteryGainMult ?? 1), 1);
 }
 
-export function computeDerivedStats(player: PlayerState): DerivedStats {
+export function getPlayerMagicResistPct(player: PlayerState): number {
+  let pct = 0;
+  if (isSkillUnlocked(player, 'magic_resistance')) {
+    const m = getSkillMastery(player, 'magic_resistance');
+    pct += 25 + Math.min(15, Math.floor(m * 0.15));
+  }
+  for (const slot of EQUIP_SLOTS_ALL) {
+    const inst = player.equipment[slot];
+    if (!inst) continue;
+    const def = ITEMS[inst.itemId];
+    if (def?.magicResistPct) pct += def.magicResistPct;
+  }
+  return Math.min(70, pct);
+}
+
+export function isNearLitBrazier(state: GameState, x: number, y: number, radius = 5): boolean {
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx * dx + dy * dy > radius * radius) continue;
+      const t = state.tiles[y + dy]?.[x + dx];
+      if (t?.kind === 'brazier_lit') return true;
+    }
+  }
+  return false;
+}
+
+export function getActiveWeaponSkillId(player: PlayerState): string | null {
+  const active = getActiveWeapon(player);
+  if (!active) return null;
+  const def = ITEMS[active.itemId];
+  return def?.grantsWeaponSkill ?? null;
+}
+
+export function computeDerivedStats(player: PlayerState, options?: { inDarkness?: boolean; sustainedStacks?: number }): DerivedStats {
   const ignorePenalties = hasStatus(player.statuses, 'unyielding_will');
 
   let str = player.baseStrength;
@@ -125,12 +158,11 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
   const baseAtk = Math.max(2, Math.floor(2 + str * 0.28));
   attackBreakdown.push({ source: `Базовая сила (СИЛ ${str})`, bonus: baseAtk });
 
+  const disarmed = hasStatus(player.statuses, 'disarmed');
   let equipAtk = 0;
-  if (iyrakActive) {
+  if (iyrakActive && !disarmed) {
     // Iyrak sums attack bonuses from ALL worn equipment slots (NEVER backpack items!)
     for (const slot of ['mainHand', 'offHand', 'gloves', 'ring1', 'ring2', 'beltQuick'] as EquipmentSlot[]) {
-      // Avoid double counting beltQuick if it's just a backup weapon — wait:
-      // Per locked rule: "sums Attack Power bonuses from ALL equipped gear slots (mainHand, offHand, gloves, ring1, ring2)"
       if (slot === 'beltQuick') continue;
       const inst = player.equipment[slot];
       if (!inst) continue;
@@ -145,7 +177,7 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
       equipAtk += iyrakBonus;
       attackBreakdown.push({ source: 'Мастерство Айрак', bonus: iyrakBonus });
     }
-  } else {
+  } else if (!disarmed) {
     const active = getActiveWeapon(player);
     if (active) {
       const def = ITEMS[active.itemId];
@@ -160,11 +192,25 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
         attackBreakdown.push({ source: def.name, bonus: def.attackBonus });
       }
     }
+  } else if (player.equipment.gloves) {
+    const def = ITEMS[player.equipment.gloves.itemId];
+    if (def && def.attackBonus > 0) {
+      equipAtk += def.attackBonus;
+      attackBreakdown.push({ source: def.name, bonus: def.attackBonus });
+    }
   }
 
-  if (!getActiveWeapon(player) && isSkillUnlocked(player, 'unarmed_grit')) {
+  if ((!getActiveWeapon(player) || disarmed) && isSkillUnlocked(player, 'unarmed_grit')) {
     equipAtk += 4;
     attackBreakdown.push({ source: 'Упрямство безоружного', bonus: 4 });
+  }
+
+  // Sustained Combat bonus stacks (up to +3 ATK in prolonged active combat)
+  const sustainedStacks = options?.sustainedStacks ?? 0;
+  if (isSkillUnlocked(player, 'sustained_combat') && sustainedStacks > 0) {
+    const scAtk = Math.min(3, sustainedStacks);
+    equipAtk += scAtk;
+    attackBreakdown.push({ source: 'Длительный бой', bonus: scAtk });
   }
 
   const titleAtk = getTitleAtkBonus(player);
@@ -179,14 +225,23 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
     attackMult *= 1.35;
     attackBreakdown.push({ source: 'Атака без дыхания', bonus: Math.round((baseAtk + equipAtk) * 0.35) });
   }
+  if (isSkillUnlocked(player, 'threshold_of_death') && player.hp <= maxHp * 0.25) {
+    attackMult *= 1.25;
+    attackBreakdown.push({ source: 'На пороге смерти', bonus: Math.round((baseAtk + equipAtk) * 0.25) });
+  }
 
   const attackPower = Math.max(1, Math.floor((baseAtk + equipAtk) * attackMult));
 
   // Accuracy
   let accuracy = 78 + agi * 1.4;
   const active = getActiveWeapon(player);
-  if (active) accuracy += ITEMS[active.itemId]?.accuracyBonus ?? 0;
+  if (active && !disarmed) accuracy += ITEMS[active.itemId]?.accuracyBonus ?? 0;
   if (isSkillUnlocked(player, 'swordsmanship') || isSkillUnlocked(player, 'iyrak_weapons_technique')) accuracy += 5;
+  if (active && ITEMS[active.itemId]?.weaponKind === 'bow' && isSkillUnlocked(player, 'archery')) {
+    accuracy += 10 + Math.floor(getSkillMastery(player, 'archery') * 0.1);
+  }
+  if (isSkillUnlocked(player, 'discernment')) accuracy += 8;
+  if (isSkillUnlocked(player, 'sustained_combat') && sustainedStacks > 0) accuracy += Math.min(3, sustainedStacks) * 5;
   if (hasStatus(player.statuses, 'breathless_attack')) accuracy += 12;
 
   if (!ignorePenalties) {
@@ -197,13 +252,15 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
     }
     if (player.mentalFatigue >= 60) accuracy -= 10;
     if (hasStatus(player.statuses, 'fear')) accuracy -= 12;
-    if (hasStatus(player.statuses, 'confusion')) accuracy -= 18;
+    if (hasStatus(player.statuses, 'confusion')) accuracy -= isSkillUnlocked(player, 'mental_resistance') ? 6 : 18;
+    if (options?.inDarkness && !isSkillUnlocked(player, 'dark_adaptation')) accuracy -= 10;
   }
 
   // Evasion
   let evasion = 6 + agi * 1.1;
   if (isSkillUnlocked(player, 'enhanced_sensation')) evasion += 15;
   if (isSkillUnlocked(player, 'dark_adaptation')) evasion += 5;
+  if (isSkillUnlocked(player, 'threshold_of_death') && player.hp <= maxHp * 0.25) evasion += 10;
   if (!ignorePenalties && isLegInjured(player.anatomy)) evasion -= 12;
 
   // FOV radius
@@ -213,7 +270,8 @@ export function computeDerivedStats(player: PlayerState): DerivedStats {
     fovRadius += m >= 60 ? 2 : 1;
   }
   if (isSkillUnlocked(player, 'dark_adaptation')) fovRadius += 1;
-  if (isHeadInjured(player.anatomy) && !ignorePenalties) fovRadius = Math.max(5, fovRadius - 1);
+  if (options?.inDarkness && !isSkillUnlocked(player, 'dark_adaptation')) fovRadius = Math.max(4, fovRadius - 2);
+  if (isHeadInjured(player.anatomy) && !ignorePenalties) fovRadius = Math.max(4, fovRadius - 1);
 
   // Move TU cost
   let moveCostTu = 100 - Math.min(20, Math.max(0, agi - 10) * 1.2);
@@ -262,5 +320,23 @@ export function getPlayerSectorLabel(state: GameState): string {
       return 'Зал Гигантской крысы';
     case 'floor2_stairs':
       return 'Спуск на 2-й этаж';
+    case 'f2_entry_camp':
+      return 'Лагерь у рудников';
+    case 'goblin_mines':
+      return 'Рудники Охры';
+    case 'goblin_warrens':
+      return 'Гоблинские штольни';
+    case 'miasma_drift':
+      return 'Штрек миазмов';
+    case 'lakiratas_altar':
+      return 'Алтарь Лакиратаса';
+    case 'buried_crypt':
+      return 'Осквернённый склеп';
+    case 'f2_secret_vault':
+      return 'Тайный чертог';
+    case 'f2_boss_sanctum':
+      return 'Святилище шамана';
+    case 'floor3_stairs':
+      return 'Спуск на 3-й этаж';
   }
 }

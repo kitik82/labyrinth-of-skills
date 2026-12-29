@@ -309,4 +309,27 @@ export const DIALOGUES: Record<NpcEntity['id'], Record<string, DialogueNode>> = 
       choices: [{ id: 'leave', text: 'Отойти.', close: true }],
     },
   },
+
+  captive_blacksmith: {
+    start: {
+      id: 'start',
+      speaker: 'Пленный кузнец',
+      text: 'Хвала железу… Наконец-то не гоблин! Эти твари держат меня в самом сердце логова. Прикончи охрану поблизости и отопри железную клетку [E] — тогда я вырвусь к наковальне у входа и выкую тебе добротное снаряжение из трофеев.',
+      choices: [{ id: 'leave', text: 'Скоро освобожу.', close: true }],
+    },
+    rescued: {
+      id: 'rescued',
+      speaker: 'Пленный кузнец',
+      text: 'Ха! Свобода и жар горна — лучшая награда! Благодарю, что вытащил меня из клетки. Наковальня снова поёт: приноси шкуры, когти, руду и прочие трофеи, а я выкую тебе снаряжение покрепче.',
+      choices: [
+        {
+          id: 'open_forge',
+          text: 'Открыть наковальню и выковать снаряжение.',
+          action: 'open_blacksmith_craft',
+          close: true,
+        },
+        { id: 'leave', text: 'Загляну позже.', close: true },
+      ],
+    },
+  },
 };

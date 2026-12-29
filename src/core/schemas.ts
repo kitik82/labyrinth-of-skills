@@ -77,6 +77,15 @@ export const ChroniclesSchema = z.object({
   maxFloorReached: z.number().int().nonnegative(),
   bestFloor1Turns: z.number().int().positive().nullable(),
   bestFloor1Difficulty: z.enum(['normal', 'true']).nullable(),
+  bestFloorTurns: z
+    .record(
+      z.string(),
+      z.object({
+        turns: z.number().int().positive(),
+        difficulty: z.enum(['normal', 'true']),
+      })
+    )
+    .optional(),
   discoveredSkillIds: z.array(z.string()),
   discoveredTitleIds: z.array(z.string()),
   deathLog: z.array(

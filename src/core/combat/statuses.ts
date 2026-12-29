@@ -61,4 +61,10 @@ export const STATUS_LABELS: Record<StatusEffectId, { name: string; color: string
   confusion: { name: 'Замешательство', color: '#5e4b8a' },
   snared: { name: 'Капкан', color: '#e07b47' },
   dying: { name: 'Предсмертие', color: '#eb3b49' },
+  disarmed: { name: 'Обезоружен', color: '#eb3b49' },
+  magic_ward: { name: 'Маг. барьер', color: '#8f7de0', good: true },
+  miasma_choke: { name: 'Удушье миазмов', color: '#7fa846' },
+  frost_slow: { name: 'Обледенение', color: '#7cf0e4' },
+  armor_sunder: { name: 'Расколотая броня', color: '#e07b47' },
+  shield_brace: { name: 'Стена щитов', color: '#a8b0bd', good: true },
 };

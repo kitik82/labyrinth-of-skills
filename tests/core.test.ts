@@ -1,11 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createNewGame, dispatch, fireBowSpecificArrow, getDialogueNodeFiltered } from '../src/core/engine/engine.ts';
+import {
+  applyConfusionToPlayer,
+  applyMagicDamageToPlayer,
+  createNewGame,
+  dispatch,
+  enterFloor,
+  fireBowSpecificArrow,
+  getDialogueNodeFiltered,
+  getOrCreateFloorProgress,
+} from '../src/core/engine/engine.ts';
 import { addItemToInventory } from '../src/core/combat/inventory.ts';
 import { computeDerivedStats, isSkillUnlocked } from '../src/core/combat/stats.ts';
 import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/combat/anatomy.ts';
 import { FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from '../src/content/floors/floor01.ts';
+import { FLOOR2_LANDMARKS } from '../src/content/floors/floor02.ts';
 import { ITEMS } from '../src/content/items.ts';
 import { MONSTERS } from '../src/content/monsters.ts';
 import { SKILLS } from '../src/content/skills.ts';
@@ -1062,5 +1072,291 @@ describe('Core Engine & Locked Design Rules', () => {
     expect(s2.player.titles).not.toContain('clean_hunter');
     expect(s2.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(false);
     expect(s2.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(false);
+  });
+});
+
+describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', () => {
+  it('transitions seamlessly from Floor 1 to Floor 2 preserving player state', () => {
+    const s = createNewGame('true', 201, 1);
+    s.player.gold = 450;
+    s.player.level = 3;
+    s.player.hp = 88;
+    s.player.bossDefeated = true;
+    addItemToInventory(s, 'big_rat_hide', 3);
+    addItemToInventory(s, 'plague_gland', 1);
+    unlockSkill(s, 'block', []);
+    s.player.titles.push('clean_hunter');
+
+    const ok = enterFloor(s, 2, []);
+    expect(ok).toBe(true);
+    expect(s.floor).toBe(2);
+    expect(s.currentSector).toBe('f2_entry_camp');
+    expect(s.player.x).toBe(FLOOR2_LANDMARKS.spawnPos.x);
+    expect(s.player.y).toBe(FLOOR2_LANDMARKS.spawnPos.y);
+    expect(s.player.gold).toBe(450);
+    expect(s.player.level).toBe(3);
+    expect(s.player.hp).toBe(88);
+    expect(s.player.inventory.some((it) => it?.itemId === 'big_rat_hide')).toBe(true);
+    expect(isSkillUnlocked(s.player, 'block')).toBe(true);
+    expect(s.player.titles).toContain('clean_hunter');
+    expect(s.npcs.some((n) => n.id === 'captive_blacksmith')).toBe(true);
+    expect(s.npcs.some((n) => n.id === 'ancient_stele')).toBe(false);
+    expect(s.monsters.some((m) => m.defId === 'goblin_shaman')).toBe(true);
+    expect(s.monsters.some((m) => m.defId === 'goblin_guard')).toBe(true);
+    // Floor 2 has NO ghost NPC
+    expect(s.npcs.every((n) => n.id === 'captive_blacksmith')).toBe(true);
+  });
+
+  it('computes leaderboard floor accurately on Floor 2 death (2) and clear (3)', () => {
+    const s = createNewGame('true', 202, 1);
+    enterFloor(s, 2, []);
+    s.isDead = true;
+    expect(computeReachedFloor(s)).toBe(2);
+    s.isDead = false;
+    s.floorCleared = true;
+    expect(computeReachedFloor(s)).toBe(3);
+  });
+
+  it('allows survival/resistance skills to unlock even when mentalFatigue > 85', () => {
+    const s = createNewGame('true', 203, 1);
+    s.player.mentalFatigue = 95;
+    expect(unlockSkill(s, 'magic_resistance', [])).toBe(true);
+    expect(unlockSkill(s, 'mental_resistance', [])).toBe(true);
+    expect(isSkillUnlocked(s.player, 'magic_resistance')).toBe(true);
+    expect(isSkillUnlocked(s.player, 'mental_resistance')).toBe(true);
+    // Non-survival skill remains blocked at >85 fatigue
+    expect(unlockSkill(s, 'archery', [])).toBe(false);
+  });
+
+  it('uses floor-scoped chest loot (Floor 1 staff_of_flame vs Floor 2 wand_of_random_spirits)', () => {
+    const s2 = createNewGame('true', 204, 1);
+    enterFloor(s2, 2, []);
+    const c = FLOOR2_LANDMARKS.secretChestPos;
+    s2.player.x = c.x + 1;
+    s2.player.y = c.y;
+    dispatch(s2, { type: 'INTERACT', x: c.x, y: c.y });
+    expect(s2.player.inventory.some((it) => it?.itemId === 'wand_of_random_spirits')).toBe(true);
+    expect(s2.player.inventory.some((it) => it?.itemId === 'staff_of_flame')).toBe(false);
+  });
+
+  it('deflection_ready blocks arrows completely and reduces arcane_bolt by 75%', () => {
+    const s = createNewGame('true', 205, 1);
+    s.player.hp = 100;
+    s.player.mp = 20;
+    unlockSkill(s, 'deflection', []);
+    addOrRefreshStatus(s.player.statuses, 'deflection_ready', 2, 1);
+    s.projectiles.push({
+      id: 'p_arrow',
+      kind: 'arrow_regular',
+      x: s.player.x - 1,
+      y: s.player.y,
+      dx: 1,
+      dy: 0,
+      owner: 'enemy',
+      damage: 14,
+      stepsPerTurn: 1,
+      rangeLeft: 4,
+      alive: true,
+    });
+    dispatch(s, { type: 'WAIT' });
+    expect(s.player.hp).toBe(100);
+    expect(hasStatus(s.player.statuses, 'deflection_ready')).toBe(false);
+
+    // arcane_bolt reduction
+    addOrRefreshStatus(s.player.statuses, 'deflection_ready', 2, 1);
+    const dmg = applyMagicDamageToPlayer(s, 20, 'Разряд', [], true);
+    expect(dmg).toBe(5);
+    expect(s.player.hp).toBe(95);
+  });
+
+  it('unlocks deflection in Normal mode via blocking/dodging arrows and heavy hits', () => {
+    const s = createNewGame('normal', 206, 1);
+    enterFloor(s, 2, []);
+    expect(isSkillUnlocked(s.player, 'deflection')).toBe(false);
+    s.player.x = 30;
+    s.player.y = 67;
+    s.currentSector = 'goblin_mines';
+    s.player.telemetry.arrowsBlockedOrDodged = 5;
+    s.player.telemetry.heavyHitsBlocked = 0;
+    s.player.stamina = 40;
+    const gob = s.monsters.find((m) => m.alive && m.role === 'shield')!;
+    gob.x = s.player.x + 1;
+    gob.y = s.player.y;
+    gob.alerted = true;
+    gob.inCombat = true;
+    gob.energy = 120;
+    gob.telegraph = { kind: 'claw_swipe', targetX: s.player.x, targetY: s.player.y, expectedDamage: 14 };
+    dispatch(s, { type: 'BLOCK' });
+    expect(isSkillUnlocked(s.player, 'deflection')).toBe(true);
+  });
+
+  it('enforces miasma hazard unless Breathless is unlocked, and braziers lift dark sector penalty', () => {
+    const s = createNewGame('true', 207, 1);
+    enterFloor(s, 2, []);
+    const mx = 12;
+    const my = 40;
+    s.tiles[my]![mx]!.kind = 'miasma_tile';
+    s.player.x = mx;
+    s.player.y = my;
+    s.currentSector = 'miasma_drift';
+    const stamBefore = s.player.stamina;
+    dispatch(s, { type: 'WAIT' });
+    expect(s.player.stamina).toBeLessThanOrEqual(stamBefore);
+    expect(hasStatus(s.player.statuses, 'miasma_choke')).toBe(true);
+
+    // With Breathless unlocked, miasma stops hurting stamina
+    unlockSkill(s, 'breathless', []);
+    s.player.statuses = [];
+    s.player.stamina = 50;
+    dispatch(s, { type: 'WAIT' });
+    expect(hasStatus(s.player.statuses, 'miasma_choke')).toBe(false);
+
+    // Dark sector penalty vs lit brazier
+    const bx = 20;
+    const by = 40;
+    s.tiles[by]![bx]!.kind = 'brazier_unlit';
+    s.player.x = bx - 1;
+    s.player.y = by;
+    const fovDark = computeDerivedStats(s.player, { inDarkness: true }).fovRadius;
+    const fovLit = computeDerivedStats(s.player, { inDarkness: false }).fovRadius;
+    expect(fovDark).toBeLessThan(fovLit);
+    dispatch(s, { type: 'INTERACT', x: bx, y: by });
+    expect(s.tiles[by]![bx]!.kind).toBe('brazier_lit');
+  });
+
+  it('applies unarmed_grit bonus damage during 2-turn disarmed status', () => {
+    const s = createNewGame('true', 208, 1);
+    s.player.equipment.mainHand = { uid: 'w1', itemId: 'lakiratas_sword', count: 1 };
+    const armedAtk = computeDerivedStats(s.player).attackPower;
+    addOrRefreshStatus(s.player.statuses, 'disarmed', 2, 1);
+    const disarmedNoSkill = computeDerivedStats(s.player).attackPower;
+    expect(disarmedNoSkill).toBeLessThan(armedAtk);
+    unlockSkill(s, 'unarmed_grit', []);
+    const disarmedWithGrit = computeDerivedStats(s.player).attackPower;
+    expect(disarmedWithGrit).toBe(disarmedNoSkill + 4);
+  });
+
+  it('rescues captive Blacksmith after clearing guards and crafts fixed recipes', () => {
+    const s = createNewGame('true', 209, 1);
+    enterFloor(s, 2, []);
+    const cage = FLOOR2_LANDMARKS.cagePos;
+    s.player.x = cage.x;
+    s.player.y = cage.y + 1;
+    // Guards still alive => blocked
+    dispatch(s, { type: 'INTERACT', x: cage.x, y: cage.y });
+    expect(getOrCreateFloorProgress(s.player, 2).blacksmithRescued).toBe(false);
+
+    // Clear nearby guards
+    for (const m of s.monsters) {
+      if (Math.abs(m.x - cage.x) + Math.abs(m.y - cage.y) <= 5) m.alive = false;
+    }
+    dispatch(s, { type: 'INTERACT', x: cage.x, y: cage.y });
+    expect(getOrCreateFloorProgress(s.player, 2).blacksmithRescued).toBe(true);
+    const smith = s.npcs.find((n) => n.id === 'captive_blacksmith')!;
+    expect(smith.x).toBe(FLOOR2_LANDMARKS.blacksmithCampPos.x);
+    expect(smith.y).toBe(FLOOR2_LANDMARKS.blacksmithCampPos.y);
+
+    // Move to camp & craft quiver of paralysis arrows
+    s.player.x = FLOOR2_LANDMARKS.anvilPos.x;
+    s.player.y = FLOOR2_LANDMARKS.anvilPos.y + 1;
+    s.player.gold = 200;
+    addItemToInventory(s, 'plague_gland', 1);
+    dispatch(s, { type: 'CRAFT_RECIPE', recipeId: 'quiver_paralysis' });
+    expect(s.player.gold).toBe(80);
+    expect(s.player.inventory.some((it) => it?.itemId === 'arrow_paralysis' && it.count === 5)).toBe(true);
+  });
+
+  it('handles Altar of Lakiratas spawn, flee curse (seals + 1 HP), and awakened victory sword', () => {
+    // 1. Flee branch
+    const s = createNewGame('true', 210, 1);
+    enterFloor(s, 2, []);
+    const altar = FLOOR2_LANDMARKS.altarPos;
+    s.player.x = altar.x;
+    s.player.y = altar.y + 1;
+    s.currentSector = 'lakiratas_altar';
+    s.player.hp = 100;
+    dispatch(s, { type: 'INTERACT', x: altar.x, y: altar.y });
+    expect(getOrCreateFloorProgress(s.player, 2).altarState).toBe('fake');
+    expect(s.monsters.some((m) => m.defId === 'lakiratas_servant' && m.alive)).toBe(true);
+
+    // Step out of lakiratas_altar sector (x=75 -> x=74 goblin_mines) -> sealed + strictly 1 HP
+    s.player.x = 75;
+    s.player.y = 68;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: -1, dy: 0 });
+    expect(getOrCreateFloorProgress(s.player, 2).altarState).toBe('sealed');
+    expect(s.player.hp).toBe(1);
+    expect(s.isDead).toBe(false);
+    expect(s.monsters.some((m) => m.defId === 'lakiratas_servant' && m.alive)).toBe(false);
+
+    // 2. Awakened victory branch
+    const s2 = createNewGame('true', 211, 1);
+    enterFloor(s2, 2, []);
+    s2.player.x = altar.x;
+    s2.player.y = altar.y + 1;
+    s2.currentSector = 'lakiratas_altar';
+    dispatch(s2, { type: 'INTERACT', x: altar.x, y: altar.y });
+    const serv = s2.monsters.find((m) => m.defId === 'lakiratas_servant' && m.alive)!;
+    serv.awakened = true;
+    serv.phase = 2;
+    serv.hp = 1;
+    s2.player.x = serv.x - 1;
+    s2.player.y = serv.y;
+    addOrRefreshStatus(serv.statuses, 'paralysis', 2, 1);
+    dispatch(s2, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(getOrCreateFloorProgress(s2.player, 2).altarState).toBe('cleared');
+    expect(s2.player.titles).toContain('lakiratas_favored');
+    expect(s2.player.inventory.some((it) => it?.itemId === 'lakiratas_sword')).toBe(true);
+  });
+
+  it('activates wand_of_random_spirits via USE_WEAPON_SKILL without consuming the 3 active skill slots', () => {
+    const s = createNewGame('true', 212, 1);
+    enterFloor(s, 2, []);
+    s.player.equipment.mainHand = { uid: 'wand1', itemId: 'wand_of_random_spirits', count: 1 };
+    s.player.mp = 40;
+    s.player.equippedActiveSkills = [null, null, null];
+    const gob = s.monsters.find((m) => m.alive && m.role === 'skirmisher')!;
+    gob.x = s.player.x + 2;
+    gob.y = s.player.y;
+
+    const seenEffects = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      s.player.mp = 40;
+      if (s.player.skills.random_spirit_attack) s.player.skills.random_spirit_attack.cooldown = 0;
+      s.projectiles = [];
+      dispatch(s, { type: 'USE_WEAPON_SKILL', targetX: gob.x, targetY: gob.y });
+      const pr = s.projectiles.find((p) => p.kind === 'spirit_shard');
+      if (pr?.spiritEffect) seenEffects.add(pr.spiritEffect);
+      // Wait for next turn not needed since we clear CD; just ensure 3 slots stayed untouched
+      expect(s.player.equippedActiveSkills).toEqual([null, null, null]);
+    }
+    expect(seenEffects.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it('advances magic_resistance & mental_resistance in active combat and unlocks Floor 3 stairs on Shaman kill', () => {
+    const s = createNewGame('true', 213, 1);
+    enterFloor(s, 2, []);
+    s.player.hp = 200;
+    for (let i = 0; i < 4; i++) applyMagicDamageToPlayer(s, 6, 'Тест чар', [], true);
+    expect(isSkillUnlocked(s.player, 'magic_resistance')).toBe(true);
+    for (let i = 0; i < 3; i++) applyConfusionToPlayer(s, 99, 'Тест рун', [], true);
+    expect(isSkillUnlocked(s.player, 'mental_resistance')).toBe(true);
+
+    // Shaman kill unlocks Floor 3 exit stairs & triggers victory
+    const shaman = s.monsters.find((m) => m.defId === 'goblin_shaman')!;
+    s.player.x = shaman.x - 1;
+    s.player.y = shaman.y;
+    s.currentSector = 'f2_boss_sanctum';
+    shaman.hp = 1;
+    addOrRefreshStatus(shaman.statuses, 'paralysis', 2, 1);
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(getOrCreateFloorProgress(s.player, 2).bossDefeated).toBe(true);
+    expect(s.player.titles).toContain('goblin_breaker');
+
+    const st = FLOOR2_LANDMARKS.stairsDownPos;
+    s.player.x = st.x - 1;
+    s.player.y = st.y;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.floorCleared).toBe(true);
+    expect(computeReachedFloor(s)).toBe(3);
   });
 });

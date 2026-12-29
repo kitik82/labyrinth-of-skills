@@ -82,7 +82,7 @@ interface GameStore {
   lastEvents: GameEvent[];
   versionTick: number;
   muted: boolean;
-  targetingMode: { kind: 'fireball' | 'bow' | 'throw'; slotIndex?: number } | null;
+  targetingMode: { kind: 'fireball' | 'bow' | 'throw' | 'weapon_skill'; slotIndex?: number; skillId?: string } | null;
 
   hydrate: () => Promise<void>;
   refreshLeaderboard: () => Promise<void>;

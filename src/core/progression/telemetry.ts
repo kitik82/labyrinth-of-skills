@@ -26,5 +26,11 @@ export function createInitialTelemetry(): ActionTelemetry {
     strActions: 0,
     agiActions: 0,
     intActions: 0,
+    arrowsBlockedOrDodged: 0,
+    heavyHitsBlocked: 0,
+    magicHitsEndured: 0,
+    mentalChecksEndured: 0,
+    goblinsKilled: 0,
+    braziersLit: 0,
   };
 }

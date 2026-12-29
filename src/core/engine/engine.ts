@@ -1,9 +1,10 @@
 import { COMMUNITY_GUIDES } from '../../content/community.ts';
 import { DIFFICULTIES } from '../../content/difficulty.ts';
-import { buildFloor1, FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from '../../content/floors/floor01.ts';
+import { getFloorDef, hasFloor } from '../../content/floors/index.ts';
 import { ITEMS } from '../../content/items.ts';
 import { MONSTERS } from '../../content/monsters.ts';
 import { DIALOGUES } from '../../content/npcs.ts';
+import { BLACKSMITH_RECIPES } from '../../content/recipes.ts';
 import { SKILLS } from '../../content/skills.ts';
 import type {
   BodyZone,
@@ -19,6 +20,7 @@ import type {
 } from '../types/index.ts';
 import { normalizeAppearance } from '../narrative/chronicles.ts';
 import { pickNextRatTarget } from '../ai/ratAI.ts';
+import { pickNextGoblinTarget } from '../ai/goblinAI.ts';
 import {
   BODY_ZONE_LABELS,
   BODY_ZONES,
@@ -43,8 +45,11 @@ import {
   countItemInInventory,
   findHighestQualityHide,
   getActiveWeapon,
+  getActiveWeaponSkillId,
+  getPlayerMagicResistPct,
   getPlayerSectorLabel,
   hasEquippedItem,
+  isNearLitBrazier,
   isSkillUnlocked,
 } from '../combat/stats.ts';
 import { addOrRefreshStatus, hasStatus, removeStatus, tickStatuses } from '../combat/statuses.ts';
@@ -68,13 +73,75 @@ import { recomputeFov } from '../world/fov.ts';
 import { chebyshev, getMonsterAt, getNpcAt, getTile, inBounds, isSafeZoneSector, isWalkable, manhattan } from '../world/grid.ts';
 import { normalizeDir, traceLine } from '../world/trajectory.ts';
 
+export function getOrCreateFloorProgress(player: GameState['player'], floor: number) {
+  if (!player.floorProgress) player.floorProgress = {};
+  if (!player.floorProgress[floor]) {
+    player.floorProgress[floor] = {
+      bossDefeated: floor === 1 ? player.bossDefeated : false,
+      bossArenaEntered: floor === 1 ? Boolean(player.bossArenaEntered) : false,
+      bossArenaLeft: floor === 1 ? Boolean(player.bossArenaLeft) : false,
+      bossScorchTier: floor === 1 ? player.bossScorchTier : undefined,
+      altarState: floor === 2 ? 'idle' : undefined,
+      blacksmithRescued: false,
+      secretPuzzleSolved: false,
+      secretPlatesPressed: [],
+      sustainedCombatStreak: 0,
+      thresholdRescueUsed: false,
+    };
+  }
+  return player.floorProgress[floor]!;
+}
+
+export function enterFloor(state: GameState, floorNumber: number, events: GameEvent[]): boolean {
+  const floorDef = getFloorDef(floorNumber);
+  if (!floorDef) return false;
+  const built = floorDef.build(state.difficulty);
+
+  state.floor = floorNumber;
+  state.width = floorDef.width;
+  state.height = floorDef.height;
+  state.tiles = built.tiles;
+  state.lights = built.lights;
+  state.monsters = built.monsters;
+  state.npcs = built.npcs;
+  state.projectiles = [];
+  state.lootDrops = [];
+  state.trapCorridor = {
+    disabled: false,
+    arrowCountFired: 0,
+    zoneCooldowns: {},
+  };
+  state.activeDialogue = null;
+  state.activeShopNpcId = null;
+  state.activeCraftOpen = false;
+  state.floorCleared = false;
+  state.currentSector = floorDef.entrySector;
+
+  state.player.x = floorDef.spawnPos.x;
+  state.player.y = floorDef.spawnPos.y;
+  state.player.facingX = 1;
+  state.player.facingY = 0;
+  if (floorNumber >= 2) {
+    state.player.floor2Reached = true;
+  }
+  getOrCreateFloorProgress(state.player, floorNumber);
+  recomputeFov(state, state.player.x, state.player.y, computeDerivedStats(state.player).fovRadius);
+
+  const msg = `[ ЭТАЖ ${floorNumber}: ${floorDef.name} ]`;
+  appendLog(state, 'system', msg);
+  pushToast(state, msg, 'gold');
+  events.push({ type: 'SFX', sfx: 'levelup' });
+  return true;
+}
+
 export function createNewGame(
   difficulty: DifficultyId,
   seed = 20200101,
   attemptNumber = 1,
   appearance?: CharacterAppearance
 ): GameState {
-  const { tiles, lights, monsters, npcs } = buildFloor1(difficulty);
+  const floorDef = getFloorDef(1)!;
+  const { tiles, lights, monsters, npcs } = floorDef.build(difficulty);
   const diff = DIFFICULTIES[difficulty];
   const heroAppearance: CharacterAppearance = normalizeAppearance(appearance);
 
@@ -84,15 +151,15 @@ export function createNewGame(
     seed,
     rngState: createRngState(seed),
     floor: 1,
-    width: FLOOR1_WIDTH,
-    height: FLOOR1_HEIGHT,
+    width: floorDef.width,
+    height: floorDef.height,
     tiles,
     lights,
     player: {
       name: heroAppearance.name,
       appearance: heroAppearance,
-      x: FLOOR1_LANDMARKS.villageSpawn.x,
-      y: FLOOR1_LANDMARKS.villageSpawn.y,
+      x: floorDef.spawnPos.x,
+      y: floorDef.spawnPos.y,
       facingX: 1,
       facingY: 0,
       level: 1,
@@ -156,6 +223,9 @@ export function createNewGame(
       ainsharArrived: false,
       ainsharTrialActive: false,
       bossDefeated: false,
+      floorProgress: {
+        1: { bossDefeated: false, bossArenaEntered: false, bossArenaLeft: false },
+      },
       floor2Reached: false,
       dwarfFinalMet: false,
       dwarfInitialReturned: false,
@@ -232,6 +302,129 @@ export function createNewGame(
   }
   syncCommunityUnlocks(state);
   return state;
+}
+
+function isPlayerInDarkness(state: GameState): boolean {
+  const floorDef = getFloorDef(state.floor);
+  if (!floorDef || !floorDef.darkSectors.includes(state.currentSector)) return false;
+  return !isNearLitBrazier(state, state.player.x, state.player.y, 5);
+}
+
+function getSustainedStacks(state: GameState): number {
+  const streak = getOrCreateFloorProgress(state.player, state.floor).sustainedCombatStreak ?? 0;
+  return Math.min(3, Math.floor(streak / 5));
+}
+
+function getPlayerDerived(state: GameState) {
+  return computeDerivedStats(state.player, {
+    inDarkness: isPlayerInDarkness(state),
+    sustainedStacks: getSustainedStacks(state),
+  });
+}
+
+function tryThresholdOfDeathRescue(state: GameState, events: GameEvent[]): boolean {
+  const p = state.player;
+  if (!isSkillUnlocked(p, 'threshold_of_death')) return false;
+  const fp = getOrCreateFloorProgress(p, state.floor);
+  if (fp.thresholdRescueUsed) return false;
+  fp.thresholdRescueUsed = true;
+  p.hp = 1;
+  appendLog(state, 'skill', '[ НА ПОРОГЕ СМЕРТИ! ] Смертельный удар оставляет вас на 1 HP (1 раз за этаж)!');
+  pushToast(state, '[ ПОРОГ СМЕРТИ: 1 HP ]', 'gold');
+  events.push({ type: 'ENDURANCE', x: p.x, y: p.y, text: '1 HP!', sfx: 'skill' });
+  return true;
+}
+
+export function applyMagicDamageToPlayer(
+  state: GameState,
+  rawDmg: number,
+  sourceLabel: string,
+  events: GameEvent[],
+  inActiveCombat = true
+): number {
+  const p = state.player;
+  if (hasStatus(p.statuses, 'endurance_invuln')) {
+    appendLog(state, 'skill', `[ Стойкость ] ${sourceLabel} полностью поглощён!`);
+    events.push({ type: 'BLOCK', x: p.x, y: p.y, text: '0 (СТОЙКОСТЬ)', sfx: 'shield_clang' });
+    return 0;
+  }
+
+  let dmg = rawDmg;
+  if (hasStatus(p.statuses, 'deflection_ready')) {
+    removeStatus(p.statuses, 'deflection_ready');
+    dmg = Math.max(1, Math.round(dmg * 0.25));
+    addMastery(state, 'deflection', 15, events);
+    appendLog(state, 'skill', `[ ОТКЛОНЕНИЕ! ] ${sourceLabel} рассеян на 75% (получено ${dmg} урона)!`);
+    pushToast(state, '[ РАЗРЯД ОТКЛОНЁН ]', 'cyan');
+    events.push({ type: 'DEFLECT', x: p.x, y: p.y, text: 'ОТКЛОНЕНО', sfx: 'shield_clang' });
+  } else if (hasStatus(p.statuses, 'active_block')) {
+    dmg = Math.max(1, Math.round(dmg * 0.65));
+    events.push({ type: 'BLOCK', x: p.x, y: p.y, text: 'БЛОК', sfx: 'shield_clang' });
+  }
+
+  const mResist = getPlayerMagicResistPct(p);
+  if (mResist > 0) {
+    dmg = Math.max(1, Math.round(dmg * (1 - mResist / 100)));
+  }
+
+  if (inActiveCombat) {
+    p.telemetry.magicHitsEndured = (p.telemetry.magicHitsEndured ?? 0) + 1;
+    advanceSkillProgress(state, 'magic_resistance', 1, events);
+    if (isSkillUnlocked(p, 'magic_resistance')) addMastery(state, 'magic_resistance', 5, events);
+  }
+
+  if (dmg >= p.hp && isSkillUnlocked(p, 'endurance') && p.enduranceCooldown <= 0) {
+    p.hp = 1;
+    p.enduranceCooldown = SKILLS.endurance!.cooldownTurns;
+    addOrRefreshStatus(p.statuses, 'endurance_invuln', 2, 1);
+    appendLog(state, 'skill', '[ СТОЙКОСТЬ! ] Смертельный удар чарами пережит на 1 HP!');
+    events.push({ type: 'ENDURANCE', x: p.x, y: p.y, text: 'СТОЙКОСТЬ!', sfx: 'skill' });
+    return 0;
+  }
+
+  if (dmg >= p.hp && tryThresholdOfDeathRescue(state, events)) {
+    return 0;
+  }
+
+  p.hp = Math.max(0, p.hp - dmg);
+  events.push({ type: 'DAMAGE', entityId: 'player', x: p.x, y: p.y, amount: dmg, sfx: 'arcane_cast' });
+  appendLog(state, 'damage', `${sourceLabel} поражает вас на ${dmg} маг. урона!${mResist > 0 ? ` (сопр. ${mResist}%)` : ''}`);
+  if (p.hp <= 0) {
+    killPlayer(state, `Сражён чарами (${sourceLabel})`, events);
+  }
+  return dmg;
+}
+
+export function applyConfusionToPlayer(
+  state: GameState,
+  dc: number,
+  reason: string,
+  events: GameEvent[],
+  inActiveCombat = true
+): boolean {
+  const p = state.player;
+  if (inActiveCombat) {
+    advanceSkillProgress(state, 'mental_resistance', 1, events);
+  }
+  const passed = performMentalCheck(state, dc, reason, events);
+  if (passed) {
+    if (isSkillUnlocked(p, 'mental_resistance')) addMastery(state, 'mental_resistance', 8, events);
+    return false;
+  }
+  const turns = isSkillUnlocked(p, 'mental_resistance') ? 2 : 4;
+  addOrRefreshStatus(p.statuses, 'confusion', turns, 1);
+  appendLog(state, 'danger', `[ Замешательство (${turns} х.) ] Разум сбит: точность снижена!`);
+  return true;
+}
+
+function tryUnlockNormalDeflection(state: GameState, events: GameEvent[]): void {
+  const p = state.player;
+  if (isSkillUnlocked(p, 'deflection')) return;
+  const total = (p.telemetry.arrowsBlockedOrDodged ?? 0) + (p.telemetry.heavyHitsBlocked ?? 0);
+  if (total >= 6) {
+    unlockSkill(state, 'deflection', events, 1);
+    appendLog(state, 'skill', '[ Рефлекс отточен! ] Отразив серию стрел и тяжёлых ударов, вы постигли «Отклонение»!');
+  }
 }
 
 function killPlayer(state: GameState, cause: string, events: GameEvent[]): void {
@@ -361,10 +554,55 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
     grantExp(state, Math.round(def.expReward * expMult), events);
   }
 
+  // Monster kill telemetry (Floor 2 goblins count toward goblin_breaker tracking)
+  if (!mon.isDummy && !mon.isNpcSpar && mon.defId.startsWith('goblin_')) {
+    p.telemetry.goblinsKilled = (p.telemetry.goblinsKilled ?? 0) + 1;
+  }
+
+  // Lakiratas Servant Victory!
+  if (mon.defId === 'lakiratas_servant') {
+    const fp2 = getOrCreateFloorProgress(p, 2);
+    fp2.altarState = 'cleared';
+    if (mon.awakened) {
+      grantTitle(state, 'lakiratas_favored', events);
+      p.baseStrength += 1;
+      appendLog(
+        state,
+        'system',
+        '[ АЛТАРЬ ЛАКИРАТАСА ПОКОРЁН! ] Пробуждённый Слуга пал в честном бою! Вы получили титул «Избранник Лакиратаса» и СИЛ +1!'
+      );
+      pushToast(state, '[ МЕЧ ЛАКИРАТАСА ПОЛУЧЕН! ]', 'gold');
+    } else {
+      appendLog(
+        state,
+        'system',
+        '[ Слуга Лакиратаса повержен до пробуждения. Алтарь утих. ]'
+      );
+      pushToast(state, '[ АЛТАРЬ ОЧИЩЕН ]', 'gold');
+    }
+    events.push({ type: 'SFX', sfx: 'altar_pulse' });
+  }
+
   // Boss victory rewards!
-  if (mon.isBoss) {
+  if (mon.isBoss && mon.defId === 'goblin_shaman') {
+    const fp2 = getOrCreateFloorProgress(p, 2);
+    fp2.bossDefeated = true;
+    fp2.bossScorchTier = bossTier;
+    addItemToInventory(state, 'random_stat_potion', 1);
+    grantTitle(state, 'goblin_breaker', events);
+    appendLog(
+      state,
+      'system',
+      '[ БОСС 2-ГО ЭТАЖА ПОВЕРЖЕН! ] Гоблин с посохом пал! Путь к лестнице на 3-й этаж открыт.'
+    );
+    pushToast(state, '[ ШАМАН ПОВЕРЖЕН! ]', 'gold');
+    events.push({ type: 'SFX', sfx: 'levelup' });
+  } else if (mon.isBoss) {
     p.bossDefeated = true;
     p.bossScorchTier = bossTier;
+    const fp1 = getOrCreateFloorProgress(p, 1);
+    fp1.bossDefeated = true;
+    fp1.bossScorchTier = bossTier;
     const diff = DIFFICULTIES[state.difficulty];
     if (bossRewardTier === 'clean') {
       addItemToInventory(state, 'random_stat_potion', 1);
@@ -410,10 +648,11 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
       appendLog(state, 'info', 'Оставшиеся крысы в ужасе скрываются в трещинах свода.');
     }
     // Move Dwarf to Floor 2 stairs transition
+    const dwarfPos = getFloorDef(state.floor)?.landmarks.floor2DwarfPos;
     const dwarf = state.npcs.find((n) => n.id === 'lost_king_dwarf');
-    if (dwarf) {
-      dwarf.x = FLOOR1_LANDMARKS.floor2DwarfPos.x;
-      dwarf.y = FLOOR1_LANDMARKS.floor2DwarfPos.y;
+    if (dwarf && dwarfPos) {
+      dwarf.x = dwarfPos.x;
+      dwarf.y = dwarfPos.y;
       dwarf.flags.floor2Moved = true;
     }
     syncCommunityUnlocks(state);
@@ -438,7 +677,20 @@ function applyDamageToMonster(
   if (hasStatus(mon.statuses, 'off_balance')) {
     dmg = Math.round(dmg * 1.5);
   }
-  dmg = Math.max(1, dmg - (options.isFire ? 0 : def.defense));
+  const activeWep = getActiveWeapon(state.player);
+  const armorPierce =
+    !options.isFire && activeWep && !hasStatus(state.player.statuses, 'disarmed')
+      ? ITEMS[activeWep.itemId]?.armorPierce ?? 0
+      : 0;
+  const effectiveDef = Math.max(
+    0,
+    def.defense - (hasStatus(mon.statuses, 'armor_sunder') ? 3 : 0) - armorPierce
+  );
+  if (options.isFire && mon.bombWardActive && options.fireSource === 'bomb') {
+    dmg = Math.max(1, Math.round(dmg * 0.5));
+    appendLog(state, 'danger', `${mon.name}: магический барьер поглощает половину урона бомбы!`);
+  }
+  dmg = Math.max(1, dmg - (options.isFire ? 0 : effectiveDef));
 
   if (options.isFire) {
     mon.hitByFireOrBomb = true;
@@ -553,20 +805,35 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
     }
   }
 
+  const isHeavyCrimson = tg.kind === 'crimson_cleave' || tg.kind === 'disarm_sweep';
+
   // Active Block stance!
   let blockScale = 1.0;
   if (hasStatus(p.statuses, 'active_block')) {
     wasBlocked = true;
-    const isTowerShield = p.equipment.offHand?.itemId === 'heavy_tower_shield';
-    const hasShield = isTowerShield || p.equipment.offHand?.itemId === 'wooden_shield';
-    const reduction = hasShield ? 0.65 : 0.4;
-    blockScale = isTowerShield ? 0.35 : hasShield ? 0.5 : 0.65;
+    const offDef = p.equipment.offHand ? ITEMS[p.equipment.offHand.itemId] : null;
+    const isTowerShield = p.equipment.offHand?.itemId === 'heavy_tower_shield' || p.equipment.offHand?.itemId === 'mine_shield';
+    const hasShield = isTowerShield || offDef?.category === 'shield';
+    let reduction = hasShield ? 0.65 : 0.4;
+    if (hasShield && isSkillUnlocked(p, 'shieldmanship')) {
+      reduction = Math.min(0.85, reduction + 0.16);
+    }
+    if (isHeavyCrimson) {
+      reduction = Math.min(0.45, reduction);
+    }
+    blockScale = isHeavyCrimson ? 0.65 : isTowerShield ? 0.32 : hasShield ? 0.48 : 0.65;
     const isLethalThreat = incoming >= p.hp && !tg.nonLethal;
+    const isHeavy = incoming >= 12 || mon.isBoss || Boolean(mon.role);
 
     incoming = Math.max(0, Math.round(incoming * (1 - reduction)));
     p.telemetry.blocksSucceeded += 1;
+    if (isHeavy) {
+      p.telemetry.heavyHitsBlocked = (p.telemetry.heavyHitsBlocked ?? 0) + 1;
+      tryUnlockNormalDeflection(state, events);
+    }
     p.telemetry.strActions += 2;
     advanceSkillProgress(state, 'block', 1, events);
+    if (hasShield) advanceSkillProgress(state, 'shieldmanship', 1, events);
     events.push({ type: 'BLOCK', x: p.x, y: p.y, text: 'БЛОК!', sfx: 'shield_clang' });
     events.push({ type: 'BLOCK_IMPACT', x: p.x, y: p.y, sfx: 'shield_clang' });
 
@@ -589,7 +856,8 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
 
   // Passive Defense & Block threshold
   const blockThreshold = isSkillUnlocked(p, 'block') ? 1 + Math.floor((p.skills.block?.mastery ?? 0) / 35) : 0;
-  let dmg = Math.max(0, incoming - Math.round(derived.defense * 0.55));
+  const defScale = isHeavyCrimson ? 0.2 : 0.55;
+  let dmg = Math.max(0, incoming - Math.round(derived.defense * defScale));
   if (blockThreshold > 0 && dmg <= blockThreshold && dmg > 0) {
     appendLog(state, 'skill', `[ Блок ] Слабый удар (${dmg}) полностью поглощён!`);
     events.push({ type: 'BLOCK_IMPACT', x: p.x, y: p.y, sfx: 'shield_clang' });
@@ -613,6 +881,11 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
     appendLog(state, 'skill', '[ СТОЙКОСТЬ! ] Смертельный удар полностью обнулён! (1 HP, неуязвимость на 1 ход)');
     pushToast(state, '[ СТОЙКОСТЬ СРАБОТАЛА! ]', 'gold');
     events.push({ type: 'ENDURANCE', x: p.x, y: p.y, text: 'СТОЙКОСТЬ!', sfx: 'skill' });
+    return;
+  }
+
+  // Threshold of Death once-per-floor rescue!
+  if (dmg >= p.hp && tryThresholdOfDeathRescue(state, events)) {
     return;
   }
 
@@ -801,7 +1074,7 @@ function fireArrowWave(state: GameState, zone: number, events: GameEvent[]): voi
 
 function resolveProjectiles(state: GameState, events: GameEvent[]): void {
   const p = state.player;
-  const derived = computeDerivedStats(p);
+  const derived = getPlayerDerived(state);
 
   for (let i = state.projectiles.length - 1; i >= 0; i--) {
     const pr = state.projectiles[i]!;
@@ -836,8 +1109,27 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
       pr.x = nx;
       pr.y = ny;
 
-      // Player hits arrow
+      // Player hits arrow or spell projectile
       if (pr.owner !== 'player' && pr.x === p.x && pr.y === p.y) {
+        if (pr.kind === 'arcane_bolt') {
+          applyMagicDamageToPlayer(state, pr.damage, 'Магический разряд', events, true);
+          pr.alive = false;
+          if (state.isDead) return;
+          break;
+        }
+
+        if (hasStatus(p.statuses, 'deflection_ready') && pr.kind !== 'fireball') {
+          p.telemetry.arrowsCaughtOrDodged += 1;
+          p.telemetry.arrowsBlockedOrDodged = (p.telemetry.arrowsBlockedOrDodged ?? 0) + 1;
+          removeStatus(p.statuses, 'deflection_ready');
+          addMastery(state, 'deflection', 12, events);
+          appendLog(state, 'skill', '[ ОТКЛОНЕНИЕ! ] Вы отбиваете летящую стрелу в сторону без урона!');
+          pushToast(state, '[ СТРЕЛА ОТКЛОНЕНА ]', 'cyan');
+          events.push({ type: 'DEFLECT', x: p.x, y: p.y, text: 'ОТКЛОНЕНО', sfx: 'deflect' });
+          pr.alive = false;
+          break;
+        }
+
         const canCatch =
           derived.agility >= 12 ||
           isSkillUnlocked(p, 'block') ||
@@ -845,7 +1137,7 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
           hasStatus(p.statuses, 'active_block');
         const catchChance = Math.min(0.45, 0.14 + (derived.agility - 10) * 0.025 + (hasStatus(p.statuses, 'active_block') ? 0.28 : 0));
 
-        if (pr.kind !== 'fireball' && canCatch && rngChance(state.rngState, catchChance)) {
+        if (pr.kind !== 'fireball' && pr.kind !== 'spirit_shard' && canCatch && rngChance(state.rngState, catchChance)) {
           const itemId =
             pr.kind === 'arrow_paralysis'
               ? 'arrow_paralysis'
@@ -854,6 +1146,8 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
                 : 'arrow_regular';
           addItemToInventory(state, itemId, 1);
           p.telemetry.arrowsCaughtOrDodged += 1;
+          p.telemetry.arrowsBlockedOrDodged = (p.telemetry.arrowsBlockedOrDodged ?? 0) + 1;
+          tryUnlockNormalDeflection(state, events);
           p.telemetry.agiActions += 1;
           advanceSkillProgress(state, 'enhanced_sensation', 1, events);
           appendLog(state, 'skill', `Вы на лету перехватываете стрелу (${ITEMS[itemId]?.name})!`);
@@ -864,7 +1158,11 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
 
         // Hit by arrow!
         let dmg = Math.max(1, pr.damage - Math.round(derived.defense * 0.4));
-        if (hasStatus(p.statuses, 'active_block')) dmg = Math.max(1, Math.round(dmg * 0.45));
+        if (hasStatus(p.statuses, 'active_block')) {
+          dmg = Math.max(1, Math.round(dmg * 0.45));
+          p.telemetry.arrowsBlockedOrDodged = (p.telemetry.arrowsBlockedOrDodged ?? 0) + 1;
+          tryUnlockNormalDeflection(state, events);
+        }
         if (hasStatus(p.statuses, 'endurance_invuln')) dmg = 0;
 
         if (dmg >= p.hp && isSkillUnlocked(p, 'endurance') && p.enduranceCooldown <= 0) {
@@ -905,6 +1203,8 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
       if (mon && (pr.owner === 'player' || pr.owner === 'trap')) {
         if (pr.kind === 'fireball') {
           detonateFire(state, pr.x, pr.y, pr.damage, events, 'staff');
+        } else if (pr.kind === 'spirit_shard') {
+          resolveSpiritHit(state, mon, pr, events);
         } else {
           applyDamageToMonster(state, mon, pr.damage, {
             events,
@@ -941,6 +1241,68 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
       events.push({ type: 'PROJECTILE_STEP', x: pr.x, y: pr.y, text: pr.kind });
     } else {
       state.projectiles.splice(i, 1);
+    }
+  }
+}
+
+function resolveSpiritHit(
+  state: GameState,
+  mon: MonsterEntity,
+  pr: ProjectileEntity,
+  events: GameEvent[]
+): void {
+  const p = state.player;
+  const eff = pr.spiritEffect ?? 'frost';
+  if (eff === 'frost') {
+    applyDamageToMonster(state, mon, pr.damage, { events, isFire: true, fireSource: 'staff', label: 'Морозный осколок' });
+    if (mon.alive) {
+      addOrRefreshStatus(mon.statuses, 'frost_slow', 2, 1);
+      appendLog(state, 'skill', `[ Морозный осколок ] ${mon.name} скован инеем (2 х.)!`);
+    }
+  } else if (eff === 'drain') {
+    const before = mon.hp;
+    applyDamageToMonster(state, mon, pr.damage, { events, isFire: true, fireSource: 'staff', label: 'Вытягивание души' });
+    const dealt = Math.max(1, before - Math.max(0, mon.hp));
+    const heal = Math.max(1, Math.round(dealt * 0.5));
+    const derived = getPlayerDerived(state);
+    p.hp = Math.min(derived.maxHp, p.hp + heal);
+    appendLog(state, 'skill', `[ Вытягивание души ] +${heal} HP возвращено из ${mon.name}!`);
+    events.push({ type: 'HEAL', x: p.x, y: p.y, amount: heal, text: `+${heal} HP`, sfx: 'spirit_burst' });
+  } else if (eff === 'gust') {
+    applyDamageToMonster(state, mon, Math.max(4, Math.round(pr.damage * 0.65)), { events, isFire: true, fireSource: 'staff', label: 'Толчок вихрем' });
+    if (mon.alive) {
+      let pushed = 0;
+      let slammed = false;
+      for (let k = 0; k < 2; k++) {
+        const nx = mon.x + pr.dx;
+        const ny = mon.y + pr.dy;
+        const nt = getTile(state, nx, ny);
+        if (!nt || !nt.walkable || getMonsterAt(state, nx, ny) || (nx === p.x && ny === p.y)) {
+          slammed = true;
+          break;
+        }
+        mon.x = nx;
+        mon.y = ny;
+        pushed++;
+      }
+      if (slammed) {
+        applyDamageToMonster(state, mon, 6, { events, isClean: true, label: 'Удар вихря о преграду' });
+        addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
+      }
+      appendLog(state, 'skill', `[ Толчок вихрем ] ${mon.name} отброшен на ${pushed} кл.${slammed ? ' (+6 урона о стену!)' : ''}`);
+    }
+  } else if (eff === 'sunder') {
+    applyDamageToMonster(state, mon, pr.damage, { events, isFire: true, fireSource: 'staff', label: 'Искры пробития' });
+    if (mon.alive) {
+      addOrRefreshStatus(mon.statuses, 'armor_sunder', 3, 1);
+      appendLog(state, 'skill', `[ Искры пробития ] Броня ${mon.name} расколота (-3 ЗАЩ на 3 х.)!`);
+    }
+  } else {
+    mon.telegraph = null;
+    applyDamageToMonster(state, mon, Math.max(6, pr.damage - 3), { events, isFire: true, fireSource: 'staff', label: 'Дуга помех' });
+    if (mon.alive) {
+      addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
+      appendLog(state, 'skill', `[ Дуга помех ] Замысел ${mon.name} прерван, цель теряет баланс!`);
     }
   }
 }
@@ -1082,6 +1444,35 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
     }
   }
 
+  // Sustained Combat active streak (true mode only rewards the skill, safe tracking on all floors)
+  const fp = getOrCreateFloorProgress(p, state.floor);
+  const inActiveFight = state.monsters.some((m) => m.alive && !m.isDummy && !m.isNpcSpar && m.alerted && manhattan(m.x, m.y, p.x, p.y) <= 7);
+  if (inActiveFight) {
+    fp.sustainedCombatStreak = (fp.sustainedCombatStreak ?? 0) + 1;
+    if (DIFFICULTIES[state.difficulty].allowSupremeSoloRewards && fp.sustainedCombatStreak >= 10) {
+      advanceSkillProgress(state, 'sustained_combat', 1, events);
+    }
+  } else {
+    fp.sustainedCombatStreak = 0;
+  }
+
+  // Miasma tile hazard (blocked by Breathless!)
+  const standingTile = getTile(state, p.x, p.y);
+  if (standingTile?.kind === 'miasma_tile') {
+    if (isSkillUnlocked(p, 'breathless') || hasStatus(p.statuses, 'breathless')) {
+      // Breathless neutralizes miasma fumes cleanly
+    } else {
+      const resist = isSkillUnlocked(p, 'disease_resistance') ? 0.5 : 1.0;
+      const stamDrain = Math.max(2, Math.round(6 * resist));
+      p.stamina = Math.max(0, p.stamina - stamDrain);
+      addOrRefreshStatus(p.statuses, 'miasma_choke', 2, 1);
+      if (state.turn % 3 === 0) {
+        addOrRefreshStatus(p.statuses, 'poison', 2, 1);
+        appendLog(state, 'danger', 'Ядовитые миазмы обжигают лёгкие! (-СТ, [Яд] на 2 х.)');
+      }
+    }
+  }
+
   // High pain endurance tracking
   if (p.pain >= 70 && !isSafeZoneSector(state.currentSector)) {
     p.telemetry.highPainTurnsEndured += 1;
@@ -1146,7 +1537,15 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
       const hadTelegraph = mon.telegraph !== null;
       mon.energy -= cost;
       guard++;
-      pickNextRatTarget(state, mon, events, (m) => resolveMonsterAttack(state, m, events));
+      if (mon.role) {
+        pickNextGoblinTarget(state, mon, events, {
+          resolveMonsterAttack: (m) => resolveMonsterAttack(state, m, events),
+          applyMagicDamage: (rawDmg, label, inCombat) => applyMagicDamageToPlayer(state, rawDmg, label, events, inCombat),
+          applyConfusion: (dc, reason, inCombat) => applyConfusionToPlayer(state, dc, reason, events, inCombat),
+        });
+      } else {
+        pickNextRatTarget(state, mon, events, (m) => resolveMonsterAttack(state, m, events));
+      }
       // Guarantee the player always gets a turn to react to a newly queued telegraph!
       if (!hadTelegraph && mon.telegraph !== null) break;
     }
@@ -1192,8 +1591,8 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
   if (tile) {
     state.currentSector = tile.sector;
 
-    // Boss arena commitment check: leaving after entering (before boss dies) cuts the full victory reward
-    if (!p.bossDefeated) {
+    // Floor 1 Boss arena commitment check
+    if (state.floor === 1 && !p.bossDefeated) {
       if (tile.sector === 'boss_arena' && !p.bossArenaEntered) {
         p.bossArenaEntered = true;
         appendLog(state, 'danger', 'Вы вошли в зал Гигантской крысы. Если покинете его до победы, полная награда будет снижена.');
@@ -1203,9 +1602,80 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
       }
     }
 
-    // Pressure plate trigger!
+    // Floor 2 Boss sanctum commitment check
+    if (state.floor === 2) {
+      const fp2 = getOrCreateFloorProgress(p, 2);
+      if (!fp2.bossDefeated) {
+        if (tile.sector === 'f2_boss_sanctum' && !fp2.bossArenaEntered) {
+          fp2.bossArenaEntered = true;
+          appendLog(state, 'danger', 'Вы вошли в святилище Шамана и Охранника. Приготовились к тяжёлой битве!');
+        } else if (tile.sector !== 'f2_boss_sanctum' && fp2.bossArenaEntered && !fp2.bossArenaLeft) {
+          fp2.bossArenaLeft = true;
+          appendLog(state, 'danger', 'Вы отступили из святилища Шамана до победы.');
+        }
+      }
+
+      // Altar of Lakiratas flee punishment: permanently seals altar & leaves player at strictly 1 HP (99% HP curse)!
+      if (
+        (fp2.altarState === 'fake' || fp2.altarState === 'awakened') &&
+        tile.sector !== 'lakiratas_altar'
+      ) {
+        fp2.altarState = 'sealed';
+        for (const m of state.monsters) {
+          if (m.defId === 'lakiratas_servant' && m.alive) {
+            m.alive = false;
+            m.telegraph = null;
+          }
+        }
+        const dmgCurse = Math.max(0, p.hp - 1);
+        p.hp = 1;
+        p.pain = Math.min(100, p.pain + 55);
+        appendLog(
+          state,
+          'danger',
+          `[ ПРОКЛЯТИЕ БЕГСТВА! ] Алтарь Лакиратаса НАВСЕГДА ЗАПЕЧАТАН! Багровая кара отнимает 99% жизней (-${dmgCurse} HP, осталось 1 HP)!`
+        );
+        pushToast(state, '[ АЛТАРЬ ЗАПЕЧАТАН: 1 HP! ]', 'crimson');
+        events.push({ type: 'DAMAGE', entityId: 'player', x: p.x, y: p.y, amount: dmgCurse, sfx: 'altar_pulse' });
+      }
+
+      // Floor 2 dark exploration title
+      if (
+        (tile.sector === 'miasma_drift' || tile.sector === 'buried_crypt') &&
+        !p.titles.includes('shadow_delver') &&
+        p.telemetry.braziersLit &&
+        p.telemetry.braziersLit >= 2
+      ) {
+        grantTitle(state, 'shadow_delver', events);
+      }
+
+      // Floor 2 sealed exit stairs -> Victory!
+      if (tile.sector === 'floor3_stairs' && tile.kind === 'stairs_down' && fp2.bossDefeated && !state.floorCleared) {
+        state.floorCleared = true;
+        appendLog(state, 'system', '[ ПОЗДРАВЛЯЕМ! 2-й этаж Лабиринта пройден! Лестница на 3-й этаж пока запечатана. ]');
+        events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
+      }
+    }
+
+    // Pressure plate trigger! (Skip Floor 2 secret vault rune plates >= 21)
     if (tile.kind === 'pressure_plate' && tile.trapZone) {
-      fireArrowWave(state, tile.trapZone, events);
+      if (tile.trapZone >= 21) {
+        const fp2 = getOrCreateFloorProgress(p, 2);
+        const key = `${p.x},${p.y}`;
+        if (!fp2.secretPlatesPressed) fp2.secretPlatesPressed = [];
+        if (!fp2.secretPlatesPressed.includes(key)) {
+          fp2.secretPlatesPressed.push(key);
+          appendLog(state, 'system', '[ Рунная плита вспыхивает бледным светом… ]');
+          events.push({ type: 'SFX', sfx: 'arcane_cast' });
+          if (fp2.secretPlatesPressed.length >= 3 && !fp2.secretPuzzleSolved) {
+            fp2.secretPuzzleSolved = true;
+            pushToast(state, '[ ПЕЧАТЬ ЧЕРТОГА СНЯТА! ]', 'cyan');
+            appendLog(state, 'system', '[ Все 3 руны отозвались! Тайный сундук на западе открыт для вас. ]');
+          }
+        }
+      } else {
+        fireArrowWave(state, tile.trapZone, events);
+      }
     }
 
     // Diverse floor traps: spikes, poison vents, flame jets, bear-trap snares!
@@ -1269,8 +1739,9 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
     }
 
     // Long Corridor 3-Rat Ambush!
-    const amb = FLOOR1_LANDMARKS.ambushTriggerRect;
+    const amb = getFloorDef(state.floor)?.landmarks.ambushTriggerRect;
     if (
+      amb &&
       !p.ambushTriggered &&
       p.x >= amb.x1 &&
       p.x <= amb.x2 &&
@@ -1389,23 +1860,20 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
 
 function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events: GameEvent[]): void {
   const p = state.player;
-  const derived = computeDerivedStats(p);
+  const derived = getPlayerDerived(state);
   p.facingX = Math.sign(mon.x - p.x);
   p.facingY = Math.sign(mon.y - p.y);
 
-  const active = getActiveWeapon(p);
+  const disarmed = hasStatus(p.statuses, 'disarmed');
+  const active = disarmed ? null : getActiveWeapon(p);
   const wKind = active ? ITEMS[active.itemId]?.weaponKind ?? 'unarmed' : 'unarmed';
-  if (wKind === 'sword' || wKind === 'dagger') advanceSkillProgress(state, 'swordsmanship', 1, events);
+  if (wKind === 'sword' || wKind === 'dagger' || wKind === 'spear') advanceSkillProgress(state, 'swordsmanship', 1, events);
   else if (wKind === 'shield' || p.equipment.offHand?.itemId === 'heavy_tower_shield') advanceSkillProgress(state, 'shieldmanship', 1, events);
   else if (wKind === 'unarmed' && !mon.isDummy) advanceSkillProgress(state, 'unarmed_grit', 1, events);
 
   // Dark sectors train dark adaptation
-  if (
-    !mon.isDummy &&
-    (state.currentSector === 'deep_warrens' ||
-      state.currentSector === 'secret_corridor' ||
-      state.currentSector === 'boss_antechamber')
-  ) {
+  const darkSectors = getFloorDef(state.floor)?.darkSectors ?? [];
+  if (!mon.isDummy && darkSectors.includes(state.currentSector)) {
     advanceSkillProgress(state, 'dark_adaptation', 1, events);
   }
 
@@ -1651,10 +2119,20 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       }
       break;
     case 'finish_floor1':
-      state.floorCleared = true;
       state.activeDialogue = null;
-      appendLog(state, 'system', '[ ПОЗДРАВЛЯЕМ! 1-й этаж Лабиринта пройден! ]');
-      events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
+      if (hasFloor(state.floor + 1)) {
+        enterFloor(state, state.floor + 1, events);
+      } else {
+        state.floorCleared = true;
+        appendLog(state, 'system', '[ ПОЗДРАВЛЯЕМ! 1-й этаж Лабиринта пройден! ]');
+        events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
+      }
+      break;
+
+    case 'open_blacksmith_craft':
+      state.activeDialogue = null;
+      state.activeCraftOpen = true;
+      events.push({ type: 'SFX', sfx: 'anvil_clang' });
       break;
 
     // AINSHAR!
@@ -1823,6 +2301,8 @@ export function openNpcDialogue(state: GameState, npc: NpcEntity, events: GameEv
     else nodeId = 'start';
   } else if (npc.id === 'ancient_stele') {
     nodeId = 'start';
+  } else if (npc.id === 'captive_blacksmith') {
+    nodeId = npc.flags.rescued ? 'rescued' : 'start';
   }
 
   state.activeDialogue = { npcId: npc.id, nodeId };
@@ -1911,16 +2391,174 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
     return;
   }
 
-  if (t.kind === 'chest_closed') {
-    t.kind = 'chest_open';
-    addItemToInventory(state, 'staff_of_flame', 1);
-    addItemToInventory(state, 'sharpening_stone', 1);
+  if (t.kind === 'brazier_unlit') {
+    t.kind = 'brazier_lit';
+    state.lights.push({ x: tx, y: ty, radius: 6, color: 'brazier' });
+    p.telemetry.braziersLit = (p.telemetry.braziersLit ?? 0) + 1;
+    recomputeFov(state, p.x, p.y, getPlayerDerived(state).fovRadius);
+    appendLog(state, 'system', '[ Жаровня зажжена! Тёплый свет разгоняет мрак в радиусе 5 клеток. ]');
+    pushToast(state, '[ ЖАРОВНЯ ЗАЖЖЕНА ]', 'gold');
+    events.push({ type: 'SFX', sfx: 'brazier_ignite' });
+    return;
+  }
+
+  if (t.kind === 'cage_bars') {
+    const nearGuards = state.monsters.filter(
+      (m) => m.alive && m.defId.startsWith('goblin_') && manhattan(m.x, m.y, tx, ty) <= 4
+    );
+    if (nearGuards.length > 0) {
+      appendLog(
+        state,
+        'danger',
+        `Клетка заперта — сначала разберитесь со стражей гоблинов рядом (осталось: ${nearGuards.length})!`
+      );
+      pushToast(state, '[ ПОБЕДИТЕ СТРАЖУ КЛЕТКИ ]', 'crimson');
+      return;
+    }
+    t.kind = 'mine_floor';
+    t.walkable = true;
+    t.transparent = true;
+    const fp2 = getOrCreateFloorProgress(p, 2);
+    fp2.blacksmithRescued = true;
+    const smith = state.npcs.find((n) => n.id === 'captive_blacksmith');
+    if (smith) {
+      smith.flags.rescued = true;
+      const campPos = getFloorDef(state.floor)?.landmarks.blacksmithCampPos;
+      if (campPos) {
+        smith.x = campPos.x;
+        smith.y = campPos.y;
+      }
+    }
     appendLog(
       state,
       'system',
-      '[ Сундук открыт! Получено: Посох пламени (магия Огненный шар) и Древний точильный камень! ]'
+      '[ КУЗНЕЦ СПАСЁН! ] Решётка открыта! Кузнец отправляется к наковальне в лагере у входа, чтобы ковать для вас снаряжение из трофеев.'
     );
-    pushToast(state, '[ ПОСОХ ПЛАМЕНИ ПОЛУЧЕН! ]', 'gold');
+    pushToast(state, '[ КУЗНЕЦ СВОБОДЕН! ]', 'gold');
+    events.push({ type: 'SFX', sfx: 'anvil_clang' });
+    return;
+  }
+
+  if (t.kind === 'anvil') {
+    const fp2 = getOrCreateFloorProgress(p, 2);
+    const smith = state.npcs.find((n) => n.id === 'captive_blacksmith');
+    if (fp2.blacksmithRescued || smith?.flags.rescued) {
+      state.activeCraftOpen = true;
+      events.push({ type: 'SFX', sfx: 'anvil_clang' });
+    } else {
+      appendLog(state, 'info', 'Наковальня холодна и пуста. Найдите и освободите пленного Кузнеца в гоблинских штольнях!');
+    }
+    return;
+  }
+
+  if (t.kind === 'altar_lakiratas') {
+    const fp2 = getOrCreateFloorProgress(p, 2);
+    if (fp2.altarState === 'sealed') {
+      appendLog(state, 'danger', 'Алтарь Лакиратаса навсегда запечатан. Багровая трещина больше не отзывается.');
+      return;
+    }
+    if (fp2.altarState === 'cleared') {
+      appendLog(state, 'info', 'Алтарь Лакиратаса утих — испытание пройдено.');
+      return;
+    }
+    if (fp2.altarState === 'fake' || fp2.altarState === 'awakened') {
+      appendLog(state, 'danger', 'Слуга Лакиратаса уже стоит перед вами — сражайтесь до конца!');
+      return;
+    }
+    const def = MONSTERS.lakiratas_servant!;
+    const spawn = [
+      { x: tx, y: ty + 1 },
+      { x: tx - 1, y: ty },
+      { x: tx + 1, y: ty },
+      { x: tx, y: ty - 1 },
+    ].find((pt) => isWalkable(state, pt.x, pt.y) && !getMonsterAt(state, pt.x, pt.y) && !(pt.x === p.x && pt.y === p.y)) ?? {
+      x: tx,
+      y: ty + 1,
+    };
+    const maxHp = Math.max(1, Math.round(def.maxHp * DIFFICULTIES[state.difficulty].bossHpMult));
+    state.monsters.push({
+      id: `lakiratas_servant_${state.nextUid++}`,
+      defId: 'lakiratas_servant',
+      name: def.name,
+      x: spawn.x,
+      y: spawn.y,
+      homeX: spawn.x,
+      homeY: spawn.y,
+      patrolPoints: [],
+      patrolIndex: 0,
+      hp: maxHp,
+      maxHp,
+      energy: 0,
+      facingX: Math.sign(p.x - spawn.x) || 0,
+      facingY: Math.sign(p.y - spawn.y) || 1,
+      alive: true,
+      alerted: true,
+      inCombat: true,
+      patternRead: 0,
+      turnsFought: 0,
+      hitByFireOrBomb: false,
+      cleanHitsTaken: 0,
+      sloppyHitsTaken: 0,
+      phase: 1,
+      statuses: [],
+      telegraph: null,
+      lastKnownPlayerX: p.x,
+      lastKnownPlayerY: p.y,
+      spriteKey: def.spriteKey,
+      sector: 'lakiratas_altar',
+      isBoss: false,
+      isDummy: false,
+      isNpcSpar: false,
+      role: 'lakiratas_servant',
+      awakened: false,
+      activeCombatTurns: 0,
+      disarmCooldown: 0,
+    });
+    fp2.altarState = 'fake';
+    appendLog(
+      state,
+      'danger',
+      '[ АЛТАРЬ ПРОБУЖДАЕТСЯ! ] Из багрового камня поднимается Слуга Лакиратаса [Фальшивый]! Бегство из зала навсегда запечатает алтарь и отнимет 99% жизней!'
+    );
+    pushToast(state, '[ СЛУГА ЛАКИРАТАСА! ]', 'crimson');
+    events.push({ type: 'BOSS_PHASE', x: spawn.x, y: spawn.y, text: 'АЛТАРЬ!', sfx: 'altar_pulse' });
+    return;
+  }
+
+  if (t.kind === 'stairs_down') {
+    if (state.floor === 2) {
+      const fp2 = getOrCreateFloorProgress(p, 2);
+      if (!fp2.bossDefeated) {
+        appendLog(state, 'danger', 'Лестница на 3-й этаж запечатана — сначала повергните Гоблина с посохом!');
+        return;
+      }
+      state.floorCleared = true;
+      appendLog(state, 'system', '[ ПОЗДРАВЛЯЕМ! 2-й этаж Лабиринта пройден! Лестница на 3-й этаж пока запечатана. ]');
+      events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
+      return;
+    }
+    if (p.bossDefeated && hasFloor(state.floor + 1)) {
+      enterFloor(state, state.floor + 1, events);
+      return;
+    }
+  }
+
+  if (t.kind === 'chest_closed') {
+    t.kind = 'chest_open';
+    const chestDef = getFloorDef(state.floor)?.chestLoot[`${tx},${ty}`];
+    if (chestDef) {
+      for (const reward of chestDef.items) {
+        addItemToInventory(state, reward.itemId, reward.count);
+      }
+      appendLog(state, 'system', chestDef.logText);
+      pushToast(state, chestDef.toastText, 'gold');
+    } else {
+      const g = rngInt(state.rngState, 40, 90);
+      p.gold += g;
+      addItemToInventory(state, 'bandage', 1);
+      appendLog(state, 'system', `[ Сундук открыт! Найдено: ${g}G и Бинт. ]`);
+      pushToast(state, `[ +${g}G ]`, 'gold');
+    }
     events.push({ type: 'SFX', sfx: 'skill' });
     return;
   }
@@ -1984,8 +2622,9 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
   }
 
   // Helpful sensory cue if standing near secret wall
-  if (manhattan(tx, ty, FLOOR1_LANDMARKS.secretBrickPos.x, FLOOR1_LANDMARKS.secretBrickPos.y) <= 2) {
-    appendLog(state, 'info', 'От восточной кладки тянет сухим пыльным воздухом, мох здесь пожух… осмотрите стену вплотную!');
+  const secretBrick = getFloorDef(state.floor)?.landmarks.secretBrickPos;
+  if (secretBrick && manhattan(tx, ty, secretBrick.x, secretBrick.y) <= 2) {
+    appendLog(state, 'info', 'От кладки тянет сухим пыльным воздухом, мох здесь пожух… осмотрите стену вплотную!');
   } else {
     appendLog(state, 'info', 'Ничего необычного.');
   }
@@ -1998,7 +2637,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
   }
 
   const p = state.player;
-  const derived = computeDerivedStats(p);
+  const derived = getPlayerDerived(state);
 
   switch (cmd.type) {
     case 'DISMISS_TOAST': {
@@ -2012,6 +2651,10 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
 
     case 'CLOSE_SHOP':
       state.activeShopNpcId = null;
+      return { state, events };
+
+    case 'CLOSE_CRAFT':
+      state.activeCraftOpen = false;
       return { state, events };
 
     case 'MARK_COMMUNITY_READ':
@@ -2340,6 +2983,14 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
           zs.bleeding = 0;
           if (totalBleedingTurns(p.anatomy) === 0) removeStatus(p.statuses, 'bleeding');
         }
+        if (def.curesDisease) {
+          removeStatus(p.statuses, 'poison');
+          removeStatus(p.statuses, 'rat_fever');
+          removeStatus(p.statuses, 'miasma_choke');
+        }
+        if (def.healHp) {
+          p.hp = Math.min(derived.maxHp, p.hp + def.healHp);
+        }
         if (def.healZone) zs.integrity = Math.min(100, zs.integrity + def.healZone);
         if (def.curesSevere) zs.splinted = true;
         if (def.painRelief) p.pain = Math.max(0, p.pain - def.painRelief);
@@ -2642,6 +3293,14 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
 
       // Listening near closed doors or hollow secret walls trains dungeon_hearing
       let nearWallOrDoor = false;
+      const hearRadius = isSkillUnlocked(p, 'dungeon_hearing') ? 5 : 2;
+      let heardCount = 0;
+      for (const hm of state.monsters) {
+        if (!hm.alive || hm.isDummy || hm.isNpcSpar) continue;
+        if (manhattan(p.x, p.y, hm.x, hm.y) <= hearRadius && state.tiles[hm.y]?.[hm.x]?.fog !== 2) {
+          heardCount++;
+        }
+      }
       for (let dy = -2; dy <= 2 && !nearWallOrDoor; dy++) {
         for (let dx = -2; dx <= 2; dx++) {
           const nt = getTile(state, p.x + dx, p.y + dy);
@@ -2664,12 +3323,16 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
           p.telemetry.ratWeakpointsFound += 1;
         }
       }
+      const hearNote =
+        isSkillUnlocked(p, 'dungeon_hearing') && heardCount > 0
+          ? ` За стенами слышны шаги (${heardCount}).`
+          : '';
       appendLog(
         state,
         'info',
-        seen.length > 0
+        (seen.length > 0
           ? `[ Наблюдение ] Вы читаете движения врагов (${seen[0]!.name}: ${seen[0]!.patternRead}%).`
-          : '[ Наблюдение ] Вы внимательно вслушиваетесь в коридоры.'
+          : '[ Наблюдение ] Вы внимательно вслушиваетесь в коридоры.') + hearNote
       );
       events.push({ type: 'OBSERVE', x: p.x, y: p.y });
       advanceWorldTurn(state, 100, events);
@@ -2707,8 +3370,9 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         appendLog(state, 'info', `Толчок перезаряжается (${p.shoveCooldown} х.).`);
         return { state, events };
       }
-      if (p.stamina < 12) {
-        appendLog(state, 'danger', 'Недостаточно выносливости для толчка! (Нужно 12 СТ)');
+      const shoveStamCost = isSkillUnlocked(p, 'breathless') ? 9 : 12;
+      if (p.stamina < shoveStamCost) {
+        appendLog(state, 'danger', `Недостаточно выносливости для толчка! (Нужно ${shoveStamCost} СТ)`);
         return { state, events };
       }
       let sdx = cmd.dx !== undefined ? Math.sign(cmd.dx) : 0;
@@ -2729,14 +3393,18 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         return { state, events };
       }
 
-      p.stamina -= 12;
+      p.stamina -= shoveStamCost;
       p.shoveCooldown = 3;
       p.facingX = sdx;
       p.facingY = sdy;
       p.telemetry.strActions += 2;
       const offItem = p.equipment.offHand ? ITEMS[p.equipment.offHand.itemId] : null;
       const hasShield = offItem?.category === 'shield';
-      const baseShoveDmg = hasShield ? 7 + (offItem.defenseBonus ?? 0) : 4;
+      const shieldSkillBonus = hasShield && isSkillUnlocked(p, 'shieldmanship') ? 4 : 0;
+      const baseShoveDmg = (hasShield ? 7 + (offItem.defenseBonus ?? 0) : 4) + shieldSkillBonus;
+      if (hasShield && isSkillUnlocked(p, 'shieldmanship') && rngChance(state.rngState, 0.25)) {
+        addOrRefreshStatus(target.statuses, 'off_balance', 2, 1);
+      }
       const pushX = target.x + sdx;
       const pushY = target.y + sdy;
       const destTile = getTile(state, pushX, pushY);
@@ -2916,15 +3584,24 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         t.kind === 'lever_off' ||
         t.kind === 'lever_on' ||
         t.kind === 'crate' ||
-        t.kind === 'door_shortcut'
+        t.kind === 'door_shortcut' ||
+        t.kind === 'brazier_unlit' ||
+        t.kind === 'cage_bars' ||
+        t.kind === 'anvil' ||
+        t.kind === 'altar_lakiratas'
       ) {
         inspectTileAt(state, nx, ny, events);
         advanceWorldTurn(state, 100, events);
         return { state, events };
       }
 
-      if (t.sector === 'floor2_stairs' && !p.bossDefeated) {
+      if (t.sector === 'floor2_stairs' && state.floor === 1 && !p.bossDefeated) {
         appendLog(state, 'danger', 'Путь к лестнице на 2-й этаж преграждён — сначала победите Гигантскую крысу!');
+        return { state, events };
+      }
+
+      if (t.sector === 'floor3_stairs' && state.floor === 2 && !getOrCreateFloorProgress(p, 2).bossDefeated) {
+        appendLog(state, 'danger', 'Путь к лестнице на 3-й этаж запечатан — сначала повергните Гоблина с посохом!');
         return { state, events };
       }
 
@@ -2987,6 +3664,137 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       advanceWorldTurn(state, derived.moveCostTu, events);
       return { state, events };
     }
+
+    case 'USE_WEAPON_SKILL': {
+      const wSkillId = getActiveWeaponSkillId(p);
+      if (!wSkillId) {
+        appendLog(state, 'info', 'У текущего оружия нет встроенного навыка.');
+        return { state, events };
+      }
+      const wSkill = SKILLS[wSkillId];
+      if (!wSkill) return { state, events };
+      if (!p.skills[wSkillId]) {
+        p.skills[wSkillId] = { status: 'unlocked', progress: wSkill.unlockGoal, mastery: 1, cooldown: 0 };
+      }
+      const sk = p.skills[wSkillId]!;
+      if (sk.cooldown > 0) {
+        appendLog(state, 'info', `Навык оружия «${wSkill.name}» перезаряжается (${sk.cooldown} х.).`);
+        return { state, events };
+      }
+      if (p.mp < wSkill.manaCost) {
+        appendLog(state, 'danger', `Недостаточно маны для «${wSkill.name}» (нужно ${wSkill.manaCost} MP).`);
+        return { state, events };
+      }
+      const tx = cmd.targetX ?? p.x + p.facingX * 4;
+      const ty = cmd.targetY ?? p.y + p.facingY * 4;
+      const dir = normalizeDir(tx - p.x, ty - p.y);
+      if (dir.dx === 0 && dir.dy === 0) return { state, events };
+      p.facingX = dir.dx;
+      p.facingY = dir.dy;
+      p.mp -= wSkill.manaCost;
+      sk.cooldown = wSkill.cooldownTurns;
+      p.telemetry.intActions += 2;
+
+      if (wSkillId === 'fireball') {
+        state.projectiles.push({
+          id: `pr_${state.nextUid++}`,
+          kind: 'fireball',
+          x: p.x,
+          y: p.y,
+          dx: dir.dx,
+          dy: dir.dy,
+          owner: 'player',
+          damage: 14 + Math.round((derived.intelligence - 10) * 1.4),
+          stepsPerTurn: 4,
+          rangeLeft: 7,
+          alive: true,
+        });
+        addMastery(state, 'fireball', 4, events);
+        appendLog(state, 'skill', '[ Огненный шар ] Сгусток пламени срывается с посоха!');
+        events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: tx, targetY: ty, text: 'cast' });
+        events.push({ type: 'SFX', sfx: 'fire' });
+      } else if (wSkillId === 'random_spirit_attack') {
+        const effects: Array<NonNullable<ProjectileEntity['spiritEffect']>> = ['frost', 'drain', 'gust', 'sunder', 'disrupt'];
+        const chosen = effects[rngInt(state.rngState, 0, effects.length - 1)]!;
+        const intBonus = Math.max(0, derived.intelligence - 10);
+        const dmg =
+          chosen === 'frost'
+            ? 11 + Math.round(intBonus * 0.8)
+            : chosen === 'drain'
+              ? 9 + Math.round(intBonus * 0.7)
+              : chosen === 'sunder'
+                ? 10 + Math.round(intBonus * 0.7)
+                : chosen === 'gust'
+                  ? 8 + Math.round(intBonus * 0.5)
+                  : 9 + Math.round(intBonus * 0.5);
+        state.projectiles.push({
+          id: `pr_${state.nextUid++}`,
+          kind: 'spirit_shard',
+          x: p.x,
+          y: p.y,
+          dx: dir.dx,
+          dy: dir.dy,
+          owner: 'player',
+          damage: dmg,
+          stepsPerTurn: 5,
+          rangeLeft: 7,
+          alive: true,
+          spiritEffect: chosen,
+        });
+        const effNames: Record<typeof chosen, string> = {
+          frost: 'Морозный осколок',
+          drain: 'Вытягивание души',
+          gust: 'Толчок вихрем',
+          sunder: 'Искры пробития',
+          disrupt: 'Дуга помех',
+        };
+        appendLog(state, 'skill', `[ Жезл духов ] Вырывается «${effNames[chosen]}»!`);
+        pushToast(state, `[ ${effNames[chosen].toUpperCase()} ]`, 'cyan');
+        events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: tx, targetY: ty, text: 'cast' });
+        events.push({ type: 'SFX', sfx: 'spirit_burst' });
+      }
+      advanceWorldTurn(state, 100, events);
+      return { state, events };
+    }
+
+    case 'CRAFT_RECIPE': {
+      const recipe = BLACKSMITH_RECIPES.find((r) => r.id === cmd.recipeId);
+      if (!recipe) return { state, events };
+      const smith = state.npcs.find((n) => n.id === 'captive_blacksmith');
+      const smithRescued = Boolean(smith?.flags.rescued || getOrCreateFloorProgress(p, 2).blacksmithRescued);
+      const nearSmithOrAnvil =
+        (smith && smith.visible && manhattan(p.x, p.y, smith.x, smith.y) <= 3) ||
+        Boolean(getFloorDef(state.floor)?.landmarks.anvilPos && manhattan(p.x, p.y, getFloorDef(state.floor)!.landmarks.anvilPos!.x, getFloorDef(state.floor)!.landmarks.anvilPos!.y) <= 3);
+      if (!smithRescued || !nearSmithOrAnvil) {
+        appendLog(state, 'info', 'Сначала освободите Кузнеца и подойдите к наковальне.');
+        return { state, events };
+      }
+      if (p.gold < recipe.goldCost) {
+        appendLog(state, 'danger', `Недостаточно золота (нужно ${recipe.goldCost}G).`);
+        return { state, events };
+      }
+      const hasPrimary = recipe.ingredients.every((ing) => countItemInInventory(p, ing.itemId) >= ing.count);
+      const hasAlt = Boolean(
+        recipe.altIngredients &&
+          recipe.altIngredients.length > 0 &&
+          recipe.altIngredients.every((ing) => countItemInInventory(p, ing.itemId) >= ing.count)
+      );
+      if (!hasPrimary && !hasAlt) {
+        appendLog(state, 'danger', 'Не хватает трофеев для ковки этого предмета.');
+        return { state, events };
+      }
+      const usedIngs = hasPrimary ? recipe.ingredients : recipe.altIngredients!;
+      p.gold -= recipe.goldCost;
+      for (const ing of usedIngs) {
+        consumeItemById(p, ing.itemId, ing.count);
+      }
+      addItemToInventory(state, recipe.outputItemId, recipe.outputCount);
+      const outName = ITEMS[recipe.outputItemId]?.name ?? recipe.outputItemId;
+      appendLog(state, 'system', `[ Выковано: ${outName} ×${recipe.outputCount} (${recipe.goldCost}G). ]`);
+      pushToast(state, `[ ВЫКОВАНО: ${outName} ]`, 'gold');
+      events.push({ type: 'SFX', sfx: 'anvil_clang' });
+      return { state, events };
+    }
   }
 }
 
@@ -3023,6 +3831,7 @@ export function fireBowAt(state: GameState, targetX: number, targetY: number): {
         ? 'arrow_paralysis'
         : 'arrow_regular';
 
+  const archeryBonus = isSkillUnlocked(p, 'archery') ? 2 + Math.floor((p.skills.archery?.mastery ?? 0) / 35) : 0;
   state.projectiles.push({
     id: `pr_${state.nextUid++}`,
     kind,
@@ -3031,7 +3840,7 @@ export function fireBowAt(state: GameState, targetX: number, targetY: number): {
     dx: dir.dx,
     dy: dir.dy,
     owner: 'player',
-    damage: Math.max(4, computeDerivedStats(p).attackPower + arrowItem.attackBonus),
+    damage: Math.max(4, getPlayerDerived(state).attackPower + arrowItem.attackBonus + archeryBonus),
     stepsPerTurn: 4,
     rangeLeft: 8,
     alive: true,

@@ -832,6 +832,65 @@ export function SkillIcon({ skillId, size = 32, dim = false }: SkillIconProps) {
           </>
         );
 
+      case 'magic_resistance':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#262a4a" />
+                <stop offset="100%" stopColor="#10111a" />
+              </radialGradient>
+              <linearGradient id={id('ward')} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#b8f7ff" />
+                <stop offset="55%" stopColor="#726be8" />
+                <stop offset="100%" stopColor="#352a70" />
+              </linearGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#958cf5" />
+            <path d="M18 5 L29 11 V22 L18 31 L7 22 V11 Z" fill={`url(#${id('ward')})`} stroke={OUTLINE} strokeWidth="1.4" strokeLinejoin="round" />
+            <path d="M18 9 L25 13 V20.5 L18 26.5 L11 20.5 V13 Z" fill="#181b30" stroke="#c8f8ff" strokeWidth="1" strokeOpacity="0.8" strokeLinejoin="round" />
+            <path d="M18 11.5 L20.5 16.5 L23 18 L20.5 19.5 L18 24 L15.5 19.5 L13 18 L15.5 16.5 Z" fill="#b8f7ff" stroke={OUTLINE} strokeWidth="0.7" />
+          </>
+        );
+
+      case 'mental_resistance':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#3d224f" />
+                <stop offset="100%" stopColor="#110f1a" />
+              </radialGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#c98ef5" />
+            <circle cx="18" cy="18" r="11.5" fill="none" stroke="#c98ef5" strokeWidth="1.8" />
+            <path d="M12 22 C11 16 14 10 18 10 C22 10 25 16 24 22 C22.5 25 19.5 26 18 26 C16.5 26 13.5 25 12 22 Z" fill="#5e4b8a" stroke={OUTLINE} strokeWidth="1.3" />
+            <path d="M18 10 V26 M13.5 16.5 C16 15.5 20 15.5 22.5 16.5 M14 21 C16.5 20 19.5 20 22 21" stroke="#f0d9ff" strokeWidth="1.15" fill="none" strokeLinecap="round" />
+            <circle cx="18" cy="17.5" r="2.2" fill="#fff5b8" stroke={OUTLINE} strokeWidth="0.7" />
+          </>
+        );
+
+      case 'random_spirit_attack':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#1b3e4d" />
+                <stop offset="55%" stopColor="#2e1e4a" />
+                <stop offset="100%" stopColor="#100f18" />
+              </radialGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#7cf0e4" />
+            <path d="M10 28 L22 13" stroke="#8a6f4e" strokeWidth="3.2" strokeLinecap="round" />
+            <path d="M10 28 L22 13" stroke="#dbc08f" strokeWidth="1.4" strokeLinecap="round" />
+            <circle cx="24" cy="11" r="5" fill="#7cf0e4" stroke={OUTLINE} strokeWidth="1.1" opacity="0.92" />
+            <circle cx="24" cy="11" r="2.4" fill="#fffef0" />
+            <path d="M8 10 L11 12 L9 15 L6 12 Z" fill="#ff8578" stroke={OUTLINE} strokeWidth="0.7" />
+            <path d="M29 21 L32 23 L29 26 L26 23 Z" fill="#c98ef5" stroke={OUTLINE} strokeWidth="0.7" />
+            <path d="M18 6 L19.8 9 L18 11 L16.2 9 Z" fill="#f5cc53" stroke={OUTLINE} strokeWidth="0.7" />
+          </>
+        );
+
       default:
         return (
           <>

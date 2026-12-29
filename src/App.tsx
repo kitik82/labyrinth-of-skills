@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { isSkillUnlocked } from './core/combat/stats.ts';
+import { getActiveWeaponSkillId, isSkillUnlocked } from './core/combat/stats.ts';
 import { STATUS_LABELS } from './core/combat/statuses.ts';
 import { MONSTERS } from './content/monsters.ts';
 import { findPlayerPath, traceLineOfSight, type Point } from './core/world/pathfinding.ts';
@@ -9,6 +9,7 @@ import { GameRenderer } from './render/renderer.ts';
 import { useGameStore } from './store/gameStore.ts';
 import { BodyHud, CombatLogPanel, HotbarDock, MinimapPanel, SystemToasts } from './ui/HudPanels.tsx';
 import {
+  BlacksmithCraftModal,
   ChroniclesModal,
   CommunityModal,
   DeathModal,
@@ -126,6 +127,7 @@ export default function App() {
         else if (modal !== 'none') setModal('none');
         else if (game?.activeDialogue) sendCommand({ type: 'CLOSE_DIALOGUE' });
         else if (game?.activeShopNpcId) sendCommand({ type: 'CLOSE_SHOP' });
+        else if (game?.activeCraftOpen) sendCommand({ type: 'CLOSE_CRAFT' });
         return;
       }
 
@@ -163,7 +165,7 @@ export default function App() {
         return;
       }
 
-      if (modal !== 'none' || game?.activeDialogue || game?.activeShopNpcId || game?.isDead) return;
+      if (modal !== 'none' || game?.activeDialogue || game?.activeShopNpcId || game?.activeCraftOpen || game?.isDead) return;
 
       // Active skill hotkeys [1]–[3] from the 3-slot quick bar
       if (/^[1-3]$/.test(e.key) && game) {
@@ -219,6 +221,17 @@ export default function App() {
       } else if (k === 'q' || k === 'й') {
         stopAutoWalk();
         sendCommand({ type: 'SWAP_WEAPON' });
+      } else if ((k === 'r' || k === 'к') && game) {
+        const wSkillId = getActiveWeaponSkillId(game.player);
+        if (wSkillId) {
+          e.preventDefault();
+          stopAutoWalk();
+          setTargetingMode(
+            targetingMode?.kind === 'weapon_skill' && targetingMode.skillId === wSkillId
+              ? null
+              : { kind: 'weapon_skill', skillId: wSkillId }
+          );
+        }
       } else if (e.key === ' ') {
         e.preventDefault();
         stopAutoWalk();
@@ -280,6 +293,8 @@ export default function App() {
     if (targetingMode) {
       if (targetingMode.kind === 'fireball') {
         sendCommand({ type: 'USE_SKILL', skillId: 'fireball', targetX: t.x, targetY: t.y });
+      } else if (targetingMode.kind === 'weapon_skill') {
+        sendCommand({ type: 'USE_WEAPON_SKILL', targetX: t.x, targetY: t.y });
       } else if (targetingMode.kind === 'bow') {
         shootBow(t.x, t.y);
       } else if (targetingMode.kind === 'throw' && targetingMode.slotIndex !== undefined) {
@@ -429,6 +444,7 @@ export default function App() {
 
           {game.activeDialogue && <DialogueModal game={game} />}
           {game.activeShopNpcId && <ShopModal game={game} />}
+          {game.activeCraftOpen && <BlacksmithCraftModal game={game} />}
           {game.isDead && <DeathModal game={game} />}
           {game.floorCleared && <VictoryFloor1Modal game={game} />}
           {modal === 'leaderboard' && <LeaderboardModal />}

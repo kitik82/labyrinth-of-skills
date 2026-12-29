@@ -52,7 +52,7 @@ export function grantTitle(state: GameState, titleId: string, events: GameEvent[
 
 export function autoSlotActiveSkill(state: GameState, skillId: string): void {
   const def = SKILLS[skillId];
-  if (!def || def.skillMode === 'passive') return;
+  if (!def || def.skillMode === 'passive' || skillId === 'random_spirit_attack') return;
   if (!state.player.equippedActiveSkills) {
     state.player.equippedActiveSkills = [null, null, null];
   }
@@ -63,6 +63,18 @@ export function autoSlotActiveSkill(state: GameState, skillId: string): void {
     slots[emptyIdx] = skillId;
   }
 }
+
+const FATIGUE_EXEMPT_SKILLS = new Set<string>([
+  'fireball',
+  'random_spirit_attack',
+  'magic_resistance',
+  'mental_resistance',
+  'composure',
+  'deflection',
+  'endurance',
+  'pain_reduction',
+  'threshold_of_death',
+]);
 
 export function unlockSkill(
   state: GameState,
@@ -75,8 +87,8 @@ export function unlockSkill(
   const diff = DIFFICULTIES[state.difficulty];
   if (def.soloOnly && !diff.allowSupremeSoloRewards) return false;
 
-  // Mental Fatigue > 85 blocks learning new skills!
-  if (state.player.mentalFatigue > 85 && skillId !== 'fireball') {
+  // Mental Fatigue > 85 blocks learning non-survival skills!
+  if (state.player.mentalFatigue > 85 && !FATIGUE_EXEMPT_SKILLS.has(skillId)) {
     appendLog(
       state,
       'danger',

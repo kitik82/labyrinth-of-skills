@@ -89,10 +89,12 @@ export function performMentalCheck(
   const diff = DIFFICULTIES[state.difficulty];
   const bonus =
     (isSkillUnlocked(p, 'composure') ? 25 + (p.skills.composure?.mastery ?? 0) * 0.25 : 0) +
+    (isSkillUnlocked(p, 'mental_resistance') ? 35 + (p.skills.mental_resistance?.mastery ?? 0) * 0.3 : 0) +
     (p.baseIntelligence - 10) * 4 +
     (p.mentalFatigue >= 60 ? -15 : 0);
   const roll = Math.round(rngNext(state.rngState) * 100) + bonus;
   const passed = roll >= difficultyDc;
+  p.telemetry.mentalChecksEndured = (p.telemetry.mentalChecksEndured ?? 0) + 1;
 
   if (passed) {
     p.telemetry.mentalChecksPassed += 1;

@@ -1,0 +1,715 @@
+import { DIFFICULTIES } from '../../content/difficulty.ts';
+import { MONSTERS } from '../../content/monsters.ts';
+import type {
+  BodyZone,
+  GameEvent,
+  GameState,
+  MonsterEntity,
+  ProjectileEntity,
+  SectorId,
+} from '../types/index.ts';
+import { rngChance, rngInt, rngPick } from '../engine/rng.ts';
+import {
+  chebyshev,
+  getMonsterAt,
+  getNpcAt,
+  inBounds,
+  isSafeZoneSector,
+  isWalkable,
+  manhattan,
+} from '../world/grid.ts';
+import { hasLineOfSight } from '../world/fov.ts';
+import { findPath } from '../world/pathfinding.ts';
+import { addOrRefreshStatus, hasStatus, removeStatus } from '../combat/statuses.ts';
+import { appendLog, pushToast } from '../progression/skillEngine.ts';
+
+export interface GoblinAICallbacks {
+  resolveMonsterAttack: (m: MonsterEntity) => void;
+  applyMagicDamage: (rawDmg: number, sourceLabel: string, inActiveCombat?: boolean) => number;
+  applyConfusion: (dc: number, reason: string, inActiveCombat?: boolean) => boolean;
+}
+
+const TARGET_ZONES: ReadonlyArray<BodyZone> = [
+  'head',
+  'torso',
+  'leftArm',
+  'rightArm',
+  'leftLeg',
+  'rightLeg',
+];
+
+const CARDINAL_DIRS: ReadonlyArray<{ dx: number; dy: number }> = [
+  { dx: 0, dy: -1 },
+  { dx: 1, dy: 0 },
+  { dx: 0, dy: 1 },
+  { dx: -1, dy: 0 },
+];
+
+function isGoblinAlly(m: MonsterEntity): boolean {
+  if (!m.alive || m.isDummy || m.isNpcSpar) return false;
+  return m.defId.startsWith('goblin_') || (m.role !== undefined && m.role !== 'lakiratas_servant');
+}
+
+function canStepInto(
+  state: GameState,
+  nx: number,
+  ny: number,
+  options: { allowSafeZone?: boolean; allowedSector?: SectorId } = {}
+): boolean {
+  if (!inBounds(state, nx, ny)) return false;
+  if (!isWalkable(state, nx, ny)) return false;
+  const tile = state.tiles[ny]?.[nx];
+  if (!tile) return false;
+  if (!options.allowSafeZone && isSafeZoneSector(tile.sector)) return false;
+  if (options.allowedSector && tile.sector !== options.allowedSector) return false;
+  if (state.player.x === nx && state.player.y === ny) return false;
+  if (getMonsterAt(state, nx, ny)) return false;
+  if (getNpcAt(state, nx, ny)) return false;
+  return true;
+}
+
+function tryMoveTo(
+  state: GameState,
+  mon: MonsterEntity,
+  nx: number,
+  ny: number,
+  options: { allowSafeZone?: boolean; allowedSector?: SectorId } = {}
+): boolean {
+  if (!canStepInto(state, nx, ny, options)) return false;
+  mon.facingX = Math.sign(nx - mon.x);
+  mon.facingY = Math.sign(ny - mon.y);
+  mon.x = nx;
+  mon.y = ny;
+  return true;
+}
+
+function stepToward(
+  state: GameState,
+  mon: MonsterEntity,
+  tx: number,
+  ty: number,
+  options: { maxSteps?: number; allowSafeZone?: boolean; allowedSector?: SectorId } = {}
+): boolean {
+  const path = findPath(state, mon.x, mon.y, tx, ty, {
+    ignoreMonsterId: mon.id,
+    allowSafeZone: options.allowSafeZone ?? false,
+    maxSteps: options.maxSteps ?? 80,
+  });
+  const step = path[0];
+  if (!step) return false;
+  return tryMoveTo(state, mon, step.x, step.y, options);
+}
+
+function stepAwayFrom(
+  state: GameState,
+  mon: MonsterEntity,
+  fx: number,
+  fy: number,
+  options: { allowedSector?: SectorId } = {}
+): boolean {
+  const curDist = manhattan(mon.x, mon.y, fx, fy);
+  let bestX = mon.x;
+  let bestY = mon.y;
+  let bestDist = curDist;
+
+  for (const d of CARDINAL_DIRS) {
+    const nx = mon.x + d.dx;
+    const ny = mon.y + d.dy;
+    if (!canStepInto(state, nx, ny, { allowedSector: options.allowedSector })) continue;
+    const nd = manhattan(nx, ny, fx, fy);
+    if (nd > bestDist) {
+      bestDist = nd;
+      bestX = nx;
+      bestY = ny;
+    }
+  }
+
+  if (bestX !== mon.x || bestY !== mon.y) {
+    return tryMoveTo(state, mon, bestX, bestY, { allowedSector: options.allowedSector });
+  }
+  return false;
+}
+
+function fireProjectile(
+  state: GameState,
+  mon: MonsterEntity,
+  kind: ProjectileEntity['kind'],
+  targetX: number,
+  targetY: number,
+  damage: number,
+  stepsPerTurn: number,
+  rangeLeft: number
+): boolean {
+  const dx = Math.sign(targetX - mon.x);
+  const dy = Math.sign(targetY - mon.y);
+  if (dx === 0 && dy === 0) return false;
+
+  mon.facingX = dx;
+  mon.facingY = dy;
+  state.projectiles.push({
+    id: `pr_${state.nextUid++}`,
+    kind,
+    x: mon.x,
+    y: mon.y,
+    dx,
+    dy,
+    owner: 'enemy',
+    damage,
+    stepsPerTurn,
+    rangeLeft,
+    alive: true,
+    targetZone: kind === 'arcane_bolt' ? undefined : rngPick(state.rngState, TARGET_ZONES),
+  });
+  return true;
+}
+
+function isAlongLungeLine(
+  ox: number,
+  oy: number,
+  tx: number,
+  ty: number,
+  px: number,
+  py: number
+): boolean {
+  if (px === tx && py === ty) return true;
+  const dirX = Math.sign(tx - ox);
+  const dirY = Math.sign(ty - oy);
+  if (dirX === 0 && dirY === 0) return false;
+
+  for (let step = 1; step <= 2; step++) {
+    if (ox + dirX * step === px && oy + dirY * step === py) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function queueMeleeTelegraph(
+  state: GameState,
+  mon: MonsterEntity,
+  damage: number,
+  logText: string,
+  danger = false
+): void {
+  const p = state.player;
+  mon.facingX = Math.sign(p.x - mon.x);
+  mon.facingY = Math.sign(p.y - mon.y);
+  const roll = rngInt(state.rngState, 0, 2);
+  const targetZone: BodyZone = roll === 0 ? 'torso' : roll === 1 ? 'leftArm' : 'rightLeg';
+  mon.telegraph = {
+    kind: 'claw_swipe',
+    targetX: p.x,
+    targetY: p.y,
+    expectedDamage: damage,
+    targetZone,
+  };
+  appendLog(state, danger ? 'danger' : 'combat', logText);
+}
+
+function patrolOrIdle(
+  state: GameState,
+  mon: MonsterEntity,
+  allowedSector?: SectorId
+): void {
+  if (mon.patrolPoints.length > 0 && rngChance(state.rngState, 0.55)) {
+    const wp = mon.patrolPoints[mon.patrolIndex];
+    if (!wp) return;
+    if (mon.x === wp.x && mon.y === wp.y) {
+      mon.patrolIndex = (mon.patrolIndex + 1) % mon.patrolPoints.length;
+      return;
+    }
+    const moved = stepToward(state, mon, wp.x, wp.y, { maxSteps: 40, allowedSector });
+    if (!moved && rngChance(state.rngState, 0.35)) {
+      mon.patrolIndex = (mon.patrolIndex + 1) % mon.patrolPoints.length;
+    }
+    return;
+  }
+
+  if (rngChance(state.rngState, 0.25)) {
+    const dx = rngInt(state.rngState, -1, 1);
+    const dy = dx === 0 ? rngInt(state.rngState, -1, 1) : 0;
+    const nx = mon.x + dx;
+    const ny = mon.y + dy;
+    if (manhattan(nx, ny, mon.homeX, mon.homeY) <= 3) {
+      tryMoveTo(state, mon, nx, ny, { allowedSector });
+    }
+  }
+}
+
+export function pickNextGoblinTarget(
+  state: GameState,
+  mon: MonsterEntity,
+  events: GameEvent[],
+  cb: GoblinAICallbacks
+): void {
+  const diff = DIFFICULTIES[state.difficulty];
+  const def = MONSTERS[mon.defId];
+  if (!def || mon.isDummy) return;
+
+  const p = state.player;
+  const dist = manhattan(mon.x, mon.y, p.x, p.y);
+  const cheb = chebyshev(mon.x, mon.y, p.x, p.y);
+  const role = mon.role ?? def.role;
+  const playerTile = state.tiles[p.y]?.[p.x];
+  const playerInSafe = playerTile ? isSafeZoneSector(playerTile.sector) : false;
+  const isServant = role === 'lakiratas_servant';
+  const isShaman = role === 'shaman';
+  const allowedSector: SectorId | undefined = isServant
+    ? 'lakiratas_altar'
+    : mon.isBoss || isShaman
+      ? 'f2_boss_sanctum'
+      : undefined;
+
+  if ((mon.hopCooldown ?? 0) > 0) {
+    mon.hopCooldown = (mon.hopCooldown ?? 1) - 1;
+  }
+  if ((mon.disarmCooldown ?? 0) > 0) {
+    mon.disarmCooldown = (mon.disarmCooldown ?? 1) - 1;
+  }
+
+  if (isShaman) {
+    mon.bombWardActive = true;
+  }
+
+  // Lakiratas Servant stays inside the altar room and can awaken mid-fight
+  if (isServant) {
+    const playerInAltar = playerTile?.sector === 'lakiratas_altar';
+    if (!playerInAltar) {
+      mon.alerted = false;
+      mon.inCombat = false;
+      mon.telegraph = null;
+      if (mon.x !== mon.homeX || mon.y !== mon.homeY) {
+        stepToward(state, mon, mon.homeX, mon.homeY, { allowedSector: 'lakiratas_altar' });
+      }
+      return;
+    }
+
+    mon.activeCombatTurns = (mon.activeCombatTurns ?? 0) + 1;
+    if (!mon.awakened && (mon.hp <= mon.maxHp * 0.5 || mon.activeCombatTurns >= 6)) {
+      mon.awakened = true;
+      mon.phase = 2;
+      mon.name = 'Слуга Лакиратаса [Пробуждённый]';
+      mon.maxHp = 210;
+      mon.hp = 210;
+      removeStatus(mon.statuses, 'paralysis');
+      if (!p.floorProgress) p.floorProgress = {};
+      if (!p.floorProgress[2]) {
+        p.floorProgress[2] = { bossDefeated: false, bossArenaEntered: false, bossArenaLeft: false };
+      }
+      p.floorProgress[2].altarState = 'awakened';
+      appendLog(
+        state,
+        'danger',
+        '[ ПРОБУЖДЕНИЕ! ] Багровый огонь охватывает алтарь — ложная оболочка рассыпается, и Слуга Лакиратаса предстаёт в истинной силе!'
+      );
+      pushToast(state, '[ СЛУГА ЛАКИРАТАСА ПРОБУДИЛСЯ! ]', 'crimson');
+      events.push({
+        type: 'BOSS_PHASE',
+        x: mon.x,
+        y: mon.y,
+        text: 'ПРОБУЖДЕНИЕ',
+        sfx: 'altar_pulse',
+      });
+    }
+  }
+
+  // Shaman boss tracks active turns only when player is inside the sanctum
+  if (isShaman) {
+    const playerInSanctum = playerTile?.sector === 'f2_boss_sanctum';
+    if (!playerInSanctum) {
+      mon.alerted = false;
+      mon.inCombat = false;
+      mon.telegraph = null;
+      return;
+    }
+    mon.activeCombatTurns = (mon.activeCombatTurns ?? 0) + 1;
+    mon.alerted = true;
+    mon.inCombat = true;
+    mon.lastKnownPlayerX = p.x;
+    mon.lastKnownPlayerY = p.y;
+  }
+
+  // Status checks
+  if (hasStatus(mon.statuses, 'paralysis')) {
+    mon.telegraph = null;
+    return;
+  }
+
+  if (hasStatus(mon.statuses, 'off_balance')) {
+    mon.telegraph = null;
+    return;
+  }
+
+  if (hasStatus(mon.statuses, 'frost_slow') && state.turn % 2 === 0) {
+    return;
+  }
+
+  // Execute active telegraph first
+  if (mon.telegraph) {
+    const tg = mon.telegraph;
+
+    if (tg.kind === 'horn_call') {
+      let rallied = 0;
+      for (const ally of state.monsters) {
+        if (ally.id === mon.id || !isGoblinAlly(ally)) continue;
+        if (manhattan(ally.x, ally.y, mon.x, mon.y) <= 8) {
+          if (!ally.alerted) rallied += 1;
+          ally.alerted = true;
+          ally.inCombat = true;
+          ally.lastKnownPlayerX = p.x;
+          ally.lastKnownPlayerY = p.y;
+        }
+      }
+      mon.hornUsed = true;
+      mon.telegraph = null;
+      appendLog(
+        state,
+        'danger',
+        rallied > 0
+          ? `${mon.name} трубит в боевой рог — тревога поднимает ${rallied} гоблинов поблизости!`
+          : `${mon.name} протяжно трубит в боевой рог, созывая подмогу!`
+      );
+      pushToast(state, '[ БОЕВОЙ РОГ ГОБЛИНОВ! ]', 'crimson');
+      events.push({ type: 'BOSS_PHASE', x: mon.x, y: mon.y, text: 'РОГ ТРЕВОГИ', sfx: 'war_horn' });
+      return;
+    }
+
+    if (tg.kind === 'arcane_cast') {
+      const boltDmg = Math.round((mon.defId === 'goblin_shaman' ? 22 : 16) * diff.ratDmgMult);
+      const fired = fireProjectile(state, mon, 'arcane_bolt', tg.targetX, tg.targetY, boltDmg, 4, 8);
+      mon.telegraph = null;
+      if (fired) {
+        appendLog(state, 'danger', `${mon.name} выпускает сгусток тёмной магии!`);
+        events.push({ type: 'SFX', x: mon.x, y: mon.y, sfx: 'arcane_cast' });
+      }
+      return;
+    }
+
+    if (tg.kind === 'rune_blast') {
+      mon.telegraph = null;
+      if (!playerInSafe && p.x === tg.targetX && p.y === tg.targetY) {
+        const blastDmg = Math.round(24 * diff.ratDmgMult);
+        cb.applyMagicDamage(blastDmg, 'Рунный взрыв шамана', true);
+        if (!state.isDead) {
+          cb.applyConfusion(58, 'Шёпот рун шамана', true);
+        }
+      } else {
+        appendLog(state, 'combat', 'Вы успеваете сойти с рунного круга — взрыв бьёт по пустому камню!');
+      }
+      return;
+    }
+
+    if (tg.kind === 'spear_lunge') {
+      if (!playerInSafe && isAlongLungeLine(mon.x, mon.y, tg.targetX, tg.targetY, p.x, p.y)) {
+        cb.resolveMonsterAttack(mon);
+      } else {
+        addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
+        appendLog(state, 'combat', `${mon.name} промахивается копьём мимо цели и теряет равновесие!`);
+      }
+      mon.telegraph = null;
+      return;
+    }
+
+    if (tg.kind === 'crimson_cleave') {
+      const inHitZone =
+        !playerInSafe &&
+        ((p.x === tg.targetX && p.y === tg.targetY) ||
+          cheb <= 1 ||
+          (dist <= 2 && manhattan(tg.targetX, tg.targetY, p.x, p.y) <= 1));
+      if (inHitZone) {
+        cb.resolveMonsterAttack(mon);
+      } else {
+        appendLog(state, 'combat', `Вы ускользаете от багрового рассечения (${mon.name})!`);
+      }
+      mon.telegraph = null;
+      return;
+    }
+
+    if (tg.kind === 'disarm_sweep') {
+      const inHitZone = !playerInSafe && ((p.x === tg.targetX && p.y === tg.targetY) || cheb <= 1);
+      if (inHitZone) {
+        cb.resolveMonsterAttack(mon);
+        if (!state.isDead) {
+          addOrRefreshStatus(p.statuses, 'disarmed', 2, 1);
+          appendLog(
+            state,
+            'danger',
+            `${mon.name} выбивает оружие из ваших рук! Вы обезоружены на 2 хода — в такой миг выручает «Упрямство безоружного»!`
+          );
+          events.push({ type: 'SFX', x: p.x, y: p.y, sfx: 'disarm_clang' });
+        }
+      } else {
+        appendLog(state, 'combat', `Вы уводите оружие от подсечки (${mon.name})!`);
+      }
+      mon.telegraph = null;
+      return;
+    }
+
+    if (tg.kind === 'shield_brace') {
+      addOrRefreshStatus(mon.statuses, 'shield_brace', 2, 1);
+      mon.telegraph = null;
+      appendLog(state, 'combat', `${mon.name} смыкает щит, прикрывая проход!`);
+      return;
+    }
+
+    // Default melee telegraph (claw_swipe, etc.)
+    if (!playerInSafe && p.x === tg.targetX && p.y === tg.targetY && cheb <= 1) {
+      cb.resolveMonsterAttack(mon);
+      if (role === 'skirmisher' && !state.isDead && (mon.hopCooldown ?? 0) <= 0) {
+        const hopped = stepAwayFrom(state, mon, p.x, p.y, { allowedSector });
+        if (hopped) {
+          mon.hopCooldown = 3;
+          appendLog(state, 'combat', `${mon.name} резко отскакивает назад после укола!`);
+        }
+      }
+    } else if (role === 'skirmisher' || role === 'guard') {
+      addOrRefreshStatus(mon.statuses, 'off_balance', 1, 1);
+      appendLog(state, 'combat', `${mon.name} рассекает пустой воздух и теряет темп!`);
+    }
+    mon.telegraph = null;
+    return;
+  }
+
+  // Non-boss safe zone respect: stop at boundary and patrol/hold
+  if (playerInSafe && !mon.isBoss && !isServant) {
+    mon.alerted = false;
+    mon.inCombat = false;
+    patrolOrIdle(state, mon, allowedSector);
+    return;
+  }
+
+  // Vision & alerting
+  const canSee = !playerInSafe && hasLineOfSight(state, mon.x, mon.y, p.x, p.y, def.visionRange);
+  if (isServant) {
+    mon.alerted = true;
+    mon.inCombat = true;
+    mon.lastKnownPlayerX = p.x;
+    mon.lastKnownPlayerY = p.y;
+  } else if (isShaman) {
+    // Already alerted inside sanctum above
+  } else if (role === 'guard' && playerTile?.sector === 'f2_boss_sanctum') {
+    mon.alerted = true;
+    mon.inCombat = true;
+    mon.lastKnownPlayerX = p.x;
+    mon.lastKnownPlayerY = p.y;
+  } else if (canSee) {
+    if (!mon.alerted) {
+      mon.alerted = true;
+      mon.inCombat = true;
+      events.push({ type: 'SFX', x: mon.x, y: mon.y, sfx: 'rat_squeak' });
+    }
+    mon.lastKnownPlayerX = p.x;
+    mon.lastKnownPlayerY = p.y;
+  }
+
+  if (!mon.alerted || mon.lastKnownPlayerX === null || mon.lastKnownPlayerY === null) {
+    patrolOrIdle(state, mon, allowedSector);
+    return;
+  }
+
+  mon.turnsFought += 1;
+
+  // Role-specific tactical decisions
+  if (role === 'drummer') {
+    if (!mon.hornUsed && dist <= 7 && canSee) {
+      mon.facingX = Math.sign(p.x - mon.x);
+      mon.facingY = Math.sign(p.y - mon.y);
+      mon.telegraph = {
+        kind: 'horn_call',
+        targetX: mon.x,
+        targetY: mon.y,
+        expectedDamage: 0,
+      };
+      appendLog(state, 'danger', `${mon.name} подносит боевой рог к губам — можно успеть прервать!`);
+      return;
+    }
+    if (dist === 1) {
+      const dmg = Math.round(def.attack * diff.ratDmgMult);
+      queueMeleeTelegraph(state, mon, dmg, `${mon.name} отмахивается колотушкой!`);
+      return;
+    }
+    if (dist < 3) {
+      if (stepAwayFrom(state, mon, p.x, p.y, { allowedSector })) return;
+    } else if (dist > 5) {
+      stepToward(state, mon, mon.lastKnownPlayerX, mon.lastKnownPlayerY, { allowedSector });
+      return;
+    }
+    return;
+  }
+
+  if (role === 'archer') {
+    if (dist <= 7 && canSee && dist >= 2) {
+      const arrowDmg = Math.round(def.attack * diff.ratDmgMult);
+      const fired = fireProjectile(state, mon, 'arrow_regular', p.x, p.y, arrowDmg, 4, 8);
+      if (fired) {
+        appendLog(state, 'combat', `${mon.name} спускает тетиву и выпускает стрелу!`);
+        events.push({ type: 'SFX', x: mon.x, y: mon.y, sfx: 'whoosh' });
+      }
+      return;
+    }
+    if (dist === 1) {
+      if (stepAwayFrom(state, mon, p.x, p.y, { allowedSector })) return;
+      const pokeDmg = Math.round(def.attack * 0.75 * diff.ratDmgMult);
+      queueMeleeTelegraph(state, mon, pokeDmg, `${mon.name} в панике тычет древком лука!`);
+      return;
+    }
+    stepToward(state, mon, mon.lastKnownPlayerX, mon.lastKnownPlayerY, { allowedSector });
+    return;
+  }
+
+  if (role === 'shield') {
+    if (dist === 1) {
+      const dmg = Math.round(def.attack * diff.ratDmgMult);
+      queueMeleeTelegraph(state, mon, dmg, `${mon.name} замахивается из-за щита!`);
+      return;
+    }
+    if (dist <= 3 && !hasStatus(mon.statuses, 'shield_brace')) {
+      addOrRefreshStatus(mon.statuses, 'shield_brace', 2, 1);
+      appendLog(state, 'combat', `${mon.name} поднимает щит в защитную стойку!`);
+      stepToward(state, mon, mon.lastKnownPlayerX, mon.lastKnownPlayerY, { allowedSector });
+      return;
+    }
+    stepToward(state, mon, mon.lastKnownPlayerX, mon.lastKnownPlayerY, { allowedSector });
+    return;
+  }
+
+  if (role === 'spear') {
+    if (dist === 1) {
+      const dmg = Math.round(def.attack * diff.ratDmgMult);
+      queueMeleeTelegraph(state, mon, dmg, `${mon.name} готовит короткий укол копьём!`);
+      return;
+    }
+    const aligned = mon.x === p.x || mon.y === p.y || (Math.abs(mon.x - p.x) === 1 && Math.abs(mon.y - p.y) === 1);
+    if (dist === 2 && aligned && canSee) {
+      const dmg = Math.round(def.attack * 1.15 * diff.ratDmgMult);
+      mon.facingX = Math.sign(p.x - mon.x);
+      mon.facingY = Math.sign(p.y - mon.y);
+      mon.telegraph = {
+        kind: 'spear_lunge',
+        targetX: p.x,
+        targetY: p.y,
+        expectedDamage: dmg,
+        targetZone: rngChance(state.rngState, 0.5) ? 'torso' : 'leftArm',
+      };
+      appendLog(state, 'danger', `${mon.name} отводит копьё назад — готовит выпад на 2 клетки!`);
+      return;
+    }
+    stepToward(state, mon, mon.lastKnownPlayerX, mon.lastKnownPlayerY, { allowedSector });
+    return;
+  }
+
+  if (role === 'skirmisher') {
+    if (dist === 1) {
+      const dmg = Math.round(def.attack * diff.ratDmgMult);
+      queueMeleeTelegraph(state, mon, dmg, `${mon.name} метит кинжалом в незащищённое место!`);
+      return;
+    }
+    stepToward(state, mon, mon.lastKnownPlayerX, mon.lastKnownPlayerY, { allowedSector });
+    return;
+  }
+
+  if (role === 'guard') {
+    if (dist === 1) {
+      const dmg = Math.round(def.attack * diff.bossDmgMult);
+      queueMeleeTelegraph(state, mon, dmg, `${mon.name} обрушивает тяжёлый удар охраны!`, true);
+      return;
+    }
+    stepToward(state, mon, mon.lastKnownPlayerX, mon.lastKnownPlayerY, { allowedSector });
+    return;
+  }
+
+  if (isShaman) {
+    const guardAlive = state.monsters.some((m) => m.alive && m.role === 'guard');
+    if (dist === 1 && guardAlive) {
+      if (stepAwayFrom(state, mon, p.x, p.y, { allowedSector: 'f2_boss_sanctum' })) {
+        return;
+      }
+    }
+
+    const cycle = (mon.activeCombatTurns ?? 1) % 3;
+    if (cycle === 0) {
+      mon.facingX = Math.sign(p.x - mon.x);
+      mon.facingY = Math.sign(p.y - mon.y);
+      mon.telegraph = {
+        kind: 'rune_blast',
+        targetX: p.x,
+        targetY: p.y,
+        expectedDamage: Math.round(24 * diff.ratDmgMult),
+      };
+      appendLog(state, 'danger', `${mon.name} чертит горящую руну прямо под вашими ногами!`);
+      return;
+    }
+
+    if (cycle === 2 && canSee) {
+      events.push({ type: 'SFX', x: mon.x, y: mon.y, sfx: 'arcane_cast' });
+      cb.applyConfusion(56, 'Шёпот рун шамана', true);
+      return;
+    }
+
+    if (canSee) {
+      mon.facingX = Math.sign(p.x - mon.x);
+      mon.facingY = Math.sign(p.y - mon.y);
+      mon.telegraph = {
+        kind: 'arcane_cast',
+        targetX: p.x,
+        targetY: p.y,
+        expectedDamage: Math.round(22 * diff.ratDmgMult),
+      };
+      appendLog(state, 'danger', `${mon.name} поднимает посох — готовит чародейский разряд!`);
+      return;
+    }
+
+    stepToward(state, mon, p.x, p.y, { allowedSector: 'f2_boss_sanctum' });
+    return;
+  }
+
+  if (isServant) {
+    const disarmDmg = mon.awakened ? 30 : 20;
+    const cleaveDmg = mon.awakened ? 42 : 28;
+    if (
+      dist <= 1 &&
+      (mon.disarmCooldown ?? 0) <= 0 &&
+      (mon.awakened || rngChance(state.rngState, 0.35))
+    ) {
+      mon.disarmCooldown = 4;
+      mon.facingX = Math.sign(p.x - mon.x);
+      mon.facingY = Math.sign(p.y - mon.y);
+      mon.telegraph = {
+        kind: 'disarm_sweep',
+        targetX: p.x,
+        targetY: p.y,
+        expectedDamage: Math.round(disarmDmg * diff.bossDmgMult),
+        targetZone: 'rightArm',
+      };
+      appendLog(state, 'danger', `${mon.name} закручивает клинок, метя прямо в вашу кисть (Обезоруживание)!`);
+      return;
+    }
+
+    if (dist <= 2) {
+      mon.facingX = Math.sign(p.x - mon.x);
+      mon.facingY = Math.sign(p.y - mon.y);
+      mon.telegraph = {
+        kind: 'crimson_cleave',
+        targetX: p.x,
+        targetY: p.y,
+        expectedDamage: Math.round(cleaveDmg * diff.bossDmgMult),
+        targetZone: 'torso',
+      };
+      appendLog(state, 'danger', `${mon.name} заносит багровый меч для широкого рассечения!`);
+      return;
+    }
+
+    stepToward(state, mon, p.x, p.y, { allowedSector: 'lakiratas_altar' });
+    return;
+  }
+
+  // Fallback melee/approach
+  if (dist === 1) {
+    const dmg = Math.round(def.attack * diff.ratDmgMult);
+    queueMeleeTelegraph(state, mon, dmg, `${mon.name} готовится к удару!`);
+  } else if (!stepToward(state, mon, mon.lastKnownPlayerX, mon.lastKnownPlayerY, { allowedSector })) {
+    if (mon.x === mon.lastKnownPlayerX && mon.y === mon.lastKnownPlayerY) {
+      mon.alerted = false;
+    }
+  }
+}
