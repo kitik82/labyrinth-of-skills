@@ -214,3 +214,78 @@ button, input {
 .scroll-dark::-webkit-scrollbar-thumb:hover {
   background: #827870;
 }
+
+/* ---------- Atmospheric Main Menu ---------- */
+@keyframes titleGlow {
+  0%, 100% { filter: drop-shadow(0 4px 0 #260a10) drop-shadow(0 0 22px rgba(212, 147, 42, 0.34)); }
+  50% { filter: drop-shadow(0 4px 0 #260a10) drop-shadow(0 0 36px rgba(245, 204, 83, 0.56)); }
+}
+
+@keyframes titleFadeUp {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.title-fade-in {
+  animation: titleFadeUp 460ms ease both;
+}
+
+.title-heading-gold {
+  color: #f7d469;
+  background: linear-gradient(180deg, #fff6d6 0%, #f5cc53 46%, #b87c24 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: titleGlow 4.2s ease-in-out infinite;
+}
+
+.title-diff-card {
+  position: relative;
+  border-radius: 4px;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.title-diff-card:hover {
+  transform: translateY(-2px);
+}
+
+.title-diff-card::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: 4px;
+  background:
+    linear-gradient(currentColor, currentColor) top left / 12px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) top left / 2px 12px no-repeat,
+    linear-gradient(currentColor, currentColor) top right / 12px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) top right / 2px 12px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left / 12px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left / 2px 12px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom right / 12px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom right / 2px 12px no-repeat;
+  opacity: 0.7;
+}
+
+.title-cta-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 140ms ease, filter 160ms ease, box-shadow 180ms ease;
+}
+
+.title-cta-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 245, 210, 0.16) 0%, rgba(255, 245, 210, 0) 48%, rgba(0, 0, 0, 0.18) 100%);
+  pointer-events: none;
+}
+
+.title-cta-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.title-cta-btn:active {
+  transform: translateY(1px);
+}
