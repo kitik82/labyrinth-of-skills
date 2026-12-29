@@ -2551,7 +2551,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       // Check bow auto-shoot if moving with bow active toward visible line? Better via click/ranged command!
       const t = state.tiles[ny]![nx]!;
       if (t.kind === 'board_post') {
-        appendLog(state, 'info', 'Откройте [N] Чат, чтобы оставить запись в пустом канале.');
+        appendLog(state, 'info', 'Нажмите [N], чтобы открыть общий чат.');
         return { state, events };
       }
       if (

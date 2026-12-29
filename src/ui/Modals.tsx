@@ -669,7 +669,7 @@ export function CommunityModal({ game }: { game: GameState }) {
               Общий чат
             </span>
             <span className="font-ui" style={{ fontSize: 12.5, color: '#9e9382', marginLeft: 10 }}>
-              • В сети: 1 (вы) • День {game.community.day}
+              • День {game.community.day}
             </span>
           </div>
           <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
@@ -707,11 +707,8 @@ export function CommunityModal({ game }: { game: GameState }) {
                 padding: '32px 16px',
               }}
             >
-              <div className="font-display" style={{ fontSize: 18, color: '#9aa4b5', marginBottom: 6 }}>
-                Тишина…
-              </div>
               <div className="font-ui" style={{ fontSize: 13.5, lineHeight: 1.55, maxWidth: 360 }}>
-                В канале никого нет. Вы здесь совершенно один. Можете оставить запись — но никто не ответит.
+                Сообщений пока нет.
               </div>
             </div>
           ) : (
@@ -751,7 +748,7 @@ export function CommunityModal({ game }: { game: GameState }) {
                 handleSend();
               }
             }}
-            placeholder="Написать в пустоту..."
+            placeholder="Написать сообщение..."
             style={{
               flex: 1,
               padding: '9px 12px',
