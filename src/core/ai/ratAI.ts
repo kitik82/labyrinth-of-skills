@@ -198,7 +198,7 @@ export function pickNextRatTarget(
         }
       }
       if (!hitPillar && !hitPlayer) {
-        addOrRefreshStatus(mon.statuses, 'off_balance', 1, 1);
+        addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
         appendLog(state, 'combat', `${mon.name} проносится мимо и теряет ритм!`);
       }
       mon.telegraph = null;
@@ -232,7 +232,7 @@ export function pickNextRatTarget(
     } else {
       // Player sidestepped the telegraph!
       if (tg.kind === 'ankle_lunge' || tg.kind === 'boss_charge' || tg.kind === 'boss_cleave') {
-        addOrRefreshStatus(mon.statuses, 'off_balance', 1, 1);
+        addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
         appendLog(state, 'combat', `${mon.name} промахивается мимо пустой клетки и теряет ритм!`);
       }
       mon.telegraph = null;

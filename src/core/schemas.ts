@@ -91,4 +91,14 @@ export const ChroniclesSchema = z.object({
       timestamp: z.string(),
     })
   ),
+  lastDeathPos: z
+    .object({
+      floor: z.number().int().positive(),
+      x: z.number().int().nonnegative(),
+      y: z.number().int().nonnegative(),
+      cause: z.string(),
+      attempt: z.number().int().positive(),
+    })
+    .nullable()
+    .optional(),
 });

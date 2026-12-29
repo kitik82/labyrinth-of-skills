@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isSkillUnlocked } from './core/combat/stats.ts';
+import { STATUS_LABELS } from './core/combat/statuses.ts';
 import { MONSTERS } from './content/monsters.ts';
 import { findPlayerPath, traceLineOfSight, type Point } from './core/world/pathfinding.ts';
 import type { MonsterEntity } from './core/types/index.ts';
@@ -120,6 +121,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (k === 'escape') {
+        stopAutoWalk();
         if (targetingMode) setTargetingMode(null);
         else if (modal !== 'none') setModal('none');
         else if (game?.activeDialogue) sendCommand({ type: 'CLOSE_DIALOGUE' });
@@ -203,6 +205,7 @@ export default function App() {
         e.preventDefault();
         tryMove(1, 0);
       } else if (k === 'f' || k === 'а') {
+        stopAutoWalk();
         sendCommand({ type: 'OBSERVE' });
       } else if (k === 'b' || k === 'и') {
         stopAutoWalk();
@@ -211,11 +214,14 @@ export default function App() {
         stopAutoWalk();
         sendCommand({ type: 'SHOVE' });
       } else if (k === 'e' || k === 'у') {
+        stopAutoWalk();
         sendCommand({ type: 'INTERACT' });
       } else if (k === 'q' || k === 'й') {
+        stopAutoWalk();
         sendCommand({ type: 'SWAP_WEAPON' });
       } else if (e.key === ' ') {
         e.preventDefault();
+        stopAutoWalk();
         sendCommand({ type: 'WAIT' });
       }
     };
@@ -332,8 +338,19 @@ export default function App() {
               game.tiles[ht.y]?.[ht.x]?.fog === 2
                 ? game.monsters.find((mm) => mm.alive && mm.x === ht.x && mm.y === ht.y) ?? null
                 : null;
-            setHoveredMonster((prev) => (prev?.id === m?.id && prev?.hp === m?.hp ? prev : m));
+            setHoveredMonster((prev) =>
+              prev?.id === m?.id &&
+              prev?.hp === m?.hp &&
+              prev?.patternRead === m?.patternRead &&
+              prev?.statuses.length === m?.statuses.length
+                ? prev
+                : m
+            );
           }
+        }}
+        onMouseLeave={() => {
+          hoverRef.current = null;
+          setHoveredMonster(null);
         }}
         style={{ width: '100%', height: '100%', display: 'block', cursor: targetingMode ? 'crosshair' : 'pointer' }}
       />
@@ -379,8 +396,15 @@ export default function App() {
             )}
           </div>
           {hoveredMonster.statuses.length > 0 && (
-            <div style={{ marginTop: 3, color: '#f7d469', fontSize: 11 }}>
-              {hoveredMonster.statuses.map((s) => s.id).join(', ')}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4, fontSize: 11 }}>
+              {hoveredMonster.statuses.map((s) => {
+                const meta = STATUS_LABELS[s.id];
+                return (
+                  <span key={s.id} style={{ color: meta?.color ?? '#f7d469', fontWeight: 600 }}>
+                    {meta?.name ?? s.id} ({s.turns})
+                  </span>
+                );
+              })}
             </div>
           )}
         </div>

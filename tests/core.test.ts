@@ -737,4 +737,155 @@ describe('Core Engine & Locked Design Rules', () => {
     s.player.equipment.mainHand = null;
     expect(computeDerivedStats(s.player).attackBreakdown.some((b) => b.source === 'Упрямство безоружного')).toBe(true);
   });
+
+  it('preserves off_balance counter window, blocks same-turn boss telegraphs, softens tower-shield block pain, and guards SHOVE/doors', () => {
+    // 1. Open door_wood is transparent; closed door_wood blocks sight
+    const ds = createNewGame('true', 61, 1);
+    expect(ds.tiles[55]![23]!.walkable).toBe(true);
+    expect(ds.tiles[55]![23]!.transparent).toBe(true);
+    ds.player.x = 23;
+    ds.player.y = 56;
+    dispatch(ds, { type: 'INTERACT', x: 23, y: 55 });
+    expect(ds.tiles[55]![23]!.walkable).toBe(false);
+    expect(ds.tiles[55]![23]!.transparent).toBe(false);
+
+    // 2. Boss high-energy turn queues telegraph without executing it on the same player turn
+    const bs = createNewGame('true', 62, 1);
+    const boss = bs.monsters.find((m) => m.isBoss)!;
+    bs.player.x = boss.x - 1;
+    bs.player.y = boss.y;
+    boss.alerted = true;
+    boss.inCombat = true;
+    boss.telegraph = null;
+    boss.energy = 300;
+    const hpBefore = bs.player.hp;
+    dispatch(bs, { type: 'WAIT' });
+    expect(boss.telegraph).not.toBeNull();
+    expect(bs.player.hp).toBe(hpBefore);
+
+    // 3. Blocking Boss telegraph with heavy_tower_shield keeps off_balance alive for player counter turn and softens pain/loss
+    const blockState = createNewGame('true', 63, 1);
+    const blockBoss = blockState.monsters.find((m) => m.isBoss)!;
+    blockState.player.x = blockBoss.x - 1;
+    blockState.player.y = blockBoss.y;
+    blockState.player.equipment.offHand = {
+      uid: 'test_ts',
+      itemId: 'heavy_tower_shield',
+      qty: 1,
+      durability: 100,
+    };
+    blockBoss.alerted = true;
+    blockBoss.inCombat = true;
+    blockBoss.telegraph = {
+      kind: 'boss_cleave',
+      targetX: blockState.player.x,
+      targetY: blockState.player.y,
+      expectedDamage: 16,
+      targetZone: 'torso',
+    };
+    blockBoss.energy = 120;
+    dispatch(blockState, { type: 'BLOCK' });
+    expect(hasStatus(blockBoss.statuses, 'off_balance')).toBe(true);
+    const blockedPain = blockState.player.pain;
+    const blockedLoss = 100 - blockState.player.anatomy.torso.integrity;
+
+    // Compare against unblocked identical setup
+    const rawState = createNewGame('true', 63, 1);
+    const rawBoss = rawState.monsters.find((m) => m.isBoss)!;
+    rawState.player.x = rawBoss.x - 1;
+    rawState.player.y = rawBoss.y;
+    rawBoss.alerted = true;
+    rawBoss.inCombat = true;
+    rawBoss.telegraph = {
+      kind: 'boss_cleave',
+      targetX: rawState.player.x,
+      targetY: rawState.player.y,
+      expectedDamage: 16,
+      targetZone: 'torso',
+    };
+    rawBoss.energy = 120;
+    dispatch(rawState, { type: 'WAIT' });
+    expect(blockedPain).toBeLessThan(rawState.player.pain);
+    expect(blockedLoss).toBeLessThan(100 - rawState.player.anatomy.torso.integrity);
+
+    // 4. Cashing in counter-hit on Boss clears non-paralysis off_balance
+    blockBoss.telegraph = null;
+    blockBoss.hp = 200;
+    dispatch(blockState, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(blockBoss.hp).toBeLessThan(200);
+    expect(hasStatus(blockBoss.statuses, 'off_balance')).toBe(false);
+
+    // 4b. Killing the Boss makes surviving cave-in boss_add_* rats flee
+    blockState.monsters.push({
+      id: 'boss_add_test_1',
+      defId: 'big_rat',
+      name: 'Крыса из обвала',
+      x: blockBoss.x + 1,
+      y: blockBoss.y,
+      homeX: blockBoss.x + 1,
+      homeY: blockBoss.y,
+      patrolPoints: [{ x: blockBoss.x + 1, y: blockBoss.y }],
+      patrolIndex: 0,
+      hp: 20,
+      maxHp: 20,
+      energy: 0,
+      facingX: -1,
+      facingY: 0,
+      alive: true,
+      alerted: true,
+      inCombat: true,
+      patternRead: 0,
+      turnsFought: 0,
+      hitByFireOrBomb: false,
+      cleanHitsTaken: 0,
+      sloppyHitsTaken: 0,
+      phase: 1,
+      statuses: [],
+      telegraph: null,
+      lastKnownPlayerX: blockState.player.x,
+      lastKnownPlayerY: blockState.player.y,
+      spriteKey: 'big_rat',
+      sector: 'boss_arena',
+      isBoss: false,
+      isDummy: false,
+      isNpcSpar: false,
+    });
+    blockBoss.hp = 1;
+    addOrRefreshStatus(blockBoss.statuses, 'paralysis', 2, 1);
+    dispatch(blockState, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(blockBoss.alive).toBe(false);
+    expect(blockState.monsters.find((m) => m.id === 'boss_add_test_1')?.alive).toBe(false);
+
+    // 5. SHOVE refuses to push a rat into a safe zone sector (shop)
+    const ss = createNewGame('true', 64, 1);
+    const rat = ss.monsters.find((m) => !m.isBoss && !m.isDummy && !m.isNpcSpar)!;
+    let boundary: { px: number; py: number; rx: number; ry: number; dx: number; dy: number } | null = null;
+    for (let y = 1; y < FLOOR1_HEIGHT - 1 && !boundary; y++) {
+      for (let x = 1; x < FLOOR1_WIDTH - 1 && !boundary; x++) {
+        const cur = ss.tiles[y]![x]!;
+        if (!cur.walkable || cur.sector === 'shop' || cur.sector === 'village' || cur.sector === 'sanctuary') continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const dest = ss.tiles[y + dy]![x + dx]!;
+          const back = ss.tiles[y - dy]![x - dx]!;
+          if (dest.walkable && back.walkable && (dest.sector === 'shop' || dest.sector === 'village')) {
+            boundary = { px: x - dx, py: y - dy, rx: x, ry: y, dx, dy };
+            break;
+          }
+        }
+      }
+    }
+    expect(boundary).not.toBeNull();
+    ss.player.x = boundary!.px;
+    ss.player.y = boundary!.py;
+    ss.player.stamina = 50;
+    ss.player.shoveCooldown = 0;
+    rat.x = boundary!.rx;
+    rat.y = boundary!.ry;
+    rat.hp = 40;
+    rat.alive = true;
+    dispatch(ss, { type: 'SHOVE', dx: boundary!.dx, dy: boundary!.dy });
+    expect(rat.x).toBe(boundary!.rx);
+    expect(rat.y).toBe(boundary!.ry);
+    expect(rat.hp).toBeLessThan(40);
+  });
 });

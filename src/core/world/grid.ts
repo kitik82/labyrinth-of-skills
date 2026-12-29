@@ -33,6 +33,7 @@ export function tileDefaults(kind: TileKind): { walkable: boolean; transparent: 
       return { walkable: false, transparent: false };
     case 'door_wood':
     case 'door_iron':
+      return { walkable: true, transparent: true };
     case 'door_shortcut':
     case 'door_boss':
       return { walkable: true, transparent: false };

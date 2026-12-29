@@ -204,9 +204,41 @@ export function BodyHud({ game }: { game: GameState }) {
         <MiniMeter label="Разум" val={Math.round(p.mentalFatigue)} color="#bfa8f8" warn={p.mentalFatigue >= 60} />
       </div>
 
-      {/* Active statuses */}
-      {p.statuses.length > 0 && (
+      {/* Active statuses & gear buffs */}
+      {(p.statuses.length > 0 || (p.weaponPoisonTurns ?? 0) > 0 || (p.armorFortifyBonus ?? 0) > 0) && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 7 }}>
+          {(p.weaponPoisonTurns ?? 0) > 0 && (
+            <span
+              className="font-ui"
+              style={{
+                fontSize: 11.5,
+                fontWeight: 600,
+                padding: '2px 7px',
+                border: '1px solid #76e05e',
+                borderRadius: 2,
+                color: '#76e05e',
+                background: '#14121a',
+              }}
+            >
+              Яд на оружии {p.weaponPoisonTurns}
+            </span>
+          )}
+          {(p.armorFortifyBonus ?? 0) > 0 && (
+            <span
+              className="font-ui"
+              style={{
+                fontSize: 11.5,
+                fontWeight: 600,
+                padding: '2px 7px',
+                border: '1px solid #cf9c54',
+                borderRadius: 2,
+                color: '#f7d469',
+                background: '#14121a',
+              }}
+            >
+              Хитин +{p.armorFortifyBonus} ЗАЩ
+            </span>
+          )}
           {p.statuses.map((st) => {
             const meta = STATUS_LABELS[st.id];
             return (

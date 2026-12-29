@@ -338,6 +338,18 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
     }
     appendLog(state, 'system', '[ Квест 1-го этажа выполнен! Босс повержен. Получены награды! ]');
     pushToast(state, '[ БОСС 1-ГО ЭТАЖА ПОВЕРЖЕН! ]', 'gold');
+    // Surviving cave-in rats flee when the Giant Rat falls
+    let fled = 0;
+    for (const add of state.monsters) {
+      if (add.alive && add.id.startsWith('boss_add_')) {
+        add.alive = false;
+        add.telegraph = null;
+        fled++;
+      }
+    }
+    if (fled > 0) {
+      appendLog(state, 'info', 'Оставшиеся крысы в ужасе скрываются в трещинах свода.');
+    }
     // Move Dwarf to Floor 2 stairs transition
     const dwarf = state.npcs.find((n) => n.id === 'lost_king_dwarf');
     if (dwarf) {
@@ -437,7 +449,7 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
       events.push({ type: 'MISS', x: p.x, y: p.y, text: 'УКЛОНЕНИЕ', sfx: 'whoosh' });
       // Reward Counter combo progression if enemy was telegraphing
       if (mon.isBoss || !mon.isNpcSpar) {
-        addOrRefreshStatus(mon.statuses, 'off_balance', 1, 1);
+        addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
       }
       return;
     }
@@ -465,10 +477,13 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
   }
 
   // Active Block stance!
+  let blockScale = 1.0;
   if (hasStatus(p.statuses, 'active_block')) {
     wasBlocked = true;
-    const hasShield = p.equipment.offHand?.itemId === 'heavy_tower_shield' || p.equipment.offHand?.itemId === 'wooden_shield';
+    const isTowerShield = p.equipment.offHand?.itemId === 'heavy_tower_shield';
+    const hasShield = isTowerShield || p.equipment.offHand?.itemId === 'wooden_shield';
     const reduction = hasShield ? 0.65 : 0.4;
+    blockScale = isTowerShield ? 0.35 : hasShield ? 0.5 : 0.65;
     const isLethalThreat = incoming >= p.hp && !tg.nonLethal;
 
     incoming = Math.max(0, Math.round(incoming * (1 - reduction)));
@@ -483,8 +498,8 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
       appendLog(state, 'danger', 'Когти Гигантской крысы трещат по деревянному щиту — он едва держит!');
     }
 
-    // Counter window against attacker!
-    addOrRefreshStatus(mon.statuses, 'off_balance', 1, 1);
+    // Counter window against attacker! (2 turns so end-of-turn tickStatuses leaves 1 full player counter turn)
+    addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
     appendLog(state, 'combat', `Вы встречаете удар (${mon.name}) блоком! (${mon.name} теряет баланс.)`);
 
     // Endurance unlock: block a genuine lethal threat while low HP!
@@ -526,9 +541,17 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
 
   p.hp = Math.max(0, p.hp - dmg);
   const zone: BodyZone = tg.targetZone ?? rngPick(state.rngState, BODY_ZONES);
-  const loss = dmg > 0 ? Math.min(34, Math.round(dmg * (mon.isBoss ? 1.8 : 1.4))) : 0;
-  const bleedTurns = mon.isBoss && dmg >= 8 ? 4 : dmg >= 6 && rngChance(state.rngState, 0.3) ? 3 : 0;
-  const painAdd = dmg > 0 ? Math.min(24, Math.round(dmg * 1.1)) : 0;
+  const rawLoss = dmg > 0 ? Math.min(34, Math.round(dmg * (mon.isBoss ? 1.8 : 1.4))) : 0;
+  const loss = dmg > 0 ? Math.max(1, Math.round(rawLoss * blockScale)) : 0;
+  const bleedTurns =
+    !wasBlocked && mon.isBoss && dmg >= 8
+      ? 4
+      : !wasBlocked && dmg >= 6 && rngChance(state.rngState, 0.3)
+        ? 3
+        : wasBlocked && mon.isBoss && dmg >= 8 && rngChance(state.rngState, 0.25)
+          ? 2
+          : 0;
+  const painAdd = dmg > 0 ? Math.max(1, Math.min(24, Math.round(dmg * 1.1 * blockScale))) : 0;
 
   if (loss > 0) {
     const sev = damageBodyZone(p, zone, loss, bleedTurns, painAdd);
@@ -811,6 +834,10 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
             isClean: true,
             label: ITEMS[pr.kind === 'arrow_poison' ? 'arrow_poison' : pr.kind === 'arrow_paralysis' ? 'arrow_paralysis' : 'arrow_regular']?.name,
           });
+          if (pr.owner === 'player' && mon.alive && (p.weaponPoisonTurns ?? 0) > 0) {
+            addOrRefreshStatus(mon.statuses, 'poison', 3, 1);
+            appendLog(state, 'combat', `Яд на оружии отравляет ${mon.name}!`);
+          }
           if (pr.kind === 'arrow_poison' && mon.alive) {
             if (rngChance(state.rngState, 0.72)) {
               addOrRefreshStatus(mon.statuses, 'poison', 8, 1);
@@ -1024,9 +1051,12 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
     const cost = Math.max(55, Math.round(def.speedTu * speedFactor));
     let guard = 0;
     while (mon.energy >= cost && guard < 3 && mon.alive && !state.isDead) {
+      const hadTelegraph = mon.telegraph !== null;
       mon.energy -= cost;
       guard++;
       pickNextRatTarget(state, mon, events, (m) => resolveMonsterAttack(state, m, events));
+      // Guarantee the player always gets a turn to react to a newly queued telegraph!
+      if (!hadTelegraph && mon.telegraph !== null) break;
     }
     tickStatuses(mon.statuses);
   }
@@ -1299,14 +1329,15 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
   let dmg = derived.attackPower + (isCrit ? Math.max(2, Math.round(derived.attackPower * 0.4)) : 0);
 
   // Counter skill bonus combo!
-  if (hasStatus(mon.statuses, 'off_balance') && !mon.isDummy) {
+  const wasOffBalance = hasStatus(mon.statuses, 'off_balance');
+  if (wasOffBalance && !mon.isDummy) {
     p.telemetry.counterCombos += 1;
     advanceSkillProgress(state, 'counter', 1, events);
   }
 
   // Heavy Tower Shield slam pins Big Rat!
   if (p.equipment.offHand?.itemId === 'heavy_tower_shield' && !mon.isBoss && !mon.isDummy && !mon.isNpcSpar) {
-    if (mon.telegraph?.kind === 'ankle_lunge' || hasStatus(mon.statuses, 'off_balance')) {
+    if (mon.telegraph?.kind === 'ankle_lunge' || wasOffBalance) {
       addOrRefreshStatus(mon.statuses, 'off_balance', 1, 1);
       dmg += 2;
     }
@@ -1317,6 +1348,11 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
     isClean,
     isCrit,
   });
+
+  // Cashing in a counter-hit on the Boss ends its brief off_balance window (pillar stun uses paralysis separately!)
+  if (mon.alive && mon.isBoss && wasOffBalance && !hasStatus(mon.statuses, 'paralysis')) {
+    removeStatus(mon.statuses, 'off_balance');
+  }
 
   if (mon.alive && !mon.isDummy) {
     if ((p.weaponPoisonTurns ?? 0) > 0) {
@@ -1812,7 +1848,7 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
   if (t.kind === 'door_shortcut') {
     t.kind = 'door_iron';
     t.walkable = true;
-    t.transparent = false;
+    t.transparent = true;
     appendLog(state, 'system', '[ Железная дверь-срезка открыта! Теперь кладовые связаны с внешними коридорами. ]');
     events.push({ type: 'SFX', sfx: 'door' });
     return;
@@ -2542,6 +2578,14 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
     }
 
     case 'SHOVE': {
+      if (p.dive.active) {
+        appendLog(state, 'info', 'Вы под водой! Выберите действие погружения.');
+        return { state, events };
+      }
+      if (p.ainsharTrialActive) {
+        appendLog(state, 'info', 'Испытание Айнцхара требует защиты или уклонения, а не толчка!');
+        return { state, events };
+      }
       if ((p.shoveCooldown ?? 0) > 0) {
         appendLog(state, 'info', `Толчок перезаряжается (${p.shoveCooldown} х.).`);
         return { state, events };
@@ -2580,6 +2624,12 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       const pushY = target.y + sdy;
       const destTile = getTile(state, pushX, pushY);
       const occupied = getMonsterAt(state, pushX, pushY) || getNpcAt(state, pushX, pushY);
+      const blockedByBoundary =
+        !destTile ||
+        !destTile.walkable ||
+        occupied ||
+        isSafeZoneSector(destTile.sector) ||
+        (target.isBoss && destTile.sector !== 'boss_arena');
 
       events.push({
         type: 'SHOVE_IMPACT',
@@ -2590,7 +2640,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         sfx: hasShield ? 'shield_clang' : 'hit_enemy',
       });
 
-      if (!destTile || !destTile.walkable || occupied) {
+      if (blockedByBoundary) {
         // Wall / pillar / closed door slam!
         addOrRefreshStatus(target.statuses, 'off_balance', 2, 1);
         target.telegraph = null;
@@ -2674,7 +2724,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         !(p.x === tx && p.y === ty)
       ) {
         doorTile.walkable = !doorTile.walkable;
-        doorTile.transparent = false;
+        doorTile.transparent = doorTile.walkable;
         appendLog(state, 'info', doorTile.walkable ? 'Вы открыли дверь.' : 'Вы закрыли дверь.');
         events.push({ type: 'SFX', sfx: 'door' });
         advanceWorldTurn(state, 50, events);
@@ -2761,7 +2811,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
 
       if (!t.walkable && (t.kind === 'door_iron' || t.kind === 'door_wood')) {
         t.walkable = true;
-        t.transparent = false;
+        t.transparent = true;
         appendLog(state, 'info', 'Вы открыли дверь.');
         events.push({ type: 'SFX', sfx: 'door' });
         advanceWorldTurn(state, 50, events);
