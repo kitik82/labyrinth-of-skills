@@ -7,6 +7,7 @@ import type {
   MonsterEntity,
   NpcEntity,
   SectorId,
+  TileDecorKind,
   TileKind,
 } from '../../core/types/index.ts';
 import { tileDefaults } from '../../core/world/grid.ts';
@@ -145,14 +146,21 @@ export function buildFloor2(difficulty: DifficultyId): {
     const t = tiles[y]![x]!;
     t.kind = kind;
     t.sector = sector;
-    t.walkable = def.walkable;
-    t.transparent = def.transparent;
+    if (kind === 'door_iron' || kind === 'door_wood') {
+      // Every iron/wood door on Floor 2 starts CLOSED until the player opens it.
+      t.walkable = extra.walkable ?? false;
+      t.transparent = extra.transparent ?? false;
+    } else {
+      t.walkable = extra.walkable ?? def.walkable;
+      t.transparent = extra.transparent ?? def.transparent;
+    }
     if (extra.label !== undefined) t.label = extra.label;
     if (extra.noteTitle !== undefined) t.noteTitle = extra.noteTitle;
     if (extra.noteText !== undefined) t.noteText = extra.noteText;
     if (extra.trapZone !== undefined) t.trapZone = extra.trapZone;
     if (extra.lootSeed !== undefined) t.lootSeed = extra.lootSeed;
     if (extra.variant !== undefined) t.variant = extra.variant;
+    if (extra.decor !== undefined) t.decor = extra.decor;
   };
 
   const fillRect = (
@@ -198,9 +206,9 @@ export function buildFloor2(difficulty: DifficultyId): {
       '«Остерегайся рога гоблинов-барабанщиков — он сзывает всю стаю. На западе тянет ядовитыми миазмами: без противоядий и огня туда не суйся. В центральном логове держат пленного кузнеца — освободи его, и наковальня оживёт.»',
   });
 
-  // East framed exit into goblin_mines (N/S walled at y=72, y=75)
+  // East framed exit into goblin_mines (single closed door at y=74 aligned with spawn)
   fillRect(19, 73, 24, 74, 'mine_floor', 'goblin_mines');
-  setTile(20, 73, 'door_wood', 'goblin_mines', { label: 'Дверь в Рудники Охры' });
+  setTile(20, 73, 'wall', 'goblin_mines');
   setTile(20, 74, 'door_wood', 'goblin_mines', { label: 'Дверь в Рудники Охры' });
 
   // =========================================================================
@@ -227,12 +235,11 @@ export function buildFloor2(difficulty: DifficultyId): {
   addLight(25, 73, 'torch', 5);
   addLight(39, 70, 'torch', 5);
 
-  // Connecting cross-shaft (x 42..47, y 66..74) with N/S framed twin iron door
+  // Connecting cross-shaft (x 42..47, y 66..74) with N/S framed single closed iron door
   fillRect(42, 66, 47, 74, 'mine_floor', 'goblin_mines');
   for (let y = 66; y <= 68; y++) setTile(44, y, 'wall', 'goblin_mines');
-  for (let y = 71; y <= 74; y++) setTile(44, y, 'wall', 'goblin_mines');
+  for (let y = 70; y <= 74; y++) setTile(44, y, 'wall', 'goblin_mines');
   setTile(44, 69, 'door_iron', 'goblin_mines', { label: 'Шахтная решётчатая дверь' });
-  setTile(44, 70, 'door_iron', 'goblin_mines', { label: 'Шахтная решётчатая дверь' });
 
   // East Shaft (x 48..64, y 56..79)
   fillRect(48, 56, 64, 79, 'mine_floor', 'goblin_mines', 'ash_floor');
@@ -253,21 +260,21 @@ export function buildFloor2(difficulty: DifficultyId): {
   addLight(51, 69, 'torch', 5);
   addLight(62, 68, 'torch', 5);
 
-  // NW framed passage: goblin_mines -> miasma_drift (W/E walled at x=26, x=29)
+  // NW framed passage: goblin_mines -> miasma_drift (single closed door)
   fillRect(27, 55, 28, 61, 'mine_floor', 'goblin_mines');
   setTile(27, 59, 'door_wood', 'goblin_mines', { label: 'Дверь к Ядовитому штреку' });
-  setTile(28, 59, 'door_wood', 'goblin_mines', { label: 'Дверь к Ядовитому штреку' });
+  setTile(28, 59, 'wall', 'goblin_mines');
 
-  // N framed passage: goblin_mines -> goblin_warrens (W/E walled at x=55, x=58)
+  // N framed passage: goblin_mines -> goblin_warrens (single closed door)
   fillRect(56, 50, 57, 55, 'mine_floor', 'goblin_mines');
   setTile(56, 54, 'door_iron', 'goblin_mines', { label: 'Железная дверь в Логово' });
-  setTile(57, 54, 'door_iron', 'goblin_mines', { label: 'Железная дверь в Логово' });
+  setTile(57, 54, 'wall', 'goblin_mines');
 
-  // E framed passage: goblin_mines -> lakiratas_altar (N/S walled at y=66, y=69)
+  // E framed passage: goblin_mines -> lakiratas_altar (single closed door)
   fillRect(65, 67, 74, 68, 'mine_floor', 'goblin_mines');
   fillRect(75, 67, 79, 68, 'obsidian_floor', 'lakiratas_altar');
   setTile(72, 67, 'door_iron', 'goblin_mines', { label: 'Дверь к Алтарю Лакиратаса' });
-  setTile(72, 68, 'door_iron', 'goblin_mines', { label: 'Дверь к Алтарю Лакиратаса' });
+  setTile(72, 68, 'wall', 'goblin_mines');
 
   // =========================================================================
   // SECTOR 3: miasma_drift (West dark toxic drift: x 6..30, y 33..54)
@@ -302,15 +309,15 @@ export function buildFloor2(difficulty: DifficultyId): {
     noteText: '«Дым жжёт лёгкие — не задерживайся в зелёном тумане и держи под рукой противоядия.»',
   });
 
-  // E framed passage: miasma_drift -> goblin_warrens (N/S walled at y=41, y=44)
+  // E framed passage: miasma_drift -> goblin_warrens (single closed door)
   fillRect(31, 42, 39, 43, 'mine_floor', 'goblin_warrens');
   setTile(35, 42, 'door_wood', 'goblin_warrens', { label: 'Дверь в Центральное логово' });
-  setTile(35, 43, 'door_wood', 'goblin_warrens', { label: 'Дверь в Центральное логово' });
+  setTile(35, 43, 'wall', 'goblin_warrens');
 
-  // N framed passage: miasma_drift -> buried_crypt (W/E walled at x=22, x=25)
+  // N framed passage: miasma_drift -> buried_crypt (single closed door)
   fillRect(23, 28, 24, 32, 'ash_floor', 'buried_crypt');
   setTile(23, 30, 'door_iron', 'buried_crypt', { label: 'Решётка Осквернённого склепа' });
-  setTile(24, 30, 'door_iron', 'buried_crypt', { label: 'Решётка Осквернённого склепа' });
+  setTile(24, 30, 'wall', 'buried_crypt');
 
   // =========================================================================
   // SECTOR 4: goblin_warrens (Central hub: x 40..76, y 33..49)
@@ -360,22 +367,22 @@ export function buildFloor2(difficulty: DifficultyId): {
   }
   setTile(58, 44, 'cage_bars', 'goblin_warrens', { label: 'Железная клетка [E]' });
 
-  // N framed passage: goblin_warrens -> buried_crypt (W/E walled at x=48, x=51)
+  // N framed passage: goblin_warrens -> buried_crypt (single closed door)
   fillRect(49, 28, 50, 32, 'crypt_floor', 'buried_crypt');
   setTile(49, 30, 'door_iron', 'buried_crypt', { label: 'Дверь в Осквернённый склеп' });
-  setTile(50, 30, 'door_iron', 'buried_crypt', { label: 'Дверь в Осквернённый склеп' });
+  setTile(50, 30, 'wall', 'buried_crypt');
 
-  // NE framed passage: goblin_warrens -> Boss Antechamber (W/E walled at x=62, x=65)
+  // NE framed passage: goblin_warrens -> Boss Antechamber (single closed door)
   fillRect(63, 21, 64, 32, 'crypt_floor', 'buried_crypt');
   setTile(63, 27, 'door_iron', 'buried_crypt', { label: 'Тяжёлые врата к святилищу' });
-  setTile(64, 27, 'door_iron', 'buried_crypt', { label: 'Тяжёлые врата к святилищу' });
+  setTile(64, 27, 'wall', 'buried_crypt');
 
-  // SE framed passage: goblin_warrens -> lakiratas_altar (W/E walled at x=85, x=88)
+  // SE framed passage: goblin_warrens -> lakiratas_altar (single closed door)
   fillRect(74, 50, 75, 52, 'mine_floor', 'goblin_warrens');
   fillRect(74, 51, 87, 52, 'obsidian_floor', 'lakiratas_altar');
   fillRect(86, 53, 87, 57, 'obsidian_floor', 'lakiratas_altar');
   setTile(86, 55, 'door_iron', 'lakiratas_altar', { label: 'Врата к Алтарю Лакиратаса' });
-  setTile(87, 55, 'door_iron', 'lakiratas_altar', { label: 'Врата к Алтарю Лакиратаса' });
+  setTile(87, 55, 'wall', 'lakiratas_altar');
 
   // =========================================================================
   // SECTOR 5: lakiratas_altar (SE crimson obsidian shrine: x 80..104, y 58..78)
@@ -504,10 +511,10 @@ export function buildFloor2(difficulty: DifficultyId): {
   // =========================================================================
   // SECTOR 8: Boss Antechamber -> f2_boss_sanctum -> floor3_stairs (NE)
   // =========================================================================
-  // East framed passage: buried_crypt -> Boss Antechamber (N/S walled at y=16, y=19)
+  // East framed passage: buried_crypt -> Boss Antechamber (single closed door)
   fillRect(57, 17, 60, 18, 'crypt_floor', 'buried_crypt');
   setTile(59, 17, 'door_iron', 'buried_crypt', { label: 'Дверь к преддверию святилища' });
-  setTile(59, 18, 'door_iron', 'buried_crypt', { label: 'Дверь к преддверию святилища' });
+  setTile(59, 18, 'wall', 'buried_crypt');
 
   // Pre-boss antechamber (x 61..68, y 16..20)
   fillRect(61, 16, 68, 20, 'crypt_floor', 'buried_crypt');
@@ -548,8 +555,8 @@ export function buildFloor2(difficulty: DifficultyId): {
   addLight(72, 10, 'boss', 6);
   addLight(98, 26, 'boss', 6);
 
-  // Framed east door -> floor3_stairs (N/S walled at y=16, y=19)
-  setTile(101, 17, 'door_iron', 'floor3_stairs', { label: 'Врата спуска на 3-й этаж' });
+  // Framed east door -> floor3_stairs (single closed door aligned with stairs at y=18)
+  setTile(101, 17, 'wall', 'floor3_stairs');
   setTile(101, 18, 'door_iron', 'floor3_stairs', { label: 'Врата спуска на 3-й этаж' });
 
   // Floor 3 Stairs alcove (x 102..111, y 14..22)
@@ -670,6 +677,17 @@ export function buildFloor2(difficulty: DifficultyId): {
   // =========================================================================
   const npcs: NpcEntity[] = [
     {
+      id: 'lost_king_dwarf',
+      name: 'Потерянный король',
+      title: 'Гном-торговец',
+      x: 8,
+      y: 71,
+      spriteKey: 'dwarf_king',
+      visible: true,
+      disposition: 10,
+      flags: { floor2Merchant: true },
+    },
+    {
       id: 'captive_blacksmith',
       name: 'Пленный кузнец',
       title: 'Мастер наковальни',
@@ -681,6 +699,111 @@ export function buildFloor2(difficulty: DifficultyId): {
       flags: { rescued: false },
     },
   ];
+
+  // =========================================================================
+  // DETERMINISTIC ENVIRONMENTAL DECOR (no Math.random())
+  // =========================================================================
+  const hashCoord = (x: number, y: number, salt = 0): number => {
+    let h = Math.imul(x * 374761393 + y * 668265263 + salt * 1442695041, 1274126177);
+    h ^= h >>> 16;
+    return (h >>> 0) % 1000;
+  };
+  const blockedDecor = new Set<string>();
+  const blockPt = (x: number, y: number) => blockedDecor.add(`${x},${y}`);
+  blockPt(FLOOR2_LANDMARKS.spawnPos.x, FLOOR2_LANDMARKS.spawnPos.y);
+  blockPt(FLOOR2_LANDMARKS.anvilPos.x, FLOOR2_LANDMARKS.anvilPos.y);
+  blockPt(FLOOR2_LANDMARKS.blacksmithCampPos.x, FLOOR2_LANDMARKS.blacksmithCampPos.y);
+  blockPt(FLOOR2_LANDMARKS.cagePos.x, FLOOR2_LANDMARKS.cagePos.y);
+  blockPt(FLOOR2_LANDMARKS.blacksmithCagePos.x, FLOOR2_LANDMARKS.blacksmithCagePos.y);
+  blockPt(FLOOR2_LANDMARKS.miasmaChestPos.x, FLOOR2_LANDMARKS.miasmaChestPos.y);
+  blockPt(FLOOR2_LANDMARKS.altarPos.x, FLOOR2_LANDMARKS.altarPos.y);
+  blockPt(FLOOR2_LANDMARKS.secretBrickPos.x, FLOOR2_LANDMARKS.secretBrickPos.y);
+  blockPt(FLOOR2_LANDMARKS.secretChestPos.x, FLOOR2_LANDMARKS.secretChestPos.y);
+  blockPt(FLOOR2_LANDMARKS.bossSpawnPos.x, FLOOR2_LANDMARKS.bossSpawnPos.y);
+  blockPt(FLOOR2_LANDMARKS.stairsDownPos.x, FLOOR2_LANDMARKS.stairsDownPos.y);
+  for (const n of npcs) blockPt(n.x, n.y);
+  for (const m of monsters) blockPt(m.x, m.y);
+
+  // Hand-placed barrels & candles in f2_entry_camp
+  const campDecor: Array<[number, number, TileDecorKind]> = [
+    [6, 78, 'barrel'],
+    [7, 79, 'barrel'],
+    [12, 70, 'candles'],
+    [16, 73, 'candles'],
+    [10, 69, 'barrel'],
+  ];
+  for (const [cx, cy, cd] of campDecor) {
+    const ct = tiles[cy]?.[cx];
+    if (ct && ct.walkable && !ct.decor && !blockedDecor.has(`${cx},${cy}`)) {
+      ct.decor = cd;
+    }
+  }
+
+  const isDecorEligibleF2 = (x: number, y: number): boolean => {
+    const t = tiles[y]![x]!;
+    if (!t.walkable || t.decor || t.noteText || blockedDecor.has(`${x},${y}`)) return false;
+    if (
+      t.kind !== 'mine_floor' &&
+      t.kind !== 'ash_floor' &&
+      t.kind !== 'crypt_floor' &&
+      t.kind !== 'obsidian_floor' &&
+      t.kind !== 'stone_floor'
+    ) {
+      return false;
+    }
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+      const nb = tiles[y + dy]?.[x + dx];
+      if (!nb) continue;
+      if (
+        nb.kind.startsWith('door_') ||
+        nb.kind === 'stairs_down' ||
+        nb.kind === 'cage_bars' ||
+        nb.kind === 'altar_lakiratas' ||
+        nb.kind === 'pressure_plate' ||
+        nb.kind === 'spike_trap' ||
+        nb.kind === 'poison_vent' ||
+        nb.kind === 'flame_jet' ||
+        nb.kind === 'snare_trap'
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 1; x < W - 1; x++) {
+      if (!isDecorEligibleF2(x, y)) continue;
+      const t = tiles[y]![x]!;
+      const r = hashCoord(x, y, 401);
+      if (t.sector === 'f2_entry_camp') {
+        if (r < 75) {
+          t.decor = r < 40 ? 'barrel' : 'candles';
+        }
+      } else if (t.sector === 'goblin_mines' || t.sector === 'goblin_warrens') {
+        if (r < 140) {
+          const pick: readonly TileDecorKind[] = ['ore_vein', 'mine_rail', 'rubble_small', 'barrel', 'cracks'];
+          t.decor = pick[hashCoord(x, y, 509) % pick.length]!;
+        }
+      } else if (t.sector === 'miasma_drift') {
+        if (r < 135) {
+          const pick: readonly TileDecorKind[] = ['bones', 'cracks', 'moss_patch'];
+          t.decor = pick[hashCoord(x, y, 613) % pick.length]!;
+        }
+      } else if (
+        t.sector === 'buried_crypt' ||
+        t.sector === 'lakiratas_altar' ||
+        t.sector === 'f2_boss_sanctum' ||
+        t.sector === 'floor3_stairs' ||
+        t.sector === 'f2_secret_vault'
+      ) {
+        if (r < 120) {
+          const pick: readonly TileDecorKind[] = ['tombstone', 'bones', 'candles', 'cracks'];
+          t.decor = pick[hashCoord(x, y, 719) % pick.length]!;
+        }
+      }
+    }
+  }
 
   return { tiles, lights, monsters, npcs };
 }

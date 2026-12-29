@@ -2101,4 +2101,343 @@ function drawBrazierBase(p: PNG) {
   save(cg, OUT_TILES, 'cage_bars');
 }
 
+// ---------- 12. ENVIRONMENTAL DECOR OVERLAYS (10 transparent 32x32 PNGs) ----------
+
+// decor_bones: scattered yellowed ribcage & skull fragment
+{
+  const bn = createPng(32, 32);
+  // Subtle contact shadows
+  disc(bn, 12, 16, 5, 3, '#14121a', 110);
+  disc(bn, 22, 22, 6, 2.5, '#14121a', 100);
+  // Small skull fragment (upper-left)
+  disc(bn, 12, 13, 4.2, 3.6, '#b8ab8c');
+  disc(bn, 11.2, 12.2, 3.0, 2.4, '#ddd1b0');
+  setPx(bn, 10, 12, '#efe5ca');
+  setPx(bn, 11, 11, '#efe5ca');
+  // Eye socket & cracked cheek
+  rect(bn, 10, 14, 2, 2, '#2d261f');
+  rect(bn, 14, 14, 1, 2, '#2d261f');
+  setPx(bn, 13, 16, '#877a5f');
+  setPx(bn, 12, 16, '#b8ab8c');
+  setPx(bn, 11, 16, '#75684e');
+  // Scattered rib bones & long femur shard
+  for (let i = 0; i < 6; i++) {
+    setPx(bn, 18 + i, 18 + Math.floor(i * 0.5), i % 2 === 0 ? '#ddd1b0' : '#b8ab8c');
+    setPx(bn, 18 + i, 19 + Math.floor(i * 0.5), '#75684e');
+  }
+  setPx(bn, 17, 18, '#efe5ca');
+  setPx(bn, 24, 21, '#ddd1b0');
+  setPx(bn, 24, 22, '#b8ab8c');
+  // Curved rib pair
+  setPx(bn, 19, 13, '#ddd1b0');
+  setPx(bn, 20, 12, '#efe5ca');
+  setPx(bn, 21, 12, '#b8ab8c');
+  setPx(bn, 22, 13, '#877a5f');
+  setPx(bn, 20, 15, '#c9bc99');
+  setPx(bn, 21, 14, '#ddd1b0');
+  setPx(bn, 22, 14, '#b8ab8c');
+  setPx(bn, 23, 15, '#75684e');
+  // Tiny bone splinters
+  setPx(bn, 7, 22, '#b8ab8c');
+  setPx(bn, 8, 22, '#ddd1b0');
+  setPx(bn, 9, 23, '#75684e');
+  setPx(bn, 14, 24, '#c9bc99');
+  setPx(bn, 15, 24, '#877a5f');
+  applyOutline(bn, '#14121a');
+  save(bn, OUT_TILES, 'decor_bones');
+}
+
+// decor_rubble_small: 2-3 small slate/ochre stone chips
+{
+  const rb = createPng(32, 32);
+  // Subtle shadows
+  disc(rb, 10, 21, 4.5, 2, '#14121a', 110);
+  disc(rb, 21, 16, 4, 2, '#14121a', 100);
+  disc(rb, 17, 24, 3, 1.5, '#14121a', 95);
+  // Left slate stone chip
+  rect(rb, 7, 17, 6, 4, '#3d414d');
+  rect(rb, 8, 16, 4, 2, '#5a5f70');
+  setPx(rb, 8, 16, '#7a8091');
+  setPx(rb, 9, 16, '#7a8091');
+  rect(rb, 7, 20, 6, 1, '#262933');
+  // Upper-right ochre sandstone chip
+  rect(rb, 19, 12, 5, 4, '#6e5942');
+  rect(rb, 19, 12, 4, 2, '#8f7455');
+  setPx(rb, 20, 12, '#ab8d68');
+  rect(rb, 19, 15, 5, 1, '#4a3b2c');
+  // Small lower-middle slate shard
+  rect(rb, 15, 22, 4, 3, '#464a57');
+  setPx(rb, 16, 22, '#696f80');
+  setPx(rb, 15, 24, '#2a2d36');
+  // Micro pebbles
+  setPx(rb, 13, 14, '#5a5f70');
+  setPx(rb, 14, 15, '#30343f');
+  setPx(rb, 24, 21, '#7a6248');
+  setPx(rb, 25, 22, '#4a3b2c');
+  setPx(rb, 6, 12, '#525766');
+  save(rb, OUT_TILES, 'decor_rubble_small');
+}
+
+// decor_moss_patch: soft damp moss tuft clusters
+{
+  const mp = createPng(32, 32);
+  disc(mp, 11, 15, 5.2, 3.6, '#1c2e20', 185);
+  disc(mp, 10.5, 14.5, 4.0, 2.6, '#2a452b', 210);
+  disc(mp, 9.8, 13.8, 2.6, 1.8, '#3f6338', 225);
+  setPx(mp, 9, 13, '#588248');
+  setPx(mp, 11, 13, '#4e7540');
+
+  disc(mp, 21, 20, 4.6, 3.0, '#1c2e20', 180);
+  disc(mp, 20.5, 19.5, 3.4, 2.1, '#2a452b', 205);
+  disc(mp, 20, 19, 2.0, 1.4, '#3f6338', 220);
+  setPx(mp, 19, 18, '#588248');
+  setPx(mp, 21, 18, '#6c9956');
+
+  // Tiny edge moss wisps
+  disc(mp, 16, 10, 2.4, 1.6, '#223824', 175);
+  setPx(mp, 15, 9, '#4e7540');
+  setPx(mp, 16, 10, '#3f6338');
+  setPx(mp, 7, 22, '#2a452b');
+  setPx(mp, 8, 21, '#3f6338');
+  setPx(mp, 24, 12, '#2a452b');
+  setPx(mp, 25, 11, '#588248');
+  save(mp, OUT_TILES, 'decor_moss_patch');
+}
+
+// decor_flowers: tiny meadow grass blades with white/gold/cyan blossoms
+{
+  const fl = createPng(32, 32);
+  const drawTuft = (bx: number, by: number, blossom: string, core: string) => {
+    setPx(fl, bx, by, '#1d2e1e');
+    setPx(fl, bx - 1, by - 1, '#314f2d');
+    setPx(fl, bx, by - 1, '#3d6136');
+    setPx(fl, bx + 1, by - 1, '#314f2d');
+    setPx(fl, bx - 2, by - 2, '#4f7a42');
+    setPx(fl, bx, by - 2, '#4f7a42');
+    setPx(fl, bx + 2, by - 2, '#5e8c4d');
+    setPx(fl, bx, by - 3, '#639452');
+    // Tiny cross blossom
+    setPx(fl, bx, by - 4, blossom);
+    setPx(fl, bx - 1, by - 4, blossom);
+    setPx(fl, bx + 1, by - 4, blossom);
+    setPx(fl, bx, by - 5, blossom);
+    setPx(fl, bx, by - 4, core);
+  };
+  drawTuft(10, 16, '#efe9d5', '#e5be54'); // white daisy w/ gold center
+  drawTuft(22, 22, '#f5cc53', '#fff4c2'); // golden buttercup
+  drawTuft(20, 11, '#7cf0e4', '#e0fffb'); // faint cyan blossom
+  // Extra loose blades
+  setPx(fl, 14, 24, '#2d4a2b');
+  setPx(fl, 14, 23, '#4f7a42');
+  setPx(fl, 15, 22, '#639452');
+  setPx(fl, 16, 24, '#314f2d');
+  setPx(fl, 17, 23, '#4f7a42');
+  setPx(fl, 8, 23, '#f5cc53');
+  setPx(fl, 8, 24, '#3d6136');
+  save(fl, OUT_TILES, 'decor_flowers');
+}
+
+// decor_barrel: small iron-hooped wooden barrel top/3-quarter
+{
+  const br = createPng(32, 32);
+  // Ground shadow
+  disc(br, 16, 24, 9.5, 4.0, '#14121a', 145);
+  // Wooden body (3/4 perspective)
+  rect(br, 8, 12, 16, 12, '#4a301e');
+  disc(br, 16, 23, 8, 3.2, '#3a2416');
+  // Curved stave highlights & shadow ribs
+  rect(br, 9, 12, 3, 12, '#6e492e');
+  rect(br, 12, 12, 1, 12, '#2d1c11');
+  rect(br, 13, 12, 3, 12, '#5e3d26');
+  rect(br, 16, 12, 1, 12, '#2d1c11');
+  rect(br, 17, 12, 3, 12, '#4e321e');
+  rect(br, 20, 12, 1, 12, '#26170e');
+  rect(br, 21, 12, 3, 12, '#3a2416');
+  // Iron hoops
+  for (const hy of [14, 21]) {
+    rect(br, 8, hy, 16, 2, '#353842');
+    rect(br, 9, hy, 10, 1, '#686e7d');
+    setPx(br, 11, hy, '#9ea6b5');
+    setPx(br, 16, hy, '#787e8f');
+  }
+  // Barrel top lid
+  disc(br, 16, 11.5, 8, 3.6, '#362114');
+  disc(br, 16, 11.5, 6.8, 2.8, '#6e492e');
+  rect(br, 11, 10, 10, 1, '#825838');
+  rect(br, 10, 12, 12, 1, '#4a301e');
+  // Plug bung hole
+  setPx(br, 14, 11, '#26170e');
+  setPx(br, 15, 11, '#3a2416');
+  applyOutline(br, '#14121a');
+  save(br, OUT_TILES, 'decor_barrel');
+}
+
+// decor_ore_vein: warm ochre/copper glinting ore pebbles embedded on rock
+{
+  const ov = createPng(32, 32);
+  // Subtle dark rock bed
+  disc(ov, 15, 17, 9, 5.5, '#25262e', 180);
+  disc(ov, 14.5, 16.5, 7, 4, '#363842', 195);
+  // Hairline rock veins
+  for (let i = 0; i < 6; i++) {
+    setPx(ov, 9 + i * 2, 18 - (i % 2), '#1a1b22');
+  }
+  // Embedded warm ochre & copper chunks
+  const nuggets: Array<[number, number, number, number]> = [
+    [11, 14, 3, 2],
+    [16, 16, 4, 3],
+    [21, 14, 3, 2],
+    [13, 19, 3, 2],
+  ];
+  for (const [nx, ny, nw, nh] of nuggets) {
+    rect(ov, nx, ny, nw, nh, '#8c4e2a');
+    rect(ov, nx, ny, Math.max(1, nw - 1), 1, '#c97a3a');
+    setPx(ov, nx, ny, '#f0b865');
+  }
+  // Crisp specular glint pixels
+  setPx(ov, 17, 16, '#ffe5a3');
+  setPx(ov, 11, 14, '#ffe5a3');
+  setPx(ov, 22, 14, '#f5cc53');
+  setPx(ov, 14, 19, '#d98c45');
+  applyOutline(ov, '#14121a');
+  save(ov, OUT_TILES, 'decor_ore_vein');
+}
+
+// decor_mine_rail: short worn wooden tie & rusty rail fragment
+{
+  const mr = createPng(32, 32);
+  // 3 worn wooden sleepers (ties)
+  for (const ty of [6, 14, 22]) {
+    rect(mr, 5, ty, 22, 4, '#453020');
+    rect(mr, 6, ty, 19, 1, '#664830');
+    rect(mr, 5, ty + 3, 22, 1, '#261a11');
+    setPx(mr, 11, ty + 2, '#2d1f14');
+    setPx(mr, 19, ty + 1, '#78563a');
+  }
+  // Twin rusty iron rail segments
+  for (const rx of [9, 20]) {
+    rect(mr, rx, 2, 3, 27, '#422c24');
+    rect(mr, rx, 2, 1, 27, '#7d4d34');
+    rect(mr, rx + 1, 2, 1, 27, '#6c6870');
+    // Subtle specular metallic sheen interrupted by rust spots
+    for (let y = 3; y < 28; y += 3) {
+      setPx(mr, rx + 1, y, y % 6 === 0 ? '#9ea2ad' : '#965836');
+    }
+    // Iron spikes at tie crossings
+    for (const ty of [6, 14, 22]) {
+      setPx(mr, rx - 1, ty + 1, '#2e2b33');
+      setPx(mr, rx + 3, ty + 1, '#2e2b33');
+    }
+  }
+  // Slight fade break on far ends for worn fragment look
+  setPx(mr, 9, 2, '#000000', 0);
+  setPx(mr, 22, 28, '#000000', 0);
+  save(mr, OUT_TILES, 'decor_mine_rail');
+}
+
+// decor_tombstone: small cracked mossy grave marker
+{
+  const ts = createPng(32, 32);
+  // Shadow & turf mound
+  disc(ts, 16, 25, 9, 3, '#14121a', 150);
+  disc(ts, 16, 24, 8, 2.5, '#263826', 200);
+  // Base plinth
+  rect(ts, 10, 21, 12, 4, '#363a45');
+  rect(ts, 10, 21, 12, 1, '#585e6e');
+  // Rounded upright headstone
+  rect(ts, 11, 10, 10, 11, '#464b57');
+  disc(ts, 16, 10, 5, 3, '#464b57');
+  rect(ts, 11, 10, 3, 11, '#5d6373');
+  rect(ts, 19, 10, 2, 11, '#313540');
+  setPx(ts, 13, 8, '#767d8f');
+  setPx(ts, 14, 7, '#767d8f');
+  setPx(ts, 15, 7, '#767d8f');
+  // Faint carved cross / epitaph
+  rect(ts, 15, 11, 2, 6, '#262933');
+  rect(ts, 13, 13, 6, 1, '#262933');
+  // Weathering crack
+  setPx(ts, 19, 9, '#1f222a');
+  setPx(ts, 18, 10, '#1f222a');
+  setPx(ts, 18, 11, '#1f222a');
+  setPx(ts, 17, 12, '#1f222a');
+  // Damp moss clinging to top-left & base
+  setPx(ts, 11, 11, '#3a5c34');
+  setPx(ts, 12, 10, '#4f7a42');
+  setPx(ts, 11, 20, '#3a5c34');
+  setPx(ts, 12, 21, '#4f7a42');
+  setPx(ts, 19, 22, '#3a5c34');
+  setPx(ts, 20, 23, '#2b4728');
+  applyOutline(ts, '#14121a');
+  save(ts, OUT_TILES, 'decor_tombstone');
+}
+
+// decor_candles: cluster of 2-3 melted wax candles with tiny amber glow
+{
+  const cn = createPng(32, 32);
+  // Subtle warm radial wax pool glow
+  disc(cn, 16, 17, 10, 7, '#b56e28', 48);
+  disc(cn, 16, 14, 6.5, 5, '#e5a43a', 65);
+  // Melted wax puddle base
+  disc(cn, 16, 22, 7.5, 3, '#a8997c', 220);
+  disc(cn, 15, 21.5, 5.5, 2, '#d4c6a9', 235);
+  // Tall center candle
+  rect(cn, 14, 12, 4, 10, '#c7b89c');
+  rect(cn, 14, 12, 2, 10, '#efe5ca');
+  setPx(cn, 17, 14, '#8f8167');
+  setPx(cn, 15, 13, '#fff6db'); // wax drip
+  setPx(cn, 15, 14, '#fff6db');
+  // Left short candle
+  rect(cn, 10, 16, 3, 6, '#baa98a');
+  rect(cn, 10, 16, 1, 6, '#e5d9bc');
+  // Right medium candle
+  rect(cn, 19, 15, 3, 7, '#c7b89c');
+  rect(cn, 19, 15, 1, 7, '#efe5ca');
+  // Wicks
+  setPx(cn, 15, 11, '#1d1610');
+  setPx(cn, 11, 15, '#1d1610');
+  setPx(cn, 20, 14, '#1d1610');
+  // Tiny amber flames
+  const flame = (fx: number, fy: number) => {
+    setPx(cn, fx, fy, '#f5a535');
+    setPx(cn, fx, fy - 1, '#f5cc53');
+    setPx(cn, fx, fy - 2, '#fff4c2');
+  };
+  flame(15, 10);
+  flame(11, 14);
+  flame(20, 13);
+  save(cn, OUT_TILES, 'decor_candles');
+}
+
+// decor_cracks: subtle dark branching hairline floor cracks
+{
+  const cr = createPng(32, 32);
+  const drawCrack = (pts: Array<[number, number]>, col = '#14131a', a = 210) => {
+    for (const [x, y] of pts) setPx(cr, x, y, col, a);
+  };
+  // Main diagonal hairline fracture
+  drawCrack([
+    [6, 7], [7, 8], [8, 9], [9, 10], [10, 10], [11, 11], [12, 12],
+    [13, 13], [14, 14], [15, 15], [16, 15], [17, 16], [18, 17],
+    [19, 18], [20, 18], [21, 19], [22, 20], [23, 21], [24, 22], [25, 22],
+  ], '#111017', 200);
+  // Secondary top-right branch
+  drawCrack([
+    [14, 13], [15, 12], [16, 11], [17, 10], [18, 10], [19, 9], [20, 8], [21, 8],
+  ], '#14131a', 175);
+  // Secondary lower-left branch
+  drawCrack([
+    [11, 12], [10, 13], [9, 14], [9, 15], [8, 16], [7, 17], [7, 18], [6, 19],
+  ], '#14131a', 165);
+  // Tiny fork near end
+  drawCrack([
+    [20, 19], [20, 20], [20, 21], [19, 22], [18, 23],
+  ], '#14131a', 155);
+  // Subtle light bevel highlight along upper edge of crack for crisp stone depth
+  drawCrack([
+    [7, 7], [8, 8], [12, 11], [15, 14], [19, 17], [22, 19],
+    [16, 10], [19, 8],
+  ], '#8d93a1', 60);
+  save(cr, OUT_TILES, 'decor_cracks');
+}
+
 console.log('Cohesive dark-medieval tileset & sprites generated in public/assets/');

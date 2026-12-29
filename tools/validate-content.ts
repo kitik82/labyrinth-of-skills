@@ -48,7 +48,7 @@ const start = FLOOR1_LANDMARKS.villageSpawn;
 const targets: Array<[string, { x: number; y: number }]> = [
   ['Gatekeeper (Broken Man)', FLOOR1_LANDMARKS.gatekeeperPos],
   ['Cave Mouth', FLOOR1_LANDMARKS.caveMouthPos],
-  ['Dwarf Shop', FLOOR1_LANDMARKS.shopDwarfPos],
+  ['Dwarf Merchant (Village)', FLOOR1_LANDMARKS.shopDwarfPos],
   ['Shortcut Door', FLOOR1_LANDMARKS.shortcutDoorPos],
   ['Secret Brick', FLOOR1_LANDMARKS.secretBrickPos],
   ['Secret Chest (Staff of Flame, adjacent)', { x: FLOOR1_LANDMARKS.secretChestPos.x - 1, y: FLOOR1_LANDMARKS.secretChestPos.y }],
@@ -184,6 +184,49 @@ for (const rat of requiredRats) {
 }
 console.log(`OK validated ${state.monsters.length} monster spawns & patrol points are walkable.`);
 
+// Validate Floor 1 Life Spring uses lush grass and ZERO sand tiles
+let springGrass = 0;
+let springSand = 0;
+let f1DecorCount = 0;
+for (let y = 0; y < state.height; y++) {
+  for (let x = 0; x < state.width; x++) {
+    const t = state.tiles[y]![x]!;
+    if (t.decor) f1DecorCount++;
+    if (t.sector === 'life_spring') {
+      if (t.kind === 'grass') springGrass++;
+      if (t.kind === 'sand') springSand++;
+    }
+  }
+}
+if (springGrass <= 0) {
+  console.error('MISSING grass tiles in Floor 1 life_spring.');
+  errors++;
+}
+if (springSand > 0) {
+  console.error(`INVALID sand tiles in Floor 1 life_spring: found ${springSand} (expected 0).`);
+  errors++;
+} else {
+  console.log(`OK Floor 1 life_spring: ${springGrass} grass tiles, ${springSand} sand tiles.`);
+}
+
+// Validate Floor 1 starting-area merchant (lost_king_dwarf inside village)
+const f1Merchant = state.npcs.find((n) => n.id === 'lost_king_dwarf');
+if (!f1Merchant) {
+  console.error('MISSING lost_king_dwarf NPC on Floor 1.');
+  errors++;
+} else {
+  const mTile = state.tiles[f1Merchant.y]?.[f1Merchant.x];
+  if (!mTile || !mTile.walkable || mTile.sector !== 'village') {
+    console.error(
+      `INVALID Floor 1 lost_king_dwarf placement at (${f1Merchant.x}, ${f1Merchant.y}) — sector=${mTile?.sector ?? 'OOB'}, walkable=${mTile?.walkable ?? false}`
+    );
+    errors++;
+  } else {
+    console.log(`OK Floor 1 merchant lost_king_dwarf in village at (${f1Merchant.x}, ${f1Merchant.y}).`);
+  }
+}
+console.log(`OK Floor 1 environmental decor: ${f1DecorCount} decorated tiles.`);
+
 console.log(
   `Validated ${Object.keys(ITEMS).length} items, ${Object.keys(SKILLS).length} skills, ${Object.keys(MONSTERS).length} monsters, ${targets.length} landmarks, ${doorCount} doors, ${wingTargets.length} wing zones.`
 );
@@ -212,11 +255,14 @@ for (const [label, pt] of f2Targets) {
 }
 
 let f2DoorCount = 0;
+let f2SingleDoorCount = 0;
+let f2DecorCount = 0;
 const isF2DoorFrameSolid = (tile: (typeof f2.tiles)[number][number] | undefined): boolean =>
   !tile || !tile.walkable || tile.kind.startsWith('door_');
 for (let y = 0; y < f2.height; y++) {
   for (let x = 0; x < f2.width; x++) {
     const t = f2.tiles[y]![x]!;
+    if (t.decor) f2DecorCount++;
     if (!t.kind.startsWith('door_')) continue;
     f2DoorCount++;
     const nsFramed = isF2DoorFrameSolid(f2.tiles[y - 1]?.[x]) && isF2DoorFrameSolid(f2.tiles[y + 1]?.[x]);
@@ -225,8 +271,43 @@ for (let y = 0; y < f2.height; y++) {
       console.error(`FLOATING/BYPASSABLE F2 door: ${t.kind} at (${x}, ${y})`);
       errors++;
     }
+    if (t.kind === 'door_iron' || t.kind === 'door_wood') {
+      f2SingleDoorCount++;
+      if (t.walkable) {
+        console.error(`OPEN F2 door by default: ${t.kind} at (${x}, ${y}) (expected closed)`);
+        errors++;
+      }
+      const adjDoors = [
+        f2.tiles[y - 1]?.[x],
+        f2.tiles[y + 1]?.[x],
+        f2.tiles[y]?.[x - 1],
+        f2.tiles[y]?.[x + 1],
+      ].filter((nb) => nb && (nb.kind === 'door_iron' || nb.kind === 'door_wood'));
+      if (adjDoors.length > 0) {
+        console.error(`DOUBLED F2 door: ${t.kind} at (${x}, ${y}) has adjacent door_iron/door_wood`);
+        errors++;
+      }
+    }
   }
 }
+
+// Validate Floor 2 starting-camp merchant (lost_king_dwarf inside f2_entry_camp)
+const f2Merchant = f2.npcs.find((n) => n.id === 'lost_king_dwarf');
+if (!f2Merchant) {
+  console.error('MISSING lost_king_dwarf NPC on Floor 2.');
+  errors++;
+} else {
+  const mTile = f2.tiles[f2Merchant.y]?.[f2Merchant.x];
+  if (!mTile || !mTile.walkable || mTile.sector !== 'f2_entry_camp') {
+    console.error(
+      `INVALID Floor 2 lost_king_dwarf placement at (${f2Merchant.x}, ${f2Merchant.y}) — sector=${mTile?.sector ?? 'OOB'}, walkable=${mTile?.walkable ?? false}`
+    );
+    errors++;
+  } else {
+    console.log(`OK Floor 2 merchant lost_king_dwarf in f2_entry_camp at (${f2Merchant.x}, ${f2Merchant.y}).`);
+  }
+}
+
 for (const m of f2.monsters) {
   const mt = f2.tiles[m.y]?.[m.x];
   if (!mt || !mt.walkable) {
@@ -234,7 +315,9 @@ for (const m of f2.monsters) {
     errors++;
   }
 }
-console.log(`Validated Floor 2: ${f2.monsters.length} monsters, ${f2Targets.length} landmarks, ${f2DoorCount} framed doors.`);
+console.log(
+  `Validated Floor 2: ${f2.monsters.length} monsters, ${f2Targets.length} landmarks, ${f2DoorCount} framed doors (${f2SingleDoorCount} single closed iron/wood), ${f2DecorCount} decorated tiles.`
+);
 
 if (errors > 0) {
   console.error(`FAILED with ${errors} error(s).`);

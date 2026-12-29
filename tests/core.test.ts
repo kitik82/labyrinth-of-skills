@@ -32,7 +32,7 @@ import {
   sanitizeChatHistory,
 } from '../src/core/narrative/onlineApi.ts';
 import { buildDwarfShopStock } from '../src/core/narrative/shop.ts';
-import { unlockSkill } from '../src/core/progression/skillEngine.ts';
+import { addMastery, unlockSkill } from '../src/core/progression/skillEngine.ts';
 import { isReachable, findPlayerPath, traceLineOfSight } from '../src/core/world/pathfinding.ts';
 import { addOrRefreshStatus, hasStatus } from '../src/core/combat/statuses.ts';
 
@@ -169,7 +169,9 @@ describe('Core Engine & Locked Design Rules', () => {
     s.player.x = ainshar.x - 1;
     s.player.y = ainshar.y;
     dispatch(s, { type: 'INTERACT', x: ainshar.x, y: ainshar.y });
-    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'start_trial' });
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'answer_calm' });
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'weapon_will' });
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'stand_firm' });
     expect(s.player.ainsharTrialActive).toBe(true);
 
     dispatch(s, { type: 'BLOCK' });
@@ -301,8 +303,9 @@ describe('Core Engine & Locked Design Rules', () => {
 
     s.player.bossDefeated = true;
     dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
-    expect(s.player.x).toBe(stairs.x);
+    expect(s.floor).toBe(2);
     expect(s.player.floor2Reached).toBe(true);
+    expect(s.player.x).toBe(FLOOR2_LANDMARKS.spawnPos.x);
   });
 
   it('applies custom CharacterAppearance, migrates legacy profiles, and ships all outfit assets', () => {
@@ -677,7 +680,7 @@ describe('Core Engine & Locked Design Rules', () => {
     expect(computeDerivedStats(s.player).defense).toBe(baseDef + 2);
   });
 
-  it('supports SHOVE knockback into spike trap and wall slam', () => {
+  it('disables SHOVE mechanic completely per playtest feedback', () => {
     const s = createNewGame('true', 52, 1);
     const px = 37;
     const py = 46;
@@ -685,37 +688,14 @@ describe('Core Engine & Locked Design Rules', () => {
     s.player.y = py;
     s.player.stamina = 50;
     const rat = s.monsters.find((m) => m.alive && !m.isDummy && !m.isBoss)!;
-    // Ensure push destination is clear of other monsters
-    for (const m of s.monsters) {
-      if (m.id !== rat.id && m.x === px + 2 && m.y === py) m.alive = false;
-    }
     rat.x = px + 1;
     rat.y = py;
     rat.hp = 60;
     rat.maxHp = 60;
-    const trap = s.tiles[py]![px + 2]!;
-    trap.kind = 'spike_trap';
-    trap.walkable = true;
-    trap.trapTriggered = false;
-
     dispatch(s, { type: 'SHOVE', dx: 1, dy: 0 });
-    expect(rat.x).toBe(px + 2);
-    expect(trap.trapTriggered).toBe(true);
-    expect(rat.hp).toBeLessThan(45);
-    expect(s.player.shoveCooldown).toBeGreaterThan(0);
-
-    // Wall slam check
-    s.player.shoveCooldown = 0;
-    s.player.stamina = 50;
-    const wallTile = s.tiles[py]![px + 3]!;
-    wallTile.kind = 'wall';
-    wallTile.walkable = false;
-    s.player.x = px + 1;
-    const hpBeforeWall = rat.hp;
-    dispatch(s, { type: 'SHOVE', dx: 1, dy: 0 });
-    expect(rat.x).toBe(px + 2);
-    expect(rat.hp).toBeLessThan(hpBeforeWall - 6);
-    expect(hasStatus(rat.statuses, 'off_balance')).toBe(true);
+    expect(rat.x).toBe(px + 1);
+    expect(rat.hp).toBe(60);
+    expect(s.player.stamina).toBe(50);
   });
 
   it('toggles iron/wood doors, stuns boss on pillar charge, and exposes 3 new secret skills', () => {
@@ -903,7 +883,7 @@ describe('Core Engine & Locked Design Rules', () => {
     dispatch(ss, { type: 'SHOVE', dx: boundary!.dx, dy: boundary!.dy });
     expect(rat.x).toBe(boundary!.rx);
     expect(rat.y).toBe(boundary!.ry);
-    expect(rat.hp).toBeLessThan(40);
+    expect(rat.hp).toBe(40);
   });
 
   it('sanitizes and deduplicates remote chat history and defaults to local mode without VITE_API_URL', () => {
@@ -987,15 +967,11 @@ describe('Core Engine & Locked Design Rules', () => {
       singed.s.player.level < clean.s.player.level ||
         (singed.s.player.level === clean.s.player.level && singed.s.player.exp < clean.s.player.exp)
     ).toBe(true);
-    const singedGoldBeforeMeat = singed.s.player.gold;
     const dwarfSinged = singed.s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
-    singed.s.player.x = dwarfSinged.x - 1;
-    singed.s.player.y = dwarfSinged.y;
-    dispatch(singed.s, { type: 'INTERACT', x: dwarfSinged.x, y: dwarfSinged.y });
-    dispatch(singed.s, { type: 'DIALOGUE_CHOICE', choiceId: 'sell_meat_500' });
-    expect(singed.s.player.gold - singedGoldBeforeMeat).toBe(200);
+    expect(dwarfSinged.x).toBe(FLOOR1_LANDMARKS.shopDwarfPos.x);
+    expect(dwarfSinged.y).toBe(FLOOR1_LANDMARKS.shopDwarfPos.y);
 
-    // 4. Charred (2+ bombs): 25% gold, 30% EXP, 0 stat potions, quality 5..15%, 50G Dwarf meat
+    // 4. Charred (2+ bombs): 25% gold, 30% EXP, 0 stat potions, quality 5..15%
     const charred = killBoss((_s, boss) => {
       boss.bombHitsTaken = 2;
       boss.bombOilDamageTaken = 60;
@@ -1013,13 +989,6 @@ describe('Core Engine & Locked Design Rules', () => {
       charred.s.player.level < singed.s.player.level ||
         (charred.s.player.level === singed.s.player.level && charred.s.player.exp < singed.s.player.exp)
     ).toBe(true);
-    const charredGoldBeforeMeat = charred.s.player.gold;
-    const dwarfCharred = charred.s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
-    charred.s.player.x = dwarfCharred.x - 1;
-    charred.s.player.y = dwarfCharred.y;
-    dispatch(charred.s, { type: 'INTERACT', x: dwarfCharred.x, y: dwarfCharred.y });
-    dispatch(charred.s, { type: 'DIALOGUE_CHOICE', choiceId: 'sell_meat_500' });
-    expect(charred.s.player.gold - charredGoldBeforeMeat).toBe(50);
   });
 
   it('reduces boss rewards when leaving boss_arena before victory or attacking from outside the doorway', () => {
@@ -1049,13 +1018,10 @@ describe('Core Engine & Locked Design Rules', () => {
     expect(s.player.titles).not.toContain('clean_hunter');
     expect(s.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(false);
     expect(s.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(false);
-    const goldBeforeMeat = s.player.gold;
+    // Dwarf stays at starting village merchant spot
     const dwarf = s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
-    s.player.x = dwarf.x - 1;
-    s.player.y = dwarf.y;
-    dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
-    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'sell_meat_500' });
-    expect(s.player.gold - goldBeforeMeat).toBe(500);
+    expect(dwarf.x).toBe(FLOOR1_LANDMARKS.shopDwarfPos.x);
+    expect(dwarf.y).toBe(FLOOR1_LANDMARKS.shopDwarfPos.y);
 
     // 2. Attacking boss from outside boss_arena (doorway snipe) also flags bossArenaLeft
     const s2 = createNewGame('true', 96, 1);
@@ -1103,8 +1069,9 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     expect(s.npcs.some((n) => n.id === 'ancient_stele')).toBe(false);
     expect(s.monsters.some((m) => m.defId === 'goblin_shaman')).toBe(true);
     expect(s.monsters.some((m) => m.defId === 'goblin_guard')).toBe(true);
-    // Floor 2 has NO ghost NPC
-    expect(s.npcs.every((n) => n.id === 'captive_blacksmith')).toBe(true);
+    // Floor 2 has NO ghost NPC (only captive Blacksmith + starting merchant)
+    expect(s.npcs.every((n) => n.id === 'captive_blacksmith' || n.id === 'lost_king_dwarf')).toBe(true);
+    expect(s.npcs.some((n) => n.id === 'lost_king_dwarf' && n.visible)).toBe(true);
   });
 
   it('computes leaderboard floor accurately on Floor 2 death (2) and clear (3)', () => {
@@ -1358,5 +1325,159 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
     expect(s.floorCleared).toBe(true);
     expect(computeReachedFloor(s)).toBe(3);
+  });
+});
+
+describe('Playtest Polish — Anti-Grind, Disarm, Ainshar Reject, Destroy, Doors & Arrow Speed', () => {
+  it('caps skill mastery per source (dummy <= 10%, enemy <= 8%) and requires diverse targets', () => {
+    const s = createNewGame('true', 301, 1);
+    unlockSkill(s, 'swordsmanship', []);
+    s.player.skills.swordsmanship!.mastery = 0;
+
+    for (let i = 0; i < 20; i++) {
+      addMastery(s, 'swordsmanship', 5, [], 'dummy');
+    }
+    expect(s.player.skills.swordsmanship!.mastery).toBe(10);
+    expect(s.log.filter((l) => l.text.includes('Манекен больше не даёт нового опыта')).length).toBe(1);
+
+    for (let i = 0; i < 20; i++) {
+      addMastery(s, 'swordsmanship', 5, [], 'enemy:big_rat');
+    }
+    expect(s.player.skills.swordsmanship!.mastery).toBe(18);
+
+    addMastery(s, 'swordsmanship', 5, [], 'enemy:mature_rat');
+    expect(s.player.skills.swordsmanship!.mastery).toBeGreaterThan(18);
+    expect(s.player.skills.swordsmanship!.mastery).toBeLessThanOrEqual(20);
+  });
+
+  it('rejects player permanently on wrong Ainshar exam branch', () => {
+    const s = createNewGame('true', 302, 1);
+    const ainshar = s.npcs.find((n) => n.id === 'ainshar')!;
+    ainshar.visible = true;
+    s.player.x = ainshar.x;
+    s.player.y = ainshar.y + 1;
+    dispatch(s, { type: 'INTERACT', x: ainshar.x, y: ainshar.y });
+    expect(s.activeDialogue?.npcId).toBe('ainshar');
+    expect(s.activeDialogue?.nodeId).toBe('start');
+
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'answer_arrogant' });
+    expect(s.activeDialogue?.nodeId).toBe('rejected_arrogant');
+
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'leave' });
+    expect(s.activeDialogue).toBeNull();
+    expect(ainshar.visible).toBe(false);
+    expect(ainshar.flags.rejected).toBe(true);
+    expect(isSkillUnlocked(s.player, 'iyrak_weapons_technique')).toBe(false);
+  });
+
+  it('permanently deletes item stack via DESTROY_ITEM', () => {
+    const s = createNewGame('true', 303, 1);
+    addItemToInventory(s, 'hp_potion', 3);
+    const slotIdx = s.player.inventory.findIndex((it) => it?.itemId === 'hp_potion');
+    expect(slotIdx).toBeGreaterThanOrEqual(0);
+
+    dispatch(s, { type: 'DESTROY_ITEM', slotIndex: slotIdx });
+    expect(s.player.inventory[slotIdx]).toBeNull();
+    expect(s.log.some((l) => l.text.includes('Предмет уничтожен'))).toBe(true);
+  });
+
+  it('disarms traps via DISARM_TRAP, scales duration (3 -> 2 -> 1) by trap_disarm mastery, and prevents damage', () => {
+    const s = createNewGame('true', 304, 1);
+    // Find a walkable floor tile outside safe zones and turn it into a spike trap
+    const tx = FLOOR1_LANDMARKS.shopDwarfPos.x + 20;
+    const ty = FLOOR1_LANDMARKS.shopDwarfPos.y;
+    s.tiles[ty]![tx]!.kind = 'spike_trap';
+    s.tiles[ty]![tx]!.walkable = true;
+    s.tiles[ty]![tx]!.trapDisarmed = false;
+    s.tiles[ty]![tx]!.trapTriggered = false;
+    s.player.x = tx - 1;
+    s.player.y = ty;
+    // Keep monsters far away so turns advance cleanly
+    for (const m of s.monsters) m.alive = false;
+
+    const t0 = s.turn;
+    dispatch(s, { type: 'DISARM_TRAP', x: tx, y: ty });
+    expect(s.tiles[ty]![tx]!.trapDisarmed).toBe(true);
+    expect(s.turn - t0).toBe(3);
+
+    // Stepping onto disarmed trap deals 0 damage
+    const hpBefore = s.player.hp;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.player.x).toBe(tx);
+    expect(s.player.hp).toBe(hpBefore);
+
+    // Mastery 25 -> 2 turns
+    unlockSkill(s, 'trap_disarm', []);
+    s.player.skills.trap_disarm!.mastery = 30;
+    s.tiles[ty]![tx + 1]!.kind = 'pressure_plate';
+    s.tiles[ty]![tx + 1]!.walkable = true;
+    s.tiles[ty]![tx + 1]!.trapDisarmed = false;
+    s.tiles[ty]![tx + 1]!.trapZone = 1;
+    const t1 = s.turn;
+    dispatch(s, { type: 'DISARM_TRAP', x: tx + 1, y: ty });
+    expect(s.tiles[ty]![tx + 1]!.trapDisarmed).toBe(true);
+    expect(s.turn - t1).toBe(2);
+
+    // Mastery 60 -> 1 turn
+    s.player.skills.trap_disarm!.mastery = 65;
+    s.tiles[ty]![tx - 1]!.kind = 'poison_vent';
+    s.tiles[ty]![tx - 1]!.walkable = true;
+    s.tiles[ty]![tx - 1]!.trapDisarmed = false;
+    const t2 = s.turn;
+    dispatch(s, { type: 'DISARM_TRAP', x: tx - 1, y: ty });
+    expect(s.tiles[ty]![tx - 1]!.trapDisarmed).toBe(true);
+    expect(s.turn - t2).toBe(1);
+  });
+
+  it('keeps Life Spring grassy with zero sand, Floor 2 ordinary doors single & closed, and trap arrows at stepsPerTurn 2', () => {
+    const s1 = createNewGame('true', 305, 1);
+    let grassCount = 0;
+    let sandCount = 0;
+    let platePos: { x: number; y: number } | null = null;
+    for (let y = 0; y < s1.height; y++) {
+      for (let x = 0; x < s1.width; x++) {
+        const t = s1.tiles[y]![x]!;
+        if (t.sector === 'life_spring') {
+          if (t.kind === 'grass') grassCount++;
+          if (t.kind === 'sand') sandCount++;
+        }
+        if (!platePos && t.kind === 'pressure_plate' && t.trapZone && t.trapZone >= 1 && t.trapZone <= 4) {
+          platePos = { x, y };
+        }
+      }
+    }
+    expect(grassCount).toBeGreaterThan(50);
+    expect(sandCount).toBe(0);
+
+    // Step on secret corridor pressure plate -> spawned arrows have stepsPerTurn === 2
+    expect(platePos).not.toBeNull();
+    s1.player.x = platePos!.x - 1;
+    s1.player.y = platePos!.y;
+    dispatch(s1, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s1.projectiles.length).toBeGreaterThan(0);
+    expect(s1.projectiles.every((pr) => pr.stepsPerTurn === 2)).toBe(true);
+
+    // Floor 2 ordinary doors are single & closed by default
+    const s2 = createNewGame('true', 306, 1);
+    enterFloor(s2, 2, []);
+    for (let y = 1; y < s2.height - 1; y++) {
+      for (let x = 1; x < s2.width - 1; x++) {
+        const t = s2.tiles[y]![x]!;
+        if (t.kind === 'door_wood' || t.kind === 'door_iron') {
+          expect(t.walkable).toBe(false);
+          expect(t.transparent).toBe(false);
+          const hasAdjacentOrdinaryDoor =
+            s2.tiles[y]![x + 1]!.kind === 'door_wood' ||
+            s2.tiles[y]![x + 1]!.kind === 'door_iron' ||
+            s2.tiles[y]![x - 1]!.kind === 'door_wood' ||
+            s2.tiles[y]![x - 1]!.kind === 'door_iron' ||
+            s2.tiles[y + 1]![x]!.kind === 'door_wood' ||
+            s2.tiles[y + 1]![x]!.kind === 'door_iron' ||
+            s2.tiles[y - 1]![x]!.kind === 'door_wood' ||
+            s2.tiles[y - 1]![x]!.kind === 'door_iron';
+          expect(hasAdjacentOrdinaryDoor).toBe(false);
+        }
+      }
+    }
   });
 });

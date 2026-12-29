@@ -123,7 +123,9 @@ export function enterFloor(state: GameState, floorNumber: number, events: GameEv
   state.player.facingY = 0;
   if (floorNumber >= 2) {
     state.player.floor2Reached = true;
+    state.player.shopUnlocked = true;
   }
+  state.shopStock = buildDwarfShopStock(state);
   getOrCreateFloorProgress(state.player, floorNumber);
   recomputeFov(state, state.player.x, state.player.y, computeDerivedStats(state.player).fovRadius);
 
@@ -647,14 +649,7 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
     if (fled > 0) {
       appendLog(state, 'info', 'Оставшиеся крысы в ужасе скрываются в трещинах свода.');
     }
-    // Move Dwarf to Floor 2 stairs transition
-    const dwarfPos = getFloorDef(state.floor)?.landmarks.floor2DwarfPos;
-    const dwarf = state.npcs.find((n) => n.id === 'lost_king_dwarf');
-    if (dwarf && dwarfPos) {
-      dwarf.x = dwarfPos.x;
-      dwarf.y = dwarfPos.y;
-      dwarf.flags.floor2Moved = true;
-    }
+    // Keep merchant in the starting location (no awkward post-boss selective popup shop at stairs)
     syncCommunityUnlocks(state);
   }
 }
@@ -1021,7 +1016,7 @@ function fireArrowWave(state: GameState, zone: number, events: GameEvent[]): voi
           dy: sl.dy,
           owner: 'trap',
           damage: dmg,
-          stepsPerTurn: 4,
+          stepsPerTurn: 2,
           rangeLeft: 8,
           alive: true,
           targetZone: rngPick(state.rngState, BODY_ZONES),
@@ -1064,7 +1059,7 @@ function fireArrowWave(state: GameState, zone: number, events: GameEvent[]): voi
       dy: 0,
       owner: 'trap',
       damage: state.difficulty === 'true' ? (zone === 4 ? 10 : 8) : 6,
-      stepsPerTurn: 4,
+      stepsPerTurn: 2,
       rangeLeft: 4,
       alive: true,
       targetZone: rngPick(state.rngState, BODY_ZONES),
@@ -1657,8 +1652,8 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
       }
     }
 
-    // Pressure plate trigger! (Skip Floor 2 secret vault rune plates >= 21)
-    if (tile.kind === 'pressure_plate' && tile.trapZone) {
+    // Pressure plate trigger! (Skip Floor 2 secret vault rune plates >= 21 and disarmed plates)
+    if (tile.kind === 'pressure_plate' && tile.trapZone && !tile.trapDisarmed) {
       if (tile.trapZone >= 21) {
         const fp2 = getOrCreateFloorProgress(p, 2);
         const key = `${p.x},${p.y}`;
@@ -1679,7 +1674,7 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
     }
 
     // Diverse floor traps: spikes, poison vents, flame jets, bear-trap snares!
-    if (!state.trapCorridor.disabled && !hasStatus(p.statuses, 'endurance_invuln')) {
+    if (!state.trapCorridor.disabled && !tile.trapDisarmed && !hasStatus(p.statuses, 'endurance_invuln')) {
       const hasSense = isSkillUnlocked(p, 'enhanced_sensation') || isSkillUnlocked(p, 'threshold_of_death');
       if (tile.kind === 'spike_trap') {
         tile.trapTriggered = true;
@@ -1848,10 +1843,16 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
       }
     }
 
-    // Floor 2 stairs => Final Dwarf meeting!
-    if (tile.sector === 'floor2_stairs' && p.bossDefeated && !p.floor2Reached) {
-      p.floor2Reached = true;
-      appendLog(state, 'system', 'Вы спустились к вратам 2-го этажа. У лестницы ждёт Потерянный король.');
+    // Floor 1 -> Floor 2 seamless transition on stairs_down after boss victory!
+    if (state.floor === 1 && tile.sector === 'floor2_stairs' && p.bossDefeated) {
+      if (tile.kind === 'stairs_down' && hasFloor(2)) {
+        enterFloor(state, 2, events);
+        return;
+      }
+      if (!p.floor2Reached) {
+        p.floor2Reached = true;
+        appendLog(state, 'system', 'Путь на 2-й этаж открыт — ступите на лестницу вниз!');
+      }
     }
   }
 
@@ -1867,14 +1868,19 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
   const disarmed = hasStatus(p.statuses, 'disarmed');
   const active = disarmed ? null : getActiveWeapon(p);
   const wKind = active ? ITEMS[active.itemId]?.weaponKind ?? 'unarmed' : 'unarmed';
-  if (wKind === 'sword' || wKind === 'dagger' || wKind === 'spear') advanceSkillProgress(state, 'swordsmanship', 1, events);
-  else if (wKind === 'shield' || p.equipment.offHand?.itemId === 'heavy_tower_shield') advanceSkillProgress(state, 'shieldmanship', 1, events);
-  else if (wKind === 'unarmed' && !mon.isDummy) advanceSkillProgress(state, 'unarmed_grit', 1, events);
+  const sourceKey = mon.isDummy
+    ? 'dummy'
+    : mon.isBoss || mon.defId === 'lakiratas_servant' || mon.defId === 'goblin_guard'
+      ? `boss:${mon.defId}`
+      : `enemy:${mon.defId}`;
+  if (wKind === 'sword' || wKind === 'dagger' || wKind === 'spear') advanceSkillProgress(state, 'swordsmanship', 1, events, sourceKey);
+  else if (wKind === 'shield' || p.equipment.offHand?.itemId === 'heavy_tower_shield') advanceSkillProgress(state, 'shieldmanship', 1, events, sourceKey);
+  else if (wKind === 'unarmed' && !mon.isDummy) advanceSkillProgress(state, 'unarmed_grit', 1, events, sourceKey);
 
   // Dark sectors train dark adaptation
   const darkSectors = getFloorDef(state.floor)?.darkSectors ?? [];
   if (!mon.isDummy && darkSectors.includes(state.currentSector)) {
-    advanceSkillProgress(state, 'dark_adaptation', 1, events);
+    advanceSkillProgress(state, 'dark_adaptation', 1, events, `sector:${state.currentSector}`);
   }
 
   // Adaptive level weights
@@ -2136,6 +2142,44 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       break;
 
     // AINSHAR!
+    case 'ainshar_reject': {
+      npc.visible = false;
+      npc.flags.rejected = true;
+      npc.flags.trialDone = true;
+      npc.flags.passed = false;
+      appendLog(
+        state,
+        'npc',
+        'Айнцхар холодно качает головой и растворяется среди камней. Вы упустили шанс получить его технику.'
+      );
+      pushToast(state, '[ АЙНЦХАР УШЁЛ ]', 'crimson');
+      break;
+    }
+    case 'ainshar_mental_challenge': {
+      const ok = performMentalCheck(state, 65, 'Вызов Айнцхару', events);
+      if (ok) {
+        p.ainsharTrialActive = true;
+        appendLog(
+          state,
+          'npc',
+          'Айнцхар усмехается: «Что ж, дерзкий взгляд! Тогда докажи, что достоин выстоять!» Входящий урон: 35 211 (НЕЛЕТАЛЬНОЕ ИСПЫТАНИЕ)! Нажмите [B] Блок, [F] Наблюдение или [Отклонение]!'
+        );
+        pushToast(state, '[ ИСПЫТАНИЕ АЙНЦХАРА: 35 211 УРОНА! ]', 'gold');
+        events.push({ type: 'BOSS_PHASE', x: npc.x, y: npc.y, text: '35 211!', sfx: 'boss_roar' });
+      } else {
+        npc.visible = false;
+        npc.flags.rejected = true;
+        npc.flags.trialDone = true;
+        npc.flags.passed = false;
+        appendLog(
+          state,
+          'npc',
+          'Ваш голос дрогнул под взглядом паладина. «Пустые слова…» Айнцхар отворачивается и уходит навсегда.'
+        );
+        pushToast(state, '[ ИСПЫТАНИЕ ПРОВАЛЕНО ]', 'crimson');
+      }
+      break;
+    }
     case 'ainshar_begin_trial': {
       p.ainsharTrialActive = true;
       appendLog(
@@ -2270,8 +2314,10 @@ export function openNpcDialogue(state: GameState, npc: NpcEntity, events: GameEv
     else if (npc.flags.rudePending) nodeId = 'rude';
     else nodeId = 'start';
   } else if (npc.id === 'lost_king_dwarf') {
-    if (p.bossDefeated && npc.flags.floor2Moved) {
-      nodeId = 'floor2_transition';
+    if (npc.flags.floor2Merchant || state.floor >= 2) {
+      p.shopUnlocked = true;
+      state.shopStock = buildDwarfShopStock(state);
+      nodeId = 'shop_ready';
     } else if (!diff.dwarfRequiresTrial || p.shopUnlocked) {
       if (!p.shopUnlocked) {
         p.shopUnlocked = true;
@@ -2326,6 +2372,41 @@ export function getDialogueNodeFiltered(state: GameState) {
   });
 
   return { npc, node: { ...node, choices } };
+}
+
+function isDisarmableTrap(t: GameState['tiles'][number][number]): boolean {
+  if (t.trapDisarmed) return false;
+  if (t.kind === 'spike_trap' || t.kind === 'poison_vent' || t.kind === 'flame_jet' || t.kind === 'snare_trap') {
+    return true;
+  }
+  if (t.kind === 'pressure_plate' && (!t.trapZone || t.trapZone < 21)) {
+    return true;
+  }
+  return false;
+}
+
+function disarmTrapAt(state: GameState, tx: number, ty: number, events: GameEvent[]): boolean {
+  const t = getTile(state, tx, ty);
+  if (!t || !isDisarmableTrap(t)) return false;
+  const p = state.player;
+  const mastery = isSkillUnlocked(p, 'trap_disarm') ? (p.skills.trap_disarm?.mastery ?? 0) : 0;
+  const turnsNeeded = mastery >= 60 ? 1 : mastery >= 25 ? 2 : 3;
+  t.trapDisarmed = true;
+  t.trapTriggered = false;
+  t.inspected = true;
+  advanceSkillProgress(state, 'trap_disarm', 1, events, `trap:${t.kind}`);
+  appendLog(
+    state,
+    'system',
+    `[ Ловушка обезврежена! ] Вы потратили ${turnsNeeded} ${turnsNeeded === 1 ? 'ход' : 'хода'} на разбор механизма.`
+  );
+  pushToast(state, `[ ЛОВУШКА СНЯТА (${turnsNeeded} х.) ]`, 'cyan');
+  events.push({ type: 'TRAP_DISABLE', x: tx, y: ty, sfx: 'trap_click' });
+  for (let i = 0; i < turnsNeeded; i++) {
+    advanceWorldTurn(state, 100, events);
+    if (state.isDead) break;
+  }
+  return true;
 }
 
 function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEvent[]): void {
@@ -2936,6 +3017,21 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       return { state, events };
     }
 
+    case 'DESTROY_ITEM': {
+      const slot = p.inventory[cmd.slotIndex];
+      if (!slot) return { state, events };
+      const name = ITEMS[slot.itemId]?.name ?? slot.itemId;
+      consumeItemFromInventory(p, cmd.slotIndex, slot.count);
+      appendLog(state, 'info', `[ Предмет уничтожен: ${name} ×${slot.count}. ]`);
+      events.push({ type: 'SFX', sfx: 'ui_click' });
+      return { state, events };
+    }
+
+    case 'DISARM_TRAP': {
+      disarmTrapAt(state, cmd.x, cmd.y, events);
+      return { state, events };
+    }
+
     case 'DROP_ITEM': {
       const slot = p.inventory[cmd.slotIndex];
       if (!slot) return { state, events };
@@ -3358,120 +3454,8 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
     }
 
     case 'SHOVE': {
-      if (p.dive.active) {
-        appendLog(state, 'info', 'Вы под водой! Выберите действие погружения.');
-        return { state, events };
-      }
-      if (p.ainsharTrialActive) {
-        appendLog(state, 'info', 'Испытание Айнцхара требует защиты или уклонения, а не толчка!');
-        return { state, events };
-      }
-      if ((p.shoveCooldown ?? 0) > 0) {
-        appendLog(state, 'info', `Толчок перезаряжается (${p.shoveCooldown} х.).`);
-        return { state, events };
-      }
-      const shoveStamCost = isSkillUnlocked(p, 'breathless') ? 9 : 12;
-      if (p.stamina < shoveStamCost) {
-        appendLog(state, 'danger', `Недостаточно выносливости для толчка! (Нужно ${shoveStamCost} СТ)`);
-        return { state, events };
-      }
-      let sdx = cmd.dx !== undefined ? Math.sign(cmd.dx) : 0;
-      let sdy = cmd.dy !== undefined ? Math.sign(cmd.dy) : 0;
-      let target = sdx || sdy ? getMonsterAt(state, p.x + sdx, p.y + sdy) : null;
-      if (!target) {
-        const adj = state.monsters.find(
-          (m) => m.alive && !m.isDummy && !m.isNpcSpar && Math.abs(m.x - p.x) + Math.abs(m.y - p.y) === 1
-        );
-        if (adj) {
-          target = adj;
-          sdx = Math.sign(adj.x - p.x);
-          sdy = Math.sign(adj.y - p.y);
-        }
-      }
-      if (!target || target.isDummy || target.isNpcSpar) {
-        appendLog(state, 'info', 'Рядом нет врага для толчка.');
-        return { state, events };
-      }
-
-      p.stamina -= shoveStamCost;
-      p.shoveCooldown = 3;
-      p.facingX = sdx;
-      p.facingY = sdy;
-      p.telemetry.strActions += 2;
-      const offItem = p.equipment.offHand ? ITEMS[p.equipment.offHand.itemId] : null;
-      const hasShield = offItem?.category === 'shield';
-      const shieldSkillBonus = hasShield && isSkillUnlocked(p, 'shieldmanship') ? 4 : 0;
-      const baseShoveDmg = (hasShield ? 7 + (offItem.defenseBonus ?? 0) : 4) + shieldSkillBonus;
-      if (hasShield && isSkillUnlocked(p, 'shieldmanship') && rngChance(state.rngState, 0.25)) {
-        addOrRefreshStatus(target.statuses, 'off_balance', 2, 1);
-      }
-      const pushX = target.x + sdx;
-      const pushY = target.y + sdy;
-      const destTile = getTile(state, pushX, pushY);
-      const occupied = getMonsterAt(state, pushX, pushY) || getNpcAt(state, pushX, pushY);
-      const blockedByBoundary =
-        !destTile ||
-        !destTile.walkable ||
-        occupied ||
-        isSafeZoneSector(destTile.sector) ||
-        (target.isBoss && destTile.sector !== 'boss_arena');
-
-      events.push({
-        type: 'SHOVE_IMPACT',
-        x: target.x,
-        y: target.y,
-        targetX: pushX,
-        targetY: pushY,
-        sfx: hasShield ? 'shield_clang' : 'hit_enemy',
-      });
-
-      if (blockedByBoundary) {
-        // Wall / pillar / closed door slam!
-        addOrRefreshStatus(target.statuses, 'off_balance', 2, 1);
-        target.telegraph = null;
-        applyDamageToMonster(state, target, baseShoveDmg + 6, {
-          events,
-          isClean: true,
-          isCrit: true,
-          label: hasShield ? 'Таран щитом в препятствие' : 'Толчок в стену',
-        });
-      } else {
-        target.x = pushX;
-        target.y = pushY;
-        applyDamageToMonster(state, target, baseShoveDmg, {
-          events,
-          isClean: hasShield,
-          label: hasShield ? 'Таран щитом' : 'Толчок',
-        });
-        if (target.alive) {
-          // Trigger floor traps on pushed monster!
-          if (destTile.kind === 'spike_trap') {
-            destTile.trapTriggered = true;
-            addOrRefreshStatus(target.statuses, 'bleeding', 3, 1);
-            addOrRefreshStatus(target.statuses, 'off_balance', 2, 1);
-            applyDamageToMonster(state, target, 14, { events, isClean: true, isCrit: true, label: 'Шипы' });
-          } else if (destTile.kind === 'poison_vent') {
-            addOrRefreshStatus(target.statuses, 'poison', 5, 1);
-            applyDamageToMonster(state, target, 12, { events, isClean: true, label: 'Ядовитый клапан' });
-          } else if (destTile.kind === 'flame_jet') {
-            addOrRefreshStatus(target.statuses, 'burn', 4, 1);
-            applyDamageToMonster(state, target, 16, { events, isFire: true, fireSource: 'trap', label: 'Огненная ловушка' });
-          } else if (destTile.kind === 'snare_trap') {
-            destTile.trapTriggered = true;
-            addOrRefreshStatus(target.statuses, 'paralysis', 3, 1);
-            addOrRefreshStatus(target.statuses, 'bleeding', 3, 1);
-            applyDamageToMonster(state, target, 12, { events, isClean: true, isCrit: true, label: 'Капкан' });
-          }
-          if (target.alive && (destTile.oil || destTile.fireTurns > 0)) {
-            destTile.fireTurns = Math.max(destTile.fireTurns, 3);
-            const src: FireSource = destTile.oil ? 'oil' : (destTile.fireSource ?? 'oil');
-            destTile.fireSource = src;
-            addOrRefreshStatus(target.statuses, 'burn', 3, 1);
-            applyDamageToMonster(state, target, 8, { events, isFire: true, fireSource: src, label: 'Огонь масла' });
-          }
-        }
-      }
-      advanceWorldTurn(state, 95, events);
+      // Shove mechanic removed per playtest balance feedback.
+      appendLog(state, 'info', 'Толчок отключён.');
       return { state, events };
     }
 
@@ -3500,6 +3484,16 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       // Pick up loot if standing on it
       if (state.lootDrops.some((d) => d.x === p.x && d.y === p.y)) {
         return dispatch(state, { type: 'PICKUP' });
+      }
+      // Disarm adjacent trap (or trap under player) via [E]
+      const trapCheckTile = getTile(state, tx, ty);
+      if (trapCheckTile && isDisarmableTrap(trapCheckTile)) {
+        disarmTrapAt(state, tx, ty, events);
+        return { state, events };
+      }
+      if (here && isDisarmableTrap(here)) {
+        disarmTrapAt(state, p.x, p.y, events);
+        return { state, events };
       }
       // Close or open adjacent iron/wood door!
       const doorTile = getTile(state, tx, ty);

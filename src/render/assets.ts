@@ -85,6 +85,16 @@ export class AssetBank {
       'arcane_rune_floor',
       'anvil',
       'cage_bars',
+      'decor_bones',
+      'decor_rubble_small',
+      'decor_moss_patch',
+      'decor_flowers',
+      'decor_barrel',
+      'decor_ore_vein',
+      'decor_mine_rail',
+      'decor_tombstone',
+      'decor_candles',
+      'decor_cracks',
     ]) {
       entries.push([k, `${ASSETS_BASE}assets/tiles/${k}.png`]);
     }

@@ -374,9 +374,29 @@ export function pickNextGoblinTarget(
       return;
     }
 
+    if (tg.kind === 'bow_aim') {
+      const arrowDmg = Math.round(def.attack * diff.ratDmgMult);
+      const fired = fireProjectile(
+        state,
+        mon,
+        'arrow_regular',
+        tg.targetX,
+        tg.targetY,
+        arrowDmg,
+        2,
+        8
+      );
+      mon.telegraph = null;
+      if (fired) {
+        appendLog(state, 'combat', `${mon.name} спускает тетиву и выпускает стрелу!`);
+        events.push({ type: 'SFX', x: mon.x, y: mon.y, sfx: 'bow_twang' });
+      }
+      return;
+    }
+
     if (tg.kind === 'arcane_cast') {
       const boltDmg = Math.round((mon.defId === 'goblin_shaman' ? 22 : 16) * diff.ratDmgMult);
-      const fired = fireProjectile(state, mon, 'arcane_bolt', tg.targetX, tg.targetY, boltDmg, 4, 8);
+      const fired = fireProjectile(state, mon, 'arcane_bolt', tg.targetX, tg.targetY, boltDmg, 2, 8);
       mon.telegraph = null;
       if (fired) {
         appendLog(state, 'danger', `${mon.name} выпускает сгусток тёмной магии!`);
@@ -539,12 +559,19 @@ export function pickNextGoblinTarget(
 
   if (role === 'archer') {
     if (dist <= 7 && canSee && dist >= 2) {
-      const arrowDmg = Math.round(def.attack * diff.ratDmgMult);
-      const fired = fireProjectile(state, mon, 'arrow_regular', p.x, p.y, arrowDmg, 4, 8);
-      if (fired) {
-        appendLog(state, 'combat', `${mon.name} спускает тетиву и выпускает стрелу!`);
-        events.push({ type: 'SFX', x: mon.x, y: mon.y, sfx: 'whoosh' });
-      }
+      mon.facingX = Math.sign(p.x - mon.x);
+      mon.facingY = Math.sign(p.y - mon.y);
+      mon.telegraph = {
+        kind: 'bow_aim',
+        targetX: p.x,
+        targetY: p.y,
+        expectedDamage: Math.round(def.attack * diff.ratDmgMult),
+      };
+      appendLog(
+        state,
+        'danger',
+        `${mon.name} натягивает тетиву — уйдите с линии выстрела или прикройтесь щитом!`
+      );
       return;
     }
     if (dist === 1) {

@@ -212,9 +212,6 @@ export default function App() {
       } else if (k === 'b' || k === 'и') {
         stopAutoWalk();
         sendCommand({ type: 'BLOCK' });
-      } else if (k === 'g' || k === 'п') {
-        stopAutoWalk();
-        sendCommand({ type: 'SHOVE' });
       } else if (k === 'e' || k === 'у') {
         stopAutoWalk();
         sendCommand({ type: 'INTERACT' });

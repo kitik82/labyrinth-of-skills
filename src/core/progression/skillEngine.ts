@@ -146,11 +146,28 @@ export function unlockSkill(
   return true;
 }
 
+export function getSourceCap(sourceKey: string): number {
+  if (sourceKey === 'dummy') return 10;
+  if (sourceKey.startsWith('enemy:')) return 8;
+  if (sourceKey.startsWith('boss:')) return 15;
+  if (sourceKey.startsWith('trap:')) return 12;
+  if (
+    sourceKey.startsWith('trial:') ||
+    sourceKey === 'dive' ||
+    sourceKey === 'spar' ||
+    sourceKey.startsWith('sector:')
+  ) {
+    return 12;
+  }
+  return 10;
+}
+
 export function advanceSkillProgress(
   state: GameState,
   skillId: string,
   amount: number,
-  events: GameEvent[]
+  events: GameEvent[],
+  sourceKey = 'general'
 ): void {
   const def = SKILLS[skillId];
   if (!def) return;
@@ -164,12 +181,12 @@ export function advanceSkillProgress(
   }
 
   if (prog.status === 'absorbed') {
-    if (def.absorbedBy) addMastery(state, def.absorbedBy, Math.max(1, Math.round(amount * 2)), events);
+    if (def.absorbedBy) addMastery(state, def.absorbedBy, 1, events, sourceKey);
     return;
   }
 
   if (prog.status === 'unlocked') {
-    addMastery(state, skillId, amount, events);
+    addMastery(state, skillId, amount, events, sourceKey);
     return;
   }
 
@@ -191,19 +208,44 @@ export function addMastery(
   state: GameState,
   skillId: string,
   rawGain: number,
-  events: GameEvent[]
+  events: GameEvent[],
+  sourceKey = 'general'
 ): void {
   const prog = state.player.skills[skillId];
   const def = SKILLS[skillId];
   if (!prog || !def || prog.status !== 'unlocked') return;
   if (prog.mastery >= 100) return;
 
-  const mult = getTitleMasteryMult(state.player);
-  const gain = Math.max(1, Math.round(rawGain * mult));
-  const before = prog.mastery;
-  prog.mastery = Math.min(100, prog.mastery + gain);
+  if (!prog.masterySources) {
+    prog.masterySources = {};
+  }
+  const used = prog.masterySources[sourceKey] ?? 0;
+  const cap = getSourceCap(sourceKey);
 
-  if (Math.floor(before / 25) < Math.floor(prog.mastery / 25)) {
+  if (used >= cap) {
+    if (sourceKey === 'dummy' && !prog.masterySources['__dummy_warned']) {
+      prog.masterySources['__dummy_warned'] = 1;
+      appendLog(state, 'info', 'Манекен больше не даёт нового опыта — нужен живой противник.');
+    }
+    return;
+  }
+
+  const titleMult = sourceKey === 'dummy' ? 1 : Math.min(2, getTitleMasteryMult(state.player));
+  const step =
+    sourceKey.startsWith('boss:') || sourceKey.startsWith('trap:')
+      ? Math.min(2, Math.max(1, Math.round(rawGain * titleMult)))
+      : sourceKey === 'dummy'
+        ? 1
+        : Math.min(2, Math.max(1, Math.round(titleMult)));
+
+  const allowed = Math.min(cap - used, 100 - prog.mastery, step);
+  if (allowed <= 0) return;
+
+  const before = prog.mastery;
+  prog.masterySources[sourceKey] = used + allowed;
+  prog.mastery += allowed;
+
+  if (Math.floor(before / 10) < Math.floor(prog.mastery / 10)) {
     appendLog(state, 'skill', `[ Мастерство «${def.name}» выросло до ${prog.mastery}% ]`);
     events.push({ type: 'SKILL_MASTERY', text: `${def.name} ${prog.mastery}%` });
   }

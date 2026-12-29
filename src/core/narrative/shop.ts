@@ -11,25 +11,48 @@ export function buildDwarfShopStock(state: GameState): ShopStockEntry[] {
   const markup = state.player.shopMarkup || 1.0;
   const price = (id: string) => Math.round((ITEMS[id]?.price ?? 50) * markup);
 
-  const list: ShopStockEntry[] = [
-    { itemId: 'hp_potion', count: 5, price: price('hp_potion') },
-    { itemId: 'disease_cure_potion', count: 4, price: price('disease_cure_potion') },
-    { itemId: 'rage_potion', count: 3, price: price('rage_potion') },
-    { itemId: 'bandage', count: 12, price: price('bandage') },
-    { itemId: 'splint', count: 6, price: price('splint') },
-    { itemId: 'salve', count: 8, price: price('salve') },
-    { itemId: 'ration', count: 10, price: price('ration') },
-    { itemId: 'oil_flask', count: 4, price: price('oil_flask') },
-    { itemId: 'fire_bomb', count: 3, price: price('fire_bomb') },
-    { itemId: 'crude_bow', count: 1, price: price('crude_bow') },
-    { itemId: 'arrow_regular', count: 40, price: price('arrow_regular') },
-    { itemId: 'arrow_poison', count: 10, price: price('arrow_poison') },
-    { itemId: 'arrow_paralysis', count: state.player.bossDefeated ? 30 : 8, price: price('arrow_paralysis') },
-    { itemId: 'wooden_shield', count: 1, price: price('wooden_shield') },
-    { itemId: 'iron_spear', count: 1, price: price('iron_spear') },
-    { itemId: 'leather_jerkin', count: 1, price: price('leather_jerkin') },
-    { itemId: 'brawler_gloves', count: 1, price: price('brawler_gloves') },
-  ];
+  const list: ShopStockEntry[] =
+    state.floor >= 2
+      ? [
+          { itemId: 'hp_potion', count: 6, price: price('hp_potion') },
+          { itemId: 'disease_cure_potion', count: 4, price: price('disease_cure_potion') },
+          { itemId: 'antidote_herb', count: 6, price: price('antidote_herb') },
+          { itemId: 'rage_potion', count: 3, price: price('rage_potion') },
+          { itemId: 'bandage', count: 12, price: price('bandage') },
+          { itemId: 'splint', count: 6, price: price('splint') },
+          { itemId: 'salve', count: 8, price: price('salve') },
+          { itemId: 'ration', count: 10, price: price('ration') },
+          { itemId: 'oil_flask', count: 4, price: price('oil_flask') },
+          { itemId: 'fire_bomb', count: 3, price: price('fire_bomb') },
+          { itemId: 'arrow_regular', count: 40, price: price('arrow_regular') },
+          { itemId: 'arrow_poison', count: 12, price: price('arrow_poison') },
+          { itemId: 'arrow_paralysis', count: 15, price: price('arrow_paralysis') },
+          { itemId: 'goblin_dagger', count: 1, price: price('goblin_dagger') },
+          { itemId: 'goblin_buckler', count: 1, price: price('goblin_buckler') },
+          { itemId: 'iron_spear', count: 1, price: price('iron_spear') },
+          { itemId: 'leather_jerkin', count: 1, price: price('leather_jerkin') },
+          { itemId: 'brawler_gloves', count: 1, price: price('brawler_gloves') },
+          { itemId: 'crude_bow', count: 1, price: price('crude_bow') },
+        ]
+      : [
+          { itemId: 'hp_potion', count: 5, price: price('hp_potion') },
+          { itemId: 'disease_cure_potion', count: 4, price: price('disease_cure_potion') },
+          { itemId: 'rage_potion', count: 3, price: price('rage_potion') },
+          { itemId: 'bandage', count: 12, price: price('bandage') },
+          { itemId: 'splint', count: 6, price: price('splint') },
+          { itemId: 'salve', count: 8, price: price('salve') },
+          { itemId: 'ration', count: 10, price: price('ration') },
+          { itemId: 'oil_flask', count: 4, price: price('oil_flask') },
+          { itemId: 'fire_bomb', count: 3, price: price('fire_bomb') },
+          { itemId: 'crude_bow', count: 1, price: price('crude_bow') },
+          { itemId: 'arrow_regular', count: 40, price: price('arrow_regular') },
+          { itemId: 'arrow_poison', count: 10, price: price('arrow_poison') },
+          { itemId: 'arrow_paralysis', count: state.player.bossDefeated ? 30 : 8, price: price('arrow_paralysis') },
+          { itemId: 'wooden_shield', count: 1, price: price('wooden_shield') },
+          { itemId: 'iron_spear', count: 1, price: price('iron_spear') },
+          { itemId: 'leather_jerkin', count: 1, price: price('leather_jerkin') },
+          { itemId: 'brawler_gloves', count: 1, price: price('brawler_gloves') },
+        ];
 
   // Heavy tower shield available if not already gifted
   if (!state.player.dwarfGiftedShield) {

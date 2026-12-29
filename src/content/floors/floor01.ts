@@ -7,6 +7,7 @@ import type {
   MonsterEntity,
   NpcEntity,
   SectorId,
+  TileDecorKind,
   TileKind,
 } from '../../core/types/index.ts';
 import { tileDefaults } from '../../core/world/grid.ts';
@@ -44,7 +45,7 @@ export const FLOOR1_LANDMARKS: Floor1Landmarks = {
   boardPostPos: { x: 14, y: 63 },
   gatekeeperPos: { x: 16, y: 58 },
   caveMouthPos: { x: 16, y: 56 },
-  shopDwarfPos: { x: 26, y: 57 },
+  shopDwarfPos: { x: 13, y: 67 },
   shortcutDoorPos: { x: 54, y: 50 },
   secretBrickPos: { x: 78, y: 54 },
   secretChestPos: { x: 89, y: 40 },
@@ -167,6 +168,7 @@ export function buildFloor1(difficulty: DifficultyId): {
     if (extra.trapZone !== undefined) t.trapZone = extra.trapZone;
     if (extra.lootSeed !== undefined) t.lootSeed = extra.lootSeed;
     if (extra.variant !== undefined) t.variant = extra.variant;
+    if (extra.decor !== undefined) t.decor = extra.decor;
   };
 
   const fillRect = (
@@ -263,10 +265,13 @@ export function buildFloor1(difficulty: DifficultyId): {
   });
   addTorch(17, 50);
 
-  // Dwarf Shop Safe Zone (studio-sized alcove connected by single-wide walled corridor)
+  // Former Dwarf Shop Safe Zone — resting supply alcove
   fillRect(22, 56, 29, 60, 'stone_floor', 'shop');
-  fillRect(23, 52, 23, 54, 'stone_floor', 'outer_corridors'); // corridor to shop (W/E walled)
-  setTile(23, 55, 'door_wood', 'shop', { label: 'Дверь лавки' });
+  fillRect(23, 52, 23, 54, 'stone_floor', 'outer_corridors'); // corridor to alcove (W/E walled)
+  setTile(23, 55, 'door_wood', 'shop', { label: 'Дверь кладовки' });
+  setTile(26, 57, 'crate', 'shop', { lootSeed: 106, label: 'Ящик припасов' });
+  setTile(25, 57, 'stone_floor', 'shop', { decor: 'barrel' });
+  setTile(27, 57, 'stone_floor', 'shop', { decor: 'barrel' });
   addTorch(25, 57, 'torch', 6);
   addTorch(28, 56, 'torch', 5);
 
@@ -413,11 +418,11 @@ export function buildFloor1(difficulty: DifficultyId): {
   addTorch(41, 24);
   addTorch(41, 19);
 
-  // Life Spring Safe Zone (square oasis with warm sand & turquoise glowing water)
-  fillRect(35, 6, 49, 18, 'sand', 'life_spring');
+  // Life Spring Safe Zone (square oasis with lush grass & turquoise glowing water)
+  fillRect(35, 6, 49, 18, 'grass', 'life_spring');
   // Entrance threshold
   fillRect(40, 17, 42, 19, 'stone_floor', 'life_spring');
-  setTile(41, 16, 'sand', 'life_spring', {
+  setTile(41, 16, 'grass', 'life_spring', {
     noteTitle: 'Мокрый пергамент',
     noteText: '«Вода убирает раны, но не усталость разума. А в самой глубине, на последнем вдохе, тело учится новому.»',
   });
@@ -425,6 +430,22 @@ export function buildFloor1(difficulty: DifficultyId): {
   fillRect(39, 10, 45, 14, 'water_shallow', 'life_spring');
   setTile(42, 12, 'water_deep', 'life_spring', { label: 'Глубина Источника (нырнуть)' });
   setTile(43, 12, 'water_deep', 'life_spring', { label: 'Глубина Источника (нырнуть)' });
+  // Bushes & flowers framing the grassy rim (leaving approach, pool rim & Ainshar clear)
+  const springBushes: Array<[number, number, number]> = [
+    [36, 7, 0], [37, 7, 1], [47, 7, 0], [48, 7, 1],
+    [36, 17, 1], [48, 17, 0], [36, 12, 0], [48, 12, 1],
+  ];
+  for (const [bx, by, bv] of springBushes) {
+    setTile(bx, by, 'bush', 'life_spring', { variant: bv });
+  }
+  const springDecor: Array<[number, number, TileDecorKind]> = [
+    [38, 8, 'flowers'], [46, 8, 'flowers'], [38, 15, 'flowers'], [46, 15, 'flowers'],
+    [37, 10, 'moss_patch'], [47, 14, 'moss_patch'], [44, 8, 'moss_patch'], [40, 8, 'flowers'],
+    [37, 14, 'flowers'], [47, 12, 'moss_patch'],
+  ];
+  for (const [dx, dy, dc] of springDecor) {
+    setTile(dx, dy, 'grass', 'life_spring', { decor: dc });
+  }
   addTorch(42, 12, 'spring', 10);
   addTorch(37, 8, 'spring', 6);
   addTorch(47, 16, 'spring', 6);
@@ -798,8 +819,8 @@ export function buildFloor1(difficulty: DifficultyId): {
       id: 'lost_king_dwarf',
       name: 'Потерянный король',
       title: 'Гном-торговец',
-      x: 26,
-      y: 57,
+      x: FLOOR1_LANDMARKS.shopDwarfPos.x,
+      y: FLOOR1_LANDMARKS.shopDwarfPos.y,
       spriteKey: 'dwarf_king',
       visible: true,
       disposition: diff.livingNpcs ? -10 : 40,
@@ -828,6 +849,116 @@ export function buildFloor1(difficulty: DifficultyId): {
       flags: {},
     },
   ];
+
+  // =========================================================================
+  // DETERMINISTIC ENVIRONMENTAL DECOR (no Math.random())
+  // =========================================================================
+  const hashCoord = (x: number, y: number, salt = 0): number => {
+    let h = Math.imul(x * 374761393 + y * 668265263 + salt * 1442695041, 1274126177);
+    h ^= h >>> 16;
+    return (h >>> 0) % 1000;
+  };
+  const blockedDecor = new Set<string>();
+  const blockPt = (x: number, y: number) => blockedDecor.add(`${x},${y}`);
+  blockPt(FLOOR1_LANDMARKS.villageSpawn.x, FLOOR1_LANDMARKS.villageSpawn.y);
+  blockPt(FLOOR1_LANDMARKS.dummyPos.x, FLOOR1_LANDMARKS.dummyPos.y);
+  blockPt(FLOOR1_LANDMARKS.boardPostPos.x, FLOOR1_LANDMARKS.boardPostPos.y);
+  blockPt(FLOOR1_LANDMARKS.gatekeeperPos.x, FLOOR1_LANDMARKS.gatekeeperPos.y);
+  blockPt(FLOOR1_LANDMARKS.caveMouthPos.x, FLOOR1_LANDMARKS.caveMouthPos.y);
+  blockPt(FLOOR1_LANDMARKS.shopDwarfPos.x, FLOOR1_LANDMARKS.shopDwarfPos.y);
+  blockPt(FLOOR1_LANDMARKS.ainsharPos.x, FLOOR1_LANDMARKS.ainsharPos.y);
+  blockPt(FLOOR1_LANDMARKS.stairsDownPos.x, FLOOR1_LANDMARKS.stairsDownPos.y);
+  blockPt(FLOOR1_LANDMARKS.floor2DwarfPos.x, FLOOR1_LANDMARKS.floor2DwarfPos.y);
+  for (const n of npcs) blockPt(n.x, n.y);
+  for (const m of monsters) blockPt(m.x, m.y);
+
+  // Hand-placed barrels by village cottages & well
+  const villageBarrels: Array<[number, number]> = [
+    [9, 67],
+    [12, 63],
+    [7, 59],
+    [18, 66],
+  ];
+  for (const [bx, by] of villageBarrels) {
+    const bt = tiles[by]?.[bx];
+    if (bt && bt.walkable && !bt.decor && !blockedDecor.has(`${bx},${by}`)) {
+      bt.decor = 'barrel';
+    }
+  }
+
+  const isDecorEligibleF1 = (x: number, y: number): boolean => {
+    const t = tiles[y]![x]!;
+    if (!t.walkable || t.decor || t.noteText || blockedDecor.has(`${x},${y}`)) return false;
+    if (
+      t.kind !== 'grass' &&
+      t.kind !== 'cobble' &&
+      t.kind !== 'dirt_path' &&
+      t.kind !== 'stone_floor' &&
+      t.kind !== 'moss_floor' &&
+      t.kind !== 'warren_floor'
+    ) {
+      return false;
+    }
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+      const nb = tiles[y + dy]?.[x + dx];
+      if (!nb) continue;
+      if (
+        nb.kind.startsWith('door_') ||
+        nb.kind === 'stairs_down' ||
+        nb.kind === 'cave_mouth' ||
+        nb.kind === 'pressure_plate' ||
+        nb.kind === 'spike_trap' ||
+        nb.kind === 'poison_vent' ||
+        nb.kind === 'flame_jet' ||
+        nb.kind === 'snare_trap'
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 1; x < W - 1; x++) {
+      if (!isDecorEligibleF1(x, y)) continue;
+      const t = tiles[y]![x]!;
+      const r = hashCoord(x, y, 101);
+      if (t.sector === 'village') {
+        if (t.kind === 'grass' && r < 140) {
+          t.decor = r < 95 ? 'flowers' : 'moss_patch';
+        }
+      } else if (t.sector === 'life_spring') {
+        if (t.kind === 'grass' && r < 120) {
+          t.decor = r < 70 ? 'flowers' : 'moss_patch';
+        }
+      } else if (t.sector === 'outer_corridors' || t.sector === 'storerooms' || t.sector === 'shop') {
+        if (r < 115) {
+          const pick: readonly TileDecorKind[] = ['moss_patch', 'cracks', 'rubble_small', 'barrel'];
+          // Prefer barrels near walls/crates
+          const nearWall =
+            !tiles[y - 1]?.[x]?.walkable ||
+            !tiles[y + 1]?.[x]?.walkable ||
+            !tiles[y]?.[x - 1]?.walkable ||
+            !tiles[y]?.[x + 1]?.walkable;
+          if (r >= 92 && nearWall) {
+            t.decor = 'barrel';
+          } else {
+            t.decor = pick[hashCoord(x, y, 211) % 3]!;
+          }
+        }
+      } else if (
+        t.sector === 'deep_warrens' ||
+        t.sector === 'long_corridor' ||
+        t.sector === 'boss_arena' ||
+        t.sector === 'boss_antechamber'
+      ) {
+        if (r < 125) {
+          const pick: readonly TileDecorKind[] = ['bones', 'cracks', 'rubble_small', 'moss_patch'];
+          t.decor = pick[hashCoord(x, y, 307) % pick.length]!;
+        }
+      }
+    }
+  }
 
   return { tiles, lights, monsters, npcs };
 }

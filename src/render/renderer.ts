@@ -1002,9 +1002,44 @@ export class GameRenderer {
           ctx.fillRect(px, py, 4 * this.scale, step);
         }
 
+        if (t.decor) {
+          const dImg = assets.get(`decor_${t.decor}`);
+          if (dImg) ctx.drawImage(dImg, px, py, step, step);
+        }
+
         if (propKey) {
           const pImg = assets.get(propKey);
-          if (pImg) ctx.drawImage(pImg, px, py, step, step);
+          const isTrapTile =
+            t.kind === 'spike_trap' ||
+            t.kind === 'pressure_plate' ||
+            t.kind === 'poison_vent' ||
+            t.kind === 'flame_jet' ||
+            t.kind === 'snare_trap';
+          if (pImg) {
+            if (isTrapTile && t.trapDisarmed) {
+              ctx.save();
+              ctx.globalAlpha = 0.42;
+              ctx.drawImage(pImg, px, py, step, step);
+              ctx.restore();
+            } else {
+              ctx.drawImage(pImg, px, py, step, step);
+            }
+          }
+          if (isTrapTile && t.trapDisarmed) {
+            const dotR = Math.max(2.5, 2.6 * this.scale);
+            const dotX = px + step - 5.5 * this.scale;
+            const dotY = py + 5.5 * this.scale;
+            ctx.save();
+            ctx.fillStyle = '#101417';
+            ctx.beginPath();
+            ctx.arc(dotX, dotY, dotR + 1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#58cf85';
+            ctx.beginPath();
+            ctx.arc(dotX, dotY, dotR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
         }
 
         // Animated Floor 2 tile overlays
@@ -1199,6 +1234,32 @@ export class GameRenderer {
         ctx.lineTo(tx + step - pad, ty + step - pad);
         ctx.moveTo(tx + step - pad, ty + pad);
         ctx.lineTo(tx + pad, ty + step - pad);
+        ctx.stroke();
+        ctx.restore();
+      } else if (tg.kind === 'bow_aim') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(235, 59, 73, ${0.65 + pulse * 0.3})`;
+        ctx.lineWidth = Math.max(1.5, this.scale * 0.9);
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(tcx, tcy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Small crimson crosshair ring at target tile
+        const cr = step * 0.3;
+        ctx.strokeStyle = `rgba(255, 110, 110, ${0.75 + pulse * 0.25})`;
+        ctx.lineWidth = Math.max(1.5, this.scale * 0.85);
+        ctx.beginPath();
+        ctx.arc(tcx, tcy, cr, 0, Math.PI * 2);
+        ctx.moveTo(tcx - cr - 3 * this.scale, tcy);
+        ctx.lineTo(tcx - cr + 2 * this.scale, tcy);
+        ctx.moveTo(tcx + cr - 2 * this.scale, tcy);
+        ctx.lineTo(tcx + cr + 3 * this.scale, tcy);
+        ctx.moveTo(tcx, tcy - cr - 3 * this.scale);
+        ctx.lineTo(tcx, tcy - cr + 2 * this.scale);
+        ctx.moveTo(tcx, tcy + cr - 2 * this.scale);
+        ctx.lineTo(tcx, tcy + cr + 3 * this.scale);
         ctx.stroke();
         ctx.restore();
       } else if (tg.kind === 'shield_brace') {
@@ -1575,15 +1636,52 @@ export class GameRenderer {
     // Pass 5: Projectiles, slash arcs & impact sparks
     for (const pr of state.projectiles) {
       if (!pr.alive) continue;
+      const pcx = pr.x * step + offX + step * 0.5;
+      const pcy = pr.y * step + offY + step * 0.5;
+      const isEnemyOrTrapProj =
+        pr.owner !== 'player' && (pr.kind.startsWith('arrow_') || pr.kind === 'arcane_bolt');
+
+      // Readable dashed trajectory line extending ~3.5 tiles ahead + faint glowing nose dot
+      if (isEnemyOrTrapProj && (pr.dx !== 0 || pr.dy !== 0)) {
+        const dirLen = Math.hypot(pr.dx, pr.dy) || 1;
+        const nx = pr.dx / dirLen;
+        const ny = pr.dy / dirLen;
+        const lineLen = 3.5 * step;
+        const isArcane = pr.kind === 'arcane_bolt';
+        ctx.save();
+        ctx.strokeStyle = isArcane ? 'rgba(110, 226, 240, 0.72)' : 'rgba(235, 68, 80, 0.78)';
+        ctx.lineWidth = Math.max(1.5, this.scale * 0.85);
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(pcx, pcy);
+        ctx.lineTo(pcx + nx * lineLen, pcy + ny * lineLen);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Faint glowing dot at the projectile nose
+        const noseX = pcx + nx * 9 * this.scale;
+        const noseY = pcy + ny * 9 * this.scale;
+        const glowGrad = ctx.createRadialGradient(noseX, noseY, 0, noseX, noseY, 6 * this.scale);
+        glowGrad.addColorStop(0, isArcane ? 'rgba(164, 245, 255, 0.95)' : 'rgba(255, 168, 168, 0.95)');
+        glowGrad.addColorStop(0.5, isArcane ? 'rgba(84, 214, 232, 0.45)' : 'rgba(235, 59, 73, 0.45)');
+        glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = glowGrad;
+        ctx.beginPath();
+        ctx.arc(noseX, noseY, 6 * this.scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isArcane ? '#e0ffff' : '#ffd9d9';
+        ctx.beginPath();
+        ctx.arc(noseX, noseY, Math.max(1.8, 1.8 * this.scale), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       if (pr.kind === 'arcane_bolt' || pr.kind === 'spirit_shard') {
         const isArcane = pr.kind === 'arcane_bolt';
         const pKey = isArcane ? 'proj_arcane_bolt' : 'proj_spirit_shard';
         const pImg = assets.get(pKey);
-        const cx = pr.x * step + offX + step * 0.5;
-        const cy = pr.y * step + offY + step * 0.5;
         const ang = Math.atan2(pr.dy, pr.dx);
         ctx.save();
-        ctx.translate(cx, cy);
+        ctx.translate(pcx, pcy);
         ctx.rotate(ang);
         // Subtle trail glow behind projectile
         const trailGrad = ctx.createLinearGradient(-16 * this.scale, 0, 6 * this.scale, 0);

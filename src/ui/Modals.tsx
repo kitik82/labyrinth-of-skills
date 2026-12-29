@@ -20,9 +20,9 @@ import { useGameStore } from '../store/gameStore.ts';
 import { getOutfitLabel } from '../render/heroSprite.ts';
 import { HeroPortraitCanvas, HeroSpritePreview } from './CharacterCreationModal.tsx';
 import { SkillIcon } from './SkillIcon.tsx';
-import type { GameState } from '../core/types/index.ts';
+import type { EquipmentSlot, GameState, ItemCategory, ItemDef, ItemInstance } from '../core/types/index.ts';
 
-function ModalBackdrop({ children, onClose, zIndex = 50 }: { children: React.ReactNode; onClose?: () => void; zIndex?: number }) {
+function ModalBackdrop({ children, onClose, zIndex = 50, maxWidth = 880 }: { children: React.ReactNode; onClose?: () => void; zIndex?: number; maxWidth?: number }) {
   return (
     <div
       onClick={onClose}
@@ -37,14 +37,114 @@ function ModalBackdrop({ children, onClose, zIndex = 50 }: { children: React.Rea
         padding: 16,
       }}
     >
-      <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 880, width: '100%', maxHeight: '88vh', display: 'flex', flexDirection: 'column' }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ maxWidth, width: '100%', maxHeight: '88vh', display: 'flex', flexDirection: 'column' }}>
         {children}
       </div>
     </div>
   );
 }
 
-function renderEquipDelta(player: GameState['player'], itemId: string) {
+const ITEM_CATEGORY_META: Record<ItemCategory, { label: string; border: string; tint: string }> = {
+  weapon: { label: 'Оружие', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
+  shield: { label: 'Щит', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
+  bow: { label: 'Лук', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
+  staff: { label: 'Посох', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
+  armor: { label: 'Броня', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
+  wrist: { label: 'Наручи', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
+  gloves: { label: 'Перчатки', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
+  ring: { label: 'Кольцо', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
+  medical: { label: 'Медицина', border: '#3c9a68', tint: 'rgba(60, 154, 104, 0.16)' },
+  consumable: { label: 'Расходник', border: '#3c9aa0', tint: 'rgba(60, 154, 160, 0.16)' },
+  food: { label: 'Провизия', border: '#3c9aa0', tint: 'rgba(60, 154, 160, 0.14)' },
+  throwable: { label: 'Метательное', border: '#c45138', tint: 'rgba(196, 81, 56, 0.16)' },
+  arrow: { label: 'Стрелы', border: '#c45138', tint: 'rgba(196, 81, 56, 0.14)' },
+  loot: { label: 'Трофей', border: '#7d6b52', tint: 'rgba(125, 107, 82, 0.16)' },
+};
+
+function getItemVisualMeta(def: ItemDef, inst?: ItemInstance | null): { label: string; border: string; tint: string } {
+  const base = ITEM_CATEGORY_META[def.category];
+  if (inst?.spoiled) {
+    return { label: `${base.label} • Испорчено`, border: '#eb3b49', tint: 'rgba(235, 59, 73, 0.16)' };
+  }
+  return base;
+}
+
+function getShortSlotName(name: string): string {
+  if (name.length <= 15) return name;
+  const words = name.split(' ');
+  const first = words[0] ?? name;
+  if (first.length >= 13) return `${first.slice(0, 12)}…`;
+  if (words.length >= 2) {
+    const second = words[1] ?? '';
+    const pair = `${first} ${second}`;
+    if (pair.length <= 15) return pair;
+    return `${first} ${second.slice(0, Math.max(1, 13 - first.length))}…`;
+  }
+  return `${name.slice(0, 13)}…`;
+}
+
+function ItemGlyph({ def, color, size = 18 }: { def: ItemDef; color: string; size?: number }) {
+  const cat = def.category;
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
+      {(cat === 'weapon' || cat === 'staff') && def.weaponKind === 'staff' ? (
+        <>
+          <path d="M5 16L13 6" stroke={color} strokeWidth="1.9" strokeLinecap="round" />
+          <circle cx="14.2" cy="4.8" r="2.2" fill={color} opacity="0.88" />
+        </>
+      ) : cat === 'weapon' ? (
+        <>
+          <path d="M5 15L15 5" stroke={color} strokeWidth="2" strokeLinecap="round" />
+          <path d="M6.5 11.5L9.5 14.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M4.5 15.5L6.2 13.8" stroke="#f7d469" strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      ) : cat === 'shield' ? (
+        <path d="M10 3L16 5.5V10.5C16 14 13.4 16.3 10 17.5C6.6 16.3 4 14 4 10.5V5.5L10 3Z" stroke={color} strokeWidth="1.8" fill={color} fillOpacity="0.22" />
+      ) : cat === 'bow' ? (
+        <>
+          <path d="M6 16C11 13.5 14 8.5 14 4" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M6 16L14 4" stroke="#efe4cc" strokeWidth="1" strokeOpacity="0.65" />
+          <path d="M5 11L15 9" stroke="#d4932a" strokeWidth="1.2" />
+        </>
+      ) : cat === 'armor' || cat === 'wrist' || cat === 'gloves' ? (
+        <path d="M6 4L10 6L14 4L16.5 7.5L14 9.5V16.5H6V9.5L3.5 7.5L6 4Z" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.2" strokeLinejoin="round" />
+      ) : cat === 'ring' ? (
+        <>
+          <circle cx="10" cy="11.5" r="4.5" stroke={color} strokeWidth="1.8" />
+          <path d="M8 6.5L10 4L12 6.5L10 8L8 6.5Z" fill="#f7d469" />
+        </>
+      ) : cat === 'medical' ? (
+        <>
+          <rect x="4" y="4" width="12" height="12" rx="2" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.2" />
+          <path d="M10 7V13M7 10H13" stroke="#d8ffe6" strokeWidth="2" strokeLinecap="round" />
+        </>
+      ) : cat === 'consumable' ? (
+        <>
+          <path d="M8.2 3.5H11.8V6.8L15 13C15.5 14.5 14.5 16.5 12.8 16.5H7.2C5.5 16.5 4.5 14.5 5 13L8.2 6.8V3.5Z" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.26" />
+          <path d="M7.3 12.5H12.7" stroke="#8cf2e8" strokeWidth="1.4" />
+        </>
+      ) : cat === 'food' ? (
+        <path d="M5 12.5C5 8.5 7.8 5.5 11.8 5.5C14.2 5.5 16 7.1 16 9.5C16 13.5 12.5 15.5 8.2 15.5C6.2 15.5 5 14.2 5 12.5Z" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.25" />
+      ) : cat === 'throwable' ? (
+        <>
+          <circle cx="9.5" cy="11.5" r="4.8" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.28" />
+          <path d="M12.5 7.2L15 4.5" stroke="#f7d469" strokeWidth="1.7" strokeLinecap="round" />
+          <circle cx="15.5" cy="4" r="1.2" fill="#ff8578" />
+        </>
+      ) : cat === 'arrow' ? (
+        <>
+          <path d="M4.5 15.5L14.5 5.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M11 5.5H14.5V9" stroke="#efe4cc" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M4 13L6.5 15.5M5.5 11.5L8 14" stroke="#b8a890" strokeWidth="1.2" />
+        </>
+      ) : (
+        <path d="M10 3.5L15.5 8.5L10 16.5L4.5 8.5L10 3.5Z" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.25" strokeLinejoin="round" />
+      )}
+    </svg>
+  );
+}
+
+function renderEquipDelta(player: GameState['player'], itemId: string, large = false) {
   const def = ITEMS[itemId];
   if (!def?.slot) return null;
   const curInst = player.equipment[def.slot];
@@ -57,9 +157,18 @@ function renderEquipDelta(player: GameState['player'], itemId: string) {
   ].filter((x) => x.val !== 0);
   if (diffs.length === 0) return null;
   return (
-    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', fontSize: 10.5, fontWeight: 700, marginTop: 2 }}>
+    <div style={{ display: 'flex', gap: large ? 8 : 5, flexWrap: 'wrap', fontSize: large ? 12 : 10.5, fontWeight: 700, marginTop: large ? 4 : 2 }}>
       {diffs.map((x) => (
-        <span key={x.label} style={{ color: x.val > 0 ? '#88c474' : '#ff8288' }}>
+        <span
+          key={x.label}
+          style={{
+            color: x.val > 0 ? '#88d47c' : '#ff8288',
+            background: x.val > 0 ? 'rgba(60, 154, 104, 0.14)' : 'rgba(235, 59, 73, 0.14)',
+            border: `1px solid ${x.val > 0 ? 'rgba(136, 212, 124, 0.4)' : 'rgba(255, 130, 136, 0.4)'}`,
+            borderRadius: 2,
+            padding: large ? '2px 6px' : '1px 4px',
+          }}
+        >
           {x.label} {x.val > 0 ? `+${x.val}` : x.val}
         </span>
       ))}
@@ -69,40 +178,72 @@ function renderEquipDelta(player: GameState['player'], itemId: string) {
 
 export function InventoryModal({ game }: { game: GameState }) {
   const { sendCommand, setModal, setTargetingMode } = useGameStore();
+  const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const p = game.player;
   const d = computeDerivedStats(p);
 
+  const usedCount = p.inventory.reduce((acc, it) => acc + (it ? 1 : 0), 0);
+  const selItem = selectedSlot !== null ? (p.inventory[selectedSlot] ?? null) : null;
+  const selDef = selItem ? (ITEMS[selItem.itemId] ?? null) : null;
+  const selMeta = selDef ? getItemVisualMeta(selDef, selItem) : null;
+
+  const getEquipBorder = (slot: EquipmentSlot): string => {
+    const it = p.equipment[slot];
+    const def = it ? ITEMS[it.itemId] : null;
+    if (!def) return '#2c2933';
+    return getItemVisualMeta(def, it).border;
+  };
+
   return (
-    <ModalBackdrop onClose={() => setModal('none')}>
-      <div className="panel-stone scroll-dark" style={{ padding: 16, overflowY: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <span className="font-display" style={{ fontSize: 22, color: '#f7d469' }}>
-            Рюкзак (20 слотов) • Экипировка
-          </span>
+    <ModalBackdrop onClose={() => setModal('none')} maxWidth={960}>
+      <div className="panel-stone scroll-dark" style={{ padding: '15px 17px', overflowY: 'auto' }} data-testid="inventory-modal">
+        {/* Header */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+            <span className="font-display" style={{ fontSize: 22, color: '#f7d469', letterSpacing: '0.02em' }}>
+              Рюкзак • Экипировка
+            </span>
+            <span
+              className="font-ui"
+              style={{
+                fontSize: 13.5,
+                fontWeight: 700,
+                color: '#f5cc53',
+                background: 'rgba(154, 116, 56, 0.18)',
+                border: '1px solid #9a7438',
+                borderRadius: 3,
+                padding: '2px 9px',
+              }}
+            >
+              {p.gold} G
+            </span>
+          </div>
           <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
             <span className="kbd-key">[Esc]</span>Закрыть
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1.05fr 1.55fr', gap: 16 }}>
-          {/* Left: Live Paper-Doll + Equipment + Attack Breakdown (Iyrak!) */}
-          <div>
+        {/* 38% / 62% split */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(265px, 38fr) minmax(0, 62fr)', gap: 14, alignItems: 'start' }}>
+          {/* LEFT PANEL (~38%): Hero Preview + 8-Slot Equipment + Attack Breakdown */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+            {/* Hero Preview Card */}
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 12,
-                padding: 10,
-                marginBottom: 10,
-                background: '#14121a',
-                border: '1px solid #5c524a',
+                gap: 11,
+                padding: '9px 10px',
+                background: 'linear-gradient(180deg, rgba(28, 24, 34, 0.96) 0%, rgba(16, 14, 22, 0.98) 100%)',
+                border: '1px solid #6b5842',
                 borderRadius: 3,
+                boxShadow: 'inset 0 1px 0 rgba(247, 212, 105, 0.14)',
               }}
             >
               <HeroSpritePreview
                 appearance={p.appearance}
-                width={96}
-                height={112}
+                width={82}
+                height={98}
                 gear={{
                   activeWeaponId: getActiveWeapon(p)?.itemId ?? null,
                   secondaryWeaponId:
@@ -110,170 +251,419 @@ export function InventoryModal({ game }: { game: GameState }) {
                   offHandId: p.equipment.offHand?.itemId ?? null,
                 }}
               />
-              <div style={{ minWidth: 0 }}>
-                <div className="font-display" style={{ fontSize: 17, color: '#f7d469', marginBottom: 4 }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div className="font-display" style={{ fontSize: 17, color: '#fff4d0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {p.name}
                 </div>
-                <div className="font-ui" style={{ fontSize: 12, color: '#cbbba0', marginBottom: 3 }}>
-                  {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • {getOutfitLabel(p.appearance.outfit)} • Ур. {p.level}
+                <div className="font-ui" style={{ fontSize: 11.5, color: '#cbbba0', marginBottom: 5 }}>
+                  Ур. {p.level} • {getOutfitLabel(p.appearance.outfit)}
                 </div>
-                <div className="font-ui" style={{ fontSize: 12, color: '#efe4cc', marginBottom: 2 }}>
-                  Рука: {getActiveWeapon(p) ? ITEMS[getActiveWeapon(p)!.itemId]?.name : 'Кулаки'}
+                <div className="font-ui" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 8px', fontSize: 12 }}>
+                  <span style={{ color: '#ff8a92', fontWeight: 600 }}>HP {Math.round(p.hp)}/{d.maxHp}</span>
+                  <span style={{ color: '#7cf0e4', fontWeight: 600 }}>MP {Math.round(p.mp)}/{d.maxMp}</span>
+                  <span style={{ color: '#f7d469', fontWeight: 600 }}>АТК {d.attackPower}</span>
+                  <span style={{ color: '#c8d2de', fontWeight: 600 }}>ЗАЩ {d.defense}</span>
                 </div>
-                <div className="font-ui" style={{ fontSize: 12, color: '#efe4cc', marginBottom: 2 }}>
-                  Броня: {p.equipment.armor ? ITEMS[p.equipment.armor.itemId]?.name : 'Без брони'}
-                </div>
-                <div className="font-ui" style={{ fontSize: 12, color: '#84f0e6' }}>
-                  АТК {d.attackPower} • ЗАЩ {d.defense}
+                <div className="font-ui" style={{ fontSize: 12, color: '#d4932a', fontWeight: 700, marginTop: 4 }}>
+                  Золото: <span style={{ color: '#f7d469' }}>{p.gold} G</span>
                 </div>
               </div>
-            </div>
-            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>
-              НАДЕТАЯ ЭКИПИРОВКА
-            </div>
-            <div style={{ display: 'grid', gap: 6 }}>
-              {EQUIP_SLOTS_ALL.map((slot) => {
-                const it = p.equipment[slot];
-                const def = it ? ITEMS[it.itemId] : null;
-                return (
-                  <div
-                    key={slot}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '6px 10px',
-                      background: '#14121a',
-                      border: `1px solid ${def ? '#8a6b48' : '#2f2c36'}`,
-                      borderRadius: 2,
-                      fontSize: 13,
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: 12, color: '#bfb29c' }}>{EQUIP_SLOT_LABELS[slot]}</div>
-                      <div style={{ color: def ? '#efe4cc' : '#78716a', fontWeight: def ? 500 : 400 }}>
-                        {def ? `${def.name} ${def.attackBonus ? `(+${def.attackBonus} АТК)` : ''} ${def.defenseBonus ? `(+${def.defenseBonus} ЗАЩ)` : ''} ${def.hpBonus ? `(+${def.hpBonus} HP)` : ''}` : 'Пусто'}
-                      </div>
-                    </div>
-                    {def && (
-                      <button
-                        className="btn-stone font-ui"
-                        onClick={() => sendCommand({ type: 'UNEQUIP_ITEM', slot })}
-                        style={{ fontSize: 12, padding: '4px 8px', cursor: 'pointer' }}
-                      >
-                        Снять
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
             </div>
 
-            {/* Attack Power Breakdown (shows Iyrak summing clearly!) */}
-            <div className="panel-system" style={{ marginTop: 11, padding: 10, fontSize: 12.5 }}>
-              <div className="font-ui" style={{ fontWeight: 700, color: d.iyrakActive ? '#f7d469' : '#84f0e6', marginBottom: 5 }}>
-                РАСЧЁТ АТАКИ: {d.attackPower} {d.iyrakActive ? '(Айрак активен!)' : ''}
+            {/* Compact 8-Slot Equipment List */}
+            <div>
+              <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.06em', color: '#84f0e6', marginBottom: 5 }}>
+                ЭКИПИРОВКА (8 СЛОТОВ)
+              </div>
+              <div style={{ display: 'grid', gap: 4 }}>
+                {EQUIP_SLOTS_ALL.map((slot) => {
+                  const it = p.equipment[slot];
+                  const def = it ? ITEMS[it.itemId] : null;
+                  const bCol = getEquipBorder(slot);
+                  return (
+                    <div
+                      key={slot}
+                      title={def ? `${def.name}\n${def.description}` : `${EQUIP_SLOT_LABELS[slot]}: пусто`}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '4px 8px',
+                        background: def ? 'rgba(22, 19, 28, 0.96)' : '#121017',
+                        border: `1px solid ${bCol}`,
+                        borderLeft: `3px solid ${bCol}`,
+                        borderRadius: 2,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                        {def ? <ItemGlyph def={def} color={bCol} size={15} /> : <span style={{ width: 15, textAlign: 'center', color: '#453f4a', fontSize: 11 }}>·</span>}
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div className="font-ui" style={{ fontSize: 10.5, color: '#9e917d', lineHeight: 1.15 }}>
+                            {EQUIP_SLOT_LABELS[slot]}
+                          </div>
+                          <div
+                            className="font-ui"
+                            style={{
+                              fontSize: 12,
+                              color: def ? '#efe4cc' : '#6b645e',
+                              fontWeight: def ? 600 : 400,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              lineHeight: 1.25,
+                            }}
+                          >
+                            {def ? def.name : 'Пусто'}
+                            {def && (
+                              <span style={{ color: '#cbbba0', fontWeight: 400, fontSize: 11 }}>
+                                {def.attackBonus ? ` +${def.attackBonus}А` : ''}
+                                {def.defenseBonus ? ` +${def.defenseBonus}З` : ''}
+                                {def.hpBonus ? ` +${def.hpBonus}HP` : ''}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      {def && (
+                        <button
+                          className="btn-stone font-ui"
+                          onClick={() => sendCommand({ type: 'UNEQUIP_ITEM', slot })}
+                          style={{ fontSize: 11, padding: '2px 7px', cursor: 'pointer', flexShrink: 0 }}
+                        >
+                          Снять
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Compact Attack Breakdown Card (Iyrak!) */}
+            <div className="panel-system" style={{ padding: '8px 10px', fontSize: 12 }}>
+              <div className="font-ui" style={{ fontWeight: 700, color: d.iyrakActive ? '#f7d469' : '#84f0e6', marginBottom: 4, fontSize: 11.5 }}>
+                РАСЧЁТ АТАКИ: {d.attackPower} {d.iyrakActive ? '★ Айрак!' : ''}
               </div>
               {d.attackBreakdown.map((part, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#cbbba0', marginBottom: 2 }}>
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#cbbba0', fontSize: 11.5, marginBottom: 1.5 }}>
                   <span>{part.source}</span>
-                  <span style={{ color: '#f7d469', fontWeight: 600 }}>+{part.bonus}</span>
+                  <span style={{ color: '#f7d469', fontWeight: 700 }}>+{part.bonus}</span>
                 </div>
               ))}
               {!d.iyrakActive && (
-                <div style={{ fontSize: 12, color: '#bfb29c', marginTop: 5 }}>
+                <div style={{ fontSize: 11, color: '#9e917d', marginTop: 3 }}>
                   Без Техники Айрак учитывается только активное оружие.
                 </div>
               )}
             </div>
           </div>
 
-          {/* Right: 20 identical slots */}
-          <div>
-            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>
-              ИНВЕНТАРЬ (стак до 20) • Золото: <span style={{ color: '#f7d469' }}>{p.gold} G</span>
+          {/* RIGHT PANEL (~62%): 5×4 Backpack Grid + Selected Item Inspector Card + Anatomy */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div className="font-ui" style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6' }}>
+                РЮКЗАК ({usedCount}/20) <span style={{ color: '#9e917d', fontWeight: 500 }}>• стак до 20</span>
+              </div>
+              <div className="font-ui" style={{ display: 'flex', gap: 8, fontSize: 10.5, color: '#b8ab95', flexWrap: 'wrap' }}>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, background: '#9a7438', borderRadius: 1, marginRight: 3 }} />Снаряж.</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, background: '#3c9a68', borderRadius: 1, marginRight: 3 }} />Мед.</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, background: '#3c9aa0', borderRadius: 1, marginRight: 3 }} />Зелья</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, background: '#c45138', borderRadius: 1, marginRight: 3 }} />Брос.</span>
+                <span><i style={{ display: 'inline-block', width: 7, height: 7, background: '#7d6b52', borderRadius: 1, marginRight: 3 }} />Лут</span>
+              </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
+
+            {/* Clean 5×4 Backpack Grid (20 slots) */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
               {p.inventory.map((it, idx) => {
-                const def = it ? ITEMS[it.itemId] : null;
+                const def = it ? (ITEMS[it.itemId] ?? null) : null;
+                const meta = def && it ? getItemVisualMeta(def, it) : null;
+                const isSelected = selectedSlot === idx;
                 return (
-                  <div
+                  <button
                     key={idx}
-                    title={def ? `${def.name}\n${def.description}${it?.quality ? `\nКачество: ${it.quality}%` : ''}${it?.spoiled ? '\nИСПОРЧЕНО!' : ''}` : 'Пустой слот'}
+                    type="button"
+                    data-testid={`inv-slot-${idx}`}
+                    onClick={() => setSelectedSlot(idx)}
+                    title={def && it ? `${def.name}${it.count > 1 ? ` ×${it.count}` : ''}${it.quality !== undefined ? ` (${it.quality}%)` : ''}${it.spoiled ? ' — ИСПОРЧЕНО!' : ''}` : 'Пустой слот'}
                     style={{
-                      minHeight: 86,
-                      background: '#14121a',
-                      border: `1px solid ${it?.spoiled ? '#eb3b49' : def ? '#5c5550' : '#2c2933'}`,
-                      borderRadius: 2,
-                      padding: 7,
+                      position: 'relative',
+                      height: 70,
+                      padding: '5px 4px',
+                      borderRadius: 3,
+                      cursor: 'pointer',
+                      textAlign: 'center',
+                      background: isSelected
+                        ? 'linear-gradient(180deg, rgba(64, 52, 28, 0.96) 0%, rgba(28, 22, 16, 0.98) 100%)'
+                        : meta
+                          ? `linear-gradient(180deg, ${meta.tint} 0%, rgba(18, 16, 24, 0.96) 100%)`
+                          : 'rgba(14, 12, 19, 0.85)',
+                      border: `1.5px solid ${isSelected ? '#f5cc53' : meta ? meta.border : '#292630'}`,
+                      boxShadow: isSelected
+                        ? '0 0 12px rgba(245, 204, 83, 0.48), inset 0 0 10px rgba(245, 204, 83, 0.16)'
+                        : 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
                       display: 'flex',
                       flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      fontSize: 12,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 3,
+                      minWidth: 0,
+                      transition: 'border-color 120ms ease, box-shadow 120ms ease',
                     }}
                   >
-                    {def && it ? (
+                    {def && it && meta ? (
                       <>
-                        <div style={{ color: it.spoiled ? '#ff8288' : '#efe4cc', fontWeight: 500, fontSize: 12.5, lineHeight: 1.25 }}>
-                          {def.name}
-                        </div>
-                        {def.slot && renderEquipDelta(p, def.id)}
-                        <div style={{ color: '#d6c8ad', fontSize: 12 }}>
-                          ×{it.count} {it.quality !== undefined ? `• ${it.quality}%` : ''}
-                        </div>
-                        <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
-                          {def.slot && (
-                            <button
-                              className="btn-stone font-ui"
-                              onClick={() => sendCommand({ type: 'EQUIP_ITEM', slotIndex: idx })}
-                              style={{ flex: 1, fontSize: 12, padding: '3px 5px', cursor: 'pointer' }}
-                            >
-                              Надеть
-                            </button>
-                          )}
-                          {(def.category === 'consumable' || def.category === 'food' || def.category === 'medical') && (
-                            <button
-                              className="btn-stone font-ui"
-                              onClick={() => sendCommand({ type: 'USE_ITEM', slotIndex: idx })}
-                              style={{ flex: 1, fontSize: 12, padding: '3px 5px', cursor: 'pointer' }}
-                            >
-                              Исп.
-                            </button>
-                          )}
-                          {def.category === 'throwable' && (
-                            <button
-                              className="btn-stone font-ui"
-                              onClick={() => {
-                                setModal('none');
-                                setTargetingMode({ kind: 'throw', slotIndex: idx });
-                              }}
-                              style={{ flex: 1, fontSize: 12, padding: '3px 5px', cursor: 'pointer' }}
-                            >
-                              Бросок
-                            </button>
-                          )}
-                        </div>
+                        {/* Quality % badge (top-right) */}
+                        {it.quality !== undefined && (
+                          <span
+                            className="font-ui"
+                            style={{
+                              position: 'absolute',
+                              top: 2,
+                              right: 2,
+                              fontSize: 9.5,
+                              fontWeight: 700,
+                              lineHeight: '11px',
+                              padding: '0px 3px',
+                              borderRadius: 2,
+                              background: 'rgba(10, 9, 14, 0.88)',
+                              color: it.quality >= 80 ? '#f7d469' : it.quality >= 50 ? '#d6c8ad' : '#ff948b',
+                              border: '1px solid rgba(255,255,255,0.12)',
+                            }}
+                          >
+                            {it.quality}%
+                          </span>
+                        )}
+
+                        {/* Spoiled indicator dot (top-left) */}
+                        {it.spoiled && (
+                          <span
+                            title="Испорчено"
+                            style={{
+                              position: 'absolute',
+                              top: 3,
+                              left: 3,
+                              width: 7,
+                              height: 7,
+                              borderRadius: '50%',
+                              background: '#eb3b49',
+                              boxShadow: '0 0 5px #eb3b49',
+                            }}
+                          />
+                        )}
+
+                        <ItemGlyph def={def} color={it.spoiled ? '#ff8288' : meta.border} size={20} />
+
+                        <span
+                          className="font-ui"
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: 600,
+                            lineHeight: 1.15,
+                            color: it.spoiled ? '#ff948b' : '#efe4cc',
+                            maxWidth: '100%',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {getShortSlotName(def.name)}
+                        </span>
+
+                        {/* Stack count pill (bottom-right) */}
+                        {it.count > 1 && (
+                          <span
+                            className="font-ui"
+                            style={{
+                              position: 'absolute',
+                              bottom: 2,
+                              right: 2,
+                              fontSize: 10,
+                              fontWeight: 800,
+                              lineHeight: '12px',
+                              padding: '0px 4px',
+                              borderRadius: 3,
+                              background: 'rgba(10, 9, 14, 0.92)',
+                              color: '#fff4d0',
+                              border: `1px solid ${meta.border}`,
+                            }}
+                          >
+                            ×{it.count}
+                          </span>
+                        )}
                       </>
                     ) : (
-                      <span style={{ color: '#47424d', fontSize: 11 }}>—</span>
+                      <span style={{ color: '#383340', fontSize: 13 }}>·</span>
                     )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
 
-            {/* 6-Zone Detailed Anatomy */}
-            <div style={{ marginTop: 12, padding: 10, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
-              <div className="font-ui" style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.05em', color: '#efe4cc', marginBottom: 6 }}>
+            {/* Selected Item Inspector Card */}
+            <div
+              data-testid="inv-inspector"
+              style={{
+                minHeight: 134,
+                padding: '11px 13px',
+                background: 'linear-gradient(180deg, rgba(22, 20, 29, 0.96) 0%, rgba(14, 12, 19, 0.98) 100%)',
+                border: `1px solid ${selMeta ? selMeta.border : '#3a3440'}`,
+                borderRadius: 3,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              {selItem && selDef && selMeta && selectedSlot !== null ? (
+                <>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                        <div
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 3,
+                            background: selMeta.tint,
+                            border: `1px solid ${selMeta.border}`,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <ItemGlyph def={selDef} color={selItem.spoiled ? '#ff8288' : selMeta.border} size={20} />
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="font-display" style={{ fontSize: 17, color: selItem.spoiled ? '#ff948b' : '#fff4d0', lineHeight: 1.15 }}>
+                            {selDef.name}
+                            {selItem.count > 1 && <span className="font-ui" style={{ fontSize: 13, color: '#f7d469', marginLeft: 6 }}>×{selItem.count}</span>}
+                          </div>
+                          <div className="font-ui" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                padding: '1px 6px',
+                                borderRadius: 2,
+                                color: '#efe4cc',
+                                border: `1px solid ${selMeta.border}`,
+                                background: selMeta.tint,
+                              }}
+                            >
+                              {selMeta.label}
+                            </span>
+                            {selItem.quality !== undefined && (
+                              <span style={{ fontSize: 11.5, color: selItem.quality >= 80 ? '#f7d469' : '#d6c8ad', fontWeight: 600 }}>
+                                Качество: {selItem.quality}%
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      {selDef.sellPrice > 0 && (
+                        <span className="font-ui" style={{ fontSize: 12, color: '#d4932a', fontWeight: 600, flexShrink: 0 }}>
+                          ~{selDef.sellPrice} G
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="font-ui" style={{ fontSize: 12.5, lineHeight: 1.45, color: '#cbbba0', margin: '7px 0 0' }}>
+                      {selDef.description}
+                    </p>
+
+                    {selItem.spoiled && (
+                      <div className="font-ui" style={{ fontSize: 12, fontWeight: 700, color: '#ff7d87', marginTop: 5 }}>
+                        ⚠ Испорчено — употребление опасно для здоровья!
+                      </div>
+                    )}
+
+                    {selDef.slot && renderEquipDelta(p, selDef.id, true)}
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', borderTop: '1px solid rgba(255,255,255,0.07)', paddingTop: 8 }}>
+                    {selDef.slot && (
+                      <button
+                        type="button"
+                        className="btn-stone font-ui"
+                        data-testid="inv-btn-equip"
+                        onClick={() => sendCommand({ type: 'EQUIP_ITEM', slotIndex: selectedSlot })}
+                        style={{ padding: '6px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', borderColor: '#d4932a', color: '#fff4d0' }}
+                      >
+                        Надеть
+                      </button>
+                    )}
+                    {(selDef.category === 'consumable' || selDef.category === 'food' || selDef.category === 'medical') && (
+                      <button
+                        type="button"
+                        className="btn-stone font-ui"
+                        data-testid="inv-btn-use"
+                        onClick={() => sendCommand({ type: 'USE_ITEM', slotIndex: selectedSlot })}
+                        style={{ padding: '6px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', borderColor: '#3c9aa0', color: '#d8fffb' }}
+                      >
+                        Использовать
+                      </button>
+                    )}
+                    {selDef.category === 'throwable' && (
+                      <button
+                        type="button"
+                        className="btn-stone font-ui"
+                        data-testid="inv-btn-throw"
+                        onClick={() => {
+                          setModal('none');
+                          setTargetingMode({ kind: 'throw', slotIndex: selectedSlot });
+                        }}
+                        style={{ padding: '6px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', borderColor: '#c45138', color: '#ffd9cc' }}
+                      >
+                        Бросить
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-stone font-ui"
+                      data-testid="inv-btn-destroy"
+                      onClick={() => {
+                        sendCommand({ type: 'DESTROY_ITEM', slotIndex: selectedSlot });
+                        setSelectedSlot(null);
+                      }}
+                      title="Безвозвратно уничтожить предмет (весь стак)"
+                      style={{
+                        marginLeft: 'auto',
+                        padding: '6px 12px',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        background: 'rgba(130, 24, 34, 0.45)',
+                        borderColor: '#eb3b49',
+                        color: '#ff9ca3',
+                      }}
+                    >
+                      Уничтожить
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="font-ui" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, fontSize: 12.5, color: '#8f8578', textAlign: 'center', padding: '12px 0' }}>
+                  Выберите занятый слот в рюкзаке, чтобы осмотреть предмет, использовать его или уничтожить.
+                </div>
+              )}
+            </div>
+
+            {/* Compact 6-Zone Detailed Anatomy */}
+            <div style={{ padding: '8px 10px', background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
+              <div className="font-ui" style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', color: '#d6c8ad', marginBottom: 5 }}>
                 СОСТОЯНИЕ ЧАСТЕЙ ТЕЛА
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, fontSize: 12.5 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5, fontSize: 11.5 }}>
                 {BODY_ZONES.map((z) => {
                   const zs = p.anatomy[z];
                   const sev = getZoneSeverity(zs.integrity);
                   const col = sev === 'severe' ? '#ff6b74' : sev === 'moderate' ? '#e07b47' : sev === 'mild' ? '#e5a93c' : '#76b868';
                   return (
-                    <div key={z} style={{ padding: '4px 8px', border: `1px solid ${col}`, borderRadius: 2, color: col, fontWeight: 500 }}>
+                    <div key={z} style={{ padding: '3px 7px', border: `1px solid ${col}`, borderRadius: 2, color: col, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {BODY_ZONE_LABELS[z]}: {zs.integrity}%{zs.bleeding > 0 ? ' 🩸' : ''}
                     </div>
                   );
@@ -1667,22 +2057,24 @@ export function HelpModal() {
           </div>
 
           <div style={cardStyle}>
-            <div className="font-ui" style={cardTitleStyle}>2. Общение и предметы</div>
+            <div className="font-ui" style={cardTitleStyle}>2. Общение, ловушки и предметы</div>
             <div><span style={keyStyle}>Шагните прямо</span> в персонажа, сундук или подозрительную стену — либо подойдите рядом и нажмите <span style={keyStyle}>E</span>.</div>
+            <div style={{ marginTop: 4 }}><span style={keyStyle}>Обезвреживание ловушек:</span> подойдите к ловушке и нажмите <span style={keyStyle}>[E]</span> (тратит время, навык ускоряет снятие).</div>
             <div style={{ marginTop: 4 }}><span style={keyStyle}>Подобрать лут:</span> встаньте на мешочек и нажмите <span style={keyStyle}>E</span>.</div>
           </div>
 
           <div style={cardStyle}>
             <div className="font-ui" style={cardTitleStyle}>3. Как сражаться</div>
             <div><span style={keyStyle}>Ближний бой:</span> шагните прямо в клетку с врагом.</div>
-            <div style={{ marginTop: 4 }}><span style={{ color: '#ff8a82', fontWeight: 700 }}>Красная клетка [!]</span> — враг замахнулся: <strong style={{ color: '#fff4d0' }}>отойдите в сторону</strong> или нажмите <span style={keyStyle}>B</span> (Блок), чтобы защититься и открыть врага для сильного ответа.</div>
-            <div style={{ marginTop: 4 }}><span style={keyStyle}>F</span> — наблюдать за врагом • <span style={keyStyle}>Q</span> — сменить оружие • <span style={keyStyle}>1–3</span> — активные навыки с панели (настраиваются в <span style={keyStyle}>[K] Навыки</span>).</div>
+            <div style={{ marginTop: 4 }}><span style={{ color: '#ff8a82', fontWeight: 700 }}>Красные клетки [!] / пунктирные линии</span> — предупреждения о замахе врага или линии выстрела (<strong style={{ color: '#fff4d0' }}>уйдите в сторону</strong> или нажмите <span style={keyStyle}>[B]</span> Блок).</div>
+            <div style={{ marginTop: 4 }}><span style={keyStyle}>F</span> — наблюдать • <span style={keyStyle}>Q</span> — сменить оружие • <span style={keyStyle}>1–3</span> — активные навыки (<span style={keyStyle}>[K]</span>).</div>
+            <div style={{ marginTop: 4 }}><span style={keyStyle}>Навык оружия:</span> кнопка <span style={keyStyle}>[R]</span> (когда экипирован посох или жезл).</div>
             <div style={{ marginTop: 4 }}><span style={keyStyle}>Лук / магия / бросок:</span> выберите действие внизу (или в рюкзаке) и кликните по цели.</div>
           </div>
 
           <div style={cardStyle}>
             <div className="font-ui" style={cardTitleStyle}>4. Лечение и меню</div>
-            <div><span style={keyStyle}>I</span> — Рюкзак (надеть вещи, поесть, перевязать рану бинтом, выпить зелье).</div>
+            <div><span style={keyStyle}>Рюкзак [I]:</span> надеть вещи, поесть, перевязать рану, выпить зелье. Любой лишний предмет можно <strong style={{ color: '#ff9ca3' }}>уничтожить</strong> в карточке предмета.</div>
             <div style={{ marginTop: 4 }}><span style={keyStyle}>K</span> — Навыки • <span style={keyStyle}>C</span> — Статус • <span style={keyStyle}>N</span> — Чат • <span style={keyStyle}>Esc</span> — закрыть окно.</div>
             <div style={{ color: '#cbbba0', marginTop: 4 }}>Если часть тела на силуэте сверху пожелтела или покраснела — откройте <span style={keyStyle}>I</span> и полечитесь. В безопасных местах кнопка <strong style={{ color: '#e2d7fc' }}>«Отдых»</strong> снимает усталость.</div>
           </div>

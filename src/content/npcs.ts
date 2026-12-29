@@ -190,7 +190,7 @@ export const DIALOGUES: Record<NpcEntity['id'], Record<string, DialogueNode>> = 
     shop_ready: {
       id: 'shop_ready',
       speaker: 'Потерянный король',
-      text: 'Ну что, есть что продать или прикупить? На 1-м этаже ассортимент строго по уровню — не жди чудес с 5-го этажа.',
+      text: 'Ну что, есть что продать или прикупить? В лавке есть всё, что положено искателю твоей глубины — и за честную добычу я плачу без обмана.',
       choices: [
         { id: 'open_shop', text: 'Открыть лавку.', action: 'open_shop', close: true },
         { id: 'ask_spring', text: 'Напомни про Источник жизни.', nextNodeId: 'spring_info' },
@@ -213,12 +213,13 @@ export const DIALOGUES: Record<NpcEntity['id'], Record<string, DialogueNode>> = 
     floor2_transition: {
       id: 'floor2_transition',
       speaker: 'Потерянный король',
-      text: 'Значит, ты действительно завалил Гигантскую крысу! Хорошо выглядишь. Мясо продай сразу — в инвентаре оно испортится, и тогда даже сопротивление болезням не спасёт. Шкуры и когти береги для кузнеца на глубине! Готов закупиться перед 2-м этажом?',
+      text: 'Значит, ты действительно завалил Гигантскую крысу! Хорошо выглядишь. Мясо продай сразу в лавке — в инвентаре оно испортится, и тогда даже сопротивление болезням не спасёт. Шкуры и когти береги для кузнеца на глубине! А ниже я разверну полную лавку с новыми припасами и снаряжением.',
       choices: [
-        { id: 'sell_meat_500', text: 'Продать всё крысиное мясо.', action: 'dwarf_sell_all_meat_500' },
-        { id: 'buy_para_30', text: 'Купить 30 Парализующих стрел (900G).', action: 'dwarf_buy_para_30' },
-        { id: 'buy_gloves', text: 'Купить Перчатки бойца +1 АТК (300G).', action: 'dwarf_buy_gloves' },
-        { id: 'finish_demo', text: 'Спуститься ниже (Итоги 1-го этажа).', action: 'finish_floor1', close: true },
+        { id: 'open_shop', text: 'Открыть лавку.', action: 'open_shop', close: true },
+        { id: 'ask_spring', text: 'Напомни про Источник жизни.', nextNodeId: 'spring_info' },
+        { id: 'ask_boss', text: 'Что ждёт впереди?', nextNodeId: 'boss_info' },
+        { id: 'descend_floor2', text: 'Спуститься ниже (Итоги 1-го этажа).', action: 'finish_floor1', close: true },
+        { id: 'leave', text: 'Уйти.', close: true },
       ],
     },
   },
@@ -227,12 +228,102 @@ export const DIALOGUES: Record<NpcEntity['id'], Record<string, DialogueNode>> = 
     start: {
       id: 'start',
       speaker: 'Айнцхар',
-      text: 'Хорошие рефлексы! Ты искатель приключений, так? Я — святой рыцарь Айнцхар, Искатель Божественного. Прежде чем тратить слова на чужака… ПРОВЕРИМ, достоин ли ты выжить в этом Лабиринте! (Он мгновенно сокращает дистанцию и заносит кулак.)',
+      text: 'Хорошие рефлексы. Ты искатель приключений, так? Я — святой рыцарь Айнцхар, Искатель Божественного. Прежде чем тратить слова и доверять кому-то наследие ордена, я должен знать, что у тебя внутри. Отвечай честно: зачем ты спустился в Лабиринт?',
       choices: [
         {
-          id: 'start_trial',
-          text: 'Встретить удар лицом к лицу! (Решающий ход)',
+          id: 'answer_calm',
+          text: '«Чтобы выжить, стать сильнее и понять, на что я способен.»',
+          nextNodeId: 'philosophy_q1',
+        },
+        {
+          id: 'answer_arrogant',
+          text: '«Этот Лабиринт — лёгкая прогулка. Я здесь, чтобы всех растоптать.»',
+          nextNodeId: 'rejected_arrogant',
+        },
+        {
+          id: 'answer_greedy',
+          text: '«За золотом и реликвиями. Выкладывай, чему можешь научить.»',
+          nextNodeId: 'rejected_greedy',
+        },
+        {
+          id: 'answer_timid',
+          text: '«Я… сам не знаю. Просто стараюсь не попасться монстрам на глаза.»',
+          nextNodeId: 'rejected_timid',
+        },
+      ],
+    },
+    rejected_arrogant: {
+      id: 'rejected_arrogant',
+      speaker: 'Айнцхар',
+      text: 'Спесь ослепляет быстрее клинка в темноте. Такие, как ты, погибают громко и бессмысленно. Мне нечего дать тому, кто считает себя выше самого пути. (Айнцхар холодно отворачивается и растворяется во мраке коридоров.)',
+      choices: [{ id: 'leave', text: '…', action: 'ainshar_reject', close: true }],
+    },
+    rejected_greedy: {
+      id: 'rejected_greedy',
+      speaker: 'Айнцхар',
+      text: 'Наследие ордена — не товар на прилавке и не монета в чужом кошельке. Торгуйся с гномом, искатель, а меня оставь в покое. (Его взгляд становится ледяным, и он уходит в глубину зала.)',
+      choices: [{ id: 'leave', text: '…', action: 'ainshar_reject', close: true }],
+    },
+    rejected_timid: {
+      id: 'rejected_timid',
+      speaker: 'Айнцхар',
+      text: 'Если в тебе нет цели, Лабиринт быстро найдёт её за тебя — и эта цель будет твоей могилой. Ступай. Наследие рыцарей не для дрожащих рук. (Айнцхар молча исчезает в тени.)',
+      choices: [{ id: 'leave', text: '…', action: 'ainshar_reject', close: true }],
+    },
+    philosophy_q1: {
+      id: 'philosophy_q1',
+      speaker: 'Айнцхар',
+      text: 'Ответ честный. Тогда второй вопрос, искатель: что есть истинное оружие?',
+      choices: [
+        {
+          id: 'weapon_will',
+          text: '«Продолжение тела и воли.»',
+          nextNodeId: 'philosophy_q2',
+        },
+        {
+          id: 'weapon_steel',
+          text: '«Хорошая сталь и дорогая броня.»',
+          nextNodeId: 'rejected_shallow',
+        },
+        {
+          id: 'weapon_poison',
+          text: '«Хитрость, яд и удар в спину.»',
+          nextNodeId: 'rejected_dishonor',
+        },
+      ],
+    },
+    rejected_shallow: {
+      id: 'rejected_shallow',
+      speaker: 'Айнцхар',
+      text: 'Сталь тупится и ломается, а доспех трещит под первым же по-настоящему страшным ударом. Тот, кто верит лишь в металл, никогда не поймёт Айрак. (Он качает головой и покидает коридор.)',
+      choices: [{ id: 'leave', text: '…', action: 'ainshar_reject', close: true }],
+    },
+    rejected_dishonor: {
+      id: 'rejected_dishonor',
+      speaker: 'Айнцхар',
+      text: 'Это путь убийцы в подворотне, а не воина. Если я передам технику ордена такому человеку, то опозорю память павших. Прощай. (Айнцхар без единого лишнего слова уходит прочь.)',
+      choices: [{ id: 'leave', text: '…', action: 'ainshar_reject', close: true }],
+    },
+    philosophy_q2: {
+      id: 'philosophy_q2',
+      speaker: 'Айнцхар',
+      text: '(В глазах рыцаря на миг вспыхивает одобрение.) Хорошо сказано. Остался последний вопрос: встретишь ли удар, который невозможно пережить?',
+      choices: [
+        {
+          id: 'stand_firm',
+          text: '«Встречу, не отводя взгляда.»',
           action: 'ainshar_begin_trial',
+          close: true,
+        },
+        {
+          id: 'retreat',
+          text: '«Отступлю ради выживания.»',
+          nextNodeId: 'trial_failed',
+        },
+        {
+          id: 'challenge_master',
+          text: '«Сначала докажи, что сам достоин судить.»',
+          action: 'ainshar_mental_challenge',
           close: true,
         },
       ],

@@ -160,6 +160,7 @@ export interface SkillProgress {
   progress: number; // toward unlock
   mastery: number; // 0..100 once unlocked
   cooldown: number;
+  masterySources?: Record<string, number>; // per-source contribution cap (%)
 }
 
 export interface TitleDef {
@@ -235,6 +236,18 @@ export interface MapLight {
   color: 'torch' | 'spring' | 'boss' | 'village' | 'mural' | 'crimson_altar' | 'arcane' | 'miasma' | 'brazier';
 }
 
+export type TileDecorKind =
+  | 'bones'
+  | 'rubble_small'
+  | 'moss_patch'
+  | 'flowers'
+  | 'barrel'
+  | 'ore_vein'
+  | 'mine_rail'
+  | 'tombstone'
+  | 'candles'
+  | 'cracks';
+
 export interface FloorTile {
   kind: TileKind;
   variant: number;
@@ -250,6 +263,8 @@ export interface FloorTile {
   discovered: boolean;
   trapZone?: number; // 1..4 in secret arrow corridor
   trapTriggered?: boolean;
+  trapDisarmed?: boolean;
+  decor?: TileDecorKind;
   lootSeed?: number;
   containerLooted?: boolean;
   label?: string;
@@ -335,7 +350,8 @@ export interface MonsterTelegraph {
     | 'spear_lunge'
     | 'disarm_sweep'
     | 'crimson_cleave'
-    | 'shield_brace';
+    | 'shield_brace'
+    | 'bow_aim';
   targetX: number;
   targetY: number;
   bounceX?: number;
@@ -761,6 +777,8 @@ export type PlayerCommand =
   | { type: 'EQUIP_ITEM'; slotIndex: number; targetSlot?: EquipmentSlot }
   | { type: 'UNEQUIP_ITEM'; slot: EquipmentSlot }
   | { type: 'DROP_ITEM'; slotIndex: number }
+  | { type: 'DESTROY_ITEM'; slotIndex: number }
+  | { type: 'DISARM_TRAP'; x: number; y: number }
   | { type: 'PICKUP' }
   | { type: 'DIVE_ACTION'; action: 'start' | 'endure' | 'strike' | 'surface' }
   | { type: 'REST' }

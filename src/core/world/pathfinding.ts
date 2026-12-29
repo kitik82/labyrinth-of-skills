@@ -73,7 +73,14 @@ export function findPath(
 }
 
 /** Simple BFS distance check used by the content/map validator. */
-export function isReachable(state: GameState, sx: number, sy: number, gx: number, gy: number): boolean {
+export function isReachable(
+  state: GameState,
+  sx: number,
+  sy: number,
+  gx: number,
+  gy: number,
+  allowClosedDoors = true
+): boolean {
   const visited = new Uint8Array(state.width * state.height);
   const q: number[] = [sy * state.width + sx];
   visited[sy * state.width + sx] = 1;
@@ -90,8 +97,11 @@ export function isReachable(state: GameState, sx: number, sy: number, gx: number
       const nid = ny * state.width + nx;
       if (visited[nid]) continue;
       const t = state.tiles[ny]![nx]!;
+      const isPassableDoor =
+        allowClosedDoors &&
+        (t.kind === 'door_wood' || t.kind === 'door_iron' || t.kind === 'door_shortcut');
       // Allow walking through secret walls/doors in connectivity validation
-      if (t.walkable || t.kind === 'secret_wall' || t.kind === 'door_boss' || t.kind === 'door_shortcut') {
+      if (t.walkable || t.kind === 'secret_wall' || t.kind === 'door_boss' || isPassableDoor) {
         visited[nid] = 1;
         q.push(nid);
       }
