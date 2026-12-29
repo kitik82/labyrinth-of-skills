@@ -3,9 +3,17 @@
 Документ для любого ИИ-ассистента на любом компьютере: прочитав его вместе с `AGENTS.md`, можно продолжать работу без дополнительных объяснений от пользователя.
 
 ## 1. Статус
-Актуальная `main` включает всё перечисленное ниже (последний проверенный коммит на GitHub: `95776a87d0c7c11ad71cebebf2092b8491ee7066`, плюс документационные коммиты после него).
+Актуальная `main` включает всё перечисленное ниже (последний проверенный коммит на GitHub: `03f0404722dcdced7df0d09a4e7fa45a2d240caa`, плюс этот документационный коммит).
 
-Проверки: `typecheck` — 0 ошибок; `validate` — 36 предметов, 23 навыка, 8 монстров, 12 ориентиров, 9 дверей, 8 крыльев, 31 спавн; `test` — **30/30**; `build` — успешно. GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ (деплой автоматический через `.github/workflows/deploy-pages.yml`).
+Проверки: `typecheck` — 0 ошибок; `validate` — 36 предметов, 23 навыка, 8 монстров, 12 ориентиров, 9 дверей, 8 крыльев, 31 спавн; `test` — **32/32**; `build` — успешно (`dist/assets/index-DzNUGp3l.js`, 624.31 kB). GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ — автодеплой `52540177266` / `52540288009` завершился `success` с прокинутой переменной `VITE_API_URL`.
+
+**Живой Cloudflare-бэкенд (Вариант В — только облако):**
+- URL: `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev` (поддомен `labyrinth-of-skills`, `accountId`: `5c7dce8b0976911fb5e593773b7efa12`).
+- Worker: `labyrinth-of-skills-api` (`compatibility_date: 2026-12-29`, `observability.logs` + `observability.traces` включены).
+- D1: `labyrinth-of-skills-db` (`aa7cd19c-490d-4883-b8de-b09eda14dfa3`, `eeur`, таблицы `leaderboard`, `rate_limits`; проверен live smoke-тестами, очищен до `0` строк).
+- Durable Object (SQLite): `ChatRoomDO` (`CHAT_ROOM`, WebSocket Hibernation API, хранит до 200 сообщений, антиспам 5 msg / 10s).
+- CORS: `https://kitik82.github.io`, `http://localhost:5173`, `http://127.0.0.1:5173`; `MAX_ALLOWED_FLOOR=2`.
+- GitHub Actions repo variable: `VITE_API_URL` = `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev`.
 
 ## 2. Что сделано (хронологически важное)
 **База:** 1-й этаж `112×86`: деревня, внешние коридоры и лавка гнома, восточные кладовые + секретный коридор стрел, длинный коридор + Источник жизни (+Айнцхар в «Настоящей»), сырые норы, крылья A/B, зал босса и лестница вниз. Режимы «Обычная»/«Настоящая». Permadeath, Save&Quit, «Хроники».
@@ -24,20 +32,27 @@
 
 **UI/UX:** главное меню на иллюстрации `title_bg.jpg`; чат без «пустоты»; убраны счётчики навыков; журнал новыми сверху; памятка «Как играть»; авто-шаг A\*; предпросмотр пути/линии выстрела; карточка врага; сравнение экипировки; сердцебиение при низком HP; эффекты блока/толчка/оглушения.
 
-**Лидерборд:** `src/core/narrative/leaderboard.ts` + `LeaderboardModal`/`EndRunLeaderboardSection` в `src/ui/Modals.tsx` + кнопки в меню/HUD (`[L]`). Правила — в `AGENTS.md` §2.8. Хранится локально.
+**Лидерборд и баланс 1-го этажа:**
+- `src/core/narrative/leaderboard.ts` + `LeaderboardModal`/`EndRunLeaderboardSection` в `src/ui/Modals.tsx` + кнопки в меню/HUD (`[L]`). Правила — в `AGENTS.md` §2.8.
+- Баланс босса и полировка (`1b5d50e`): окно `off_balance` повышено с `1` до `2` ходов (не съедается `tickStatuses`; контратака по боссу снимает `off_balance`, кроме паралича), запрещён телеграф+удар за один ход, добавлен `blockScale` (снижение травм/боли/кровотечения в блоке щитом), бегство `boss_add_*` при смерти босса, яд на оружии работает и на стрелах, границы `SHOVE` (сейф-зоны/арена босса), прозрачность открытых `door_wood`/`door_iron`, русские статусы на hover-карточке врага, индикаторы баффов в `HudPanels.tsx`, `lastDeathPos` в `schemas.ts`. После правок `npm run sim` на «Настоящей» сложности: `tower_shield` `1/30 → 30/30` (AvgTurns 71 → 31), `status_tactician` `17/30 → 30/30`, `oil_bomber` `28/30 → 29/30`, `iyrak_hybrid` `30/30`.
+
+**Онлайн-бэкенд Cloudflare (`9e4c77c`, `03f0404`):**
+- `worker/` (`schema.sql`, `src/index.ts`, `cloudflare.config.ts`, `README.md`) — D1 лидерборд + SQLite Durable Object `ChatRoomDO` (WebSocket Hibernation + HTTP fallback, SHA-256 хеш IP для rate-limit, CORS, структурные логи).
+- `src/core/narrative/onlineApi.ts`, обновлённые `gameStore.ts`, `Modals.tsx` (`LeaderboardModal` со статусом/кнопкой «Обновить», `CommunityModal` с живым WebSocket, переподключением, закрытием сокета при закрытии модалки, выравниванием своих/чужих сообщений) и `deploy-pages.yml` (`VITE_API_URL`). Без `VITE_API_URL` и в офлайне работает локальный fallback.
 
 ## 3. На чём остановились
-Работа ведётся **только над 1-м этажом**. Последний запрос пользователя перед этим — предложить идеи улучшений; все согласованные пункты (кроме подготовки этажей 2–100 и онлайн-бэкенда) реализованы.
+Работа ведётся **только над 1-м этажом**. Баланс 1-го этажа поправлен, облачный бэкенд Cloudflare (лидерборд + живой чат) задеплоен, проверен live-запросами и выкачен на GitHub Pages (`52540177266` / `52540288009`).
 
 ## 4. Следующие шаги (по согласованию с пользователем)
-1. **Онлайн-бэкенд** (например, Supabase или Cloudflare Workers + D1), чтобы лидерборд и чат стали общими для всех игроков. Лидерборд изолирован в `leaderboard.ts` (`loadLeaderboard/saveLeaderboard`), чат — в `Modals.tsx` и `core/narrative/community.ts`. Сайт сейчас статичный (GitHub Pages) — нужен отдельный сервис.
-2. **Настоящие портреты** для 7 комплектов героя (кроме «Путник, мужской») через генерацию изображений: референс — `raw-assets/portrait_hero.png`, направление 3/4 влево; затем положить в `raw-assets/` и подключить в `tools/generate-hero-outfits.ts` (сейчас портреты собираются программно). Аналогично можно перегенерировать спрайты `hero_ranger_female` и `hero_acolyte_male` (сейчас — пересадка головы внутри серии).
+1. **Живая проверка на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`): убедиться, что `[L]` (Лидерборд) и `[N]` (Общий чат) показывают `• Онлайн`, синхронизируются между двумя вкладками/устройствами.
+2. **Настоящие портреты** для 7 комплектов героя (кроме «Путник, мужской») через генерацию изображений: референс — `raw-assets/portrait_hero.png`, направление 3/4 влево; затем положить в `raw-assets/` и подключить в `tools/generate-hero-outfits.ts` (сейчас портреты собираются программно). Аналогично можно перегенерировать спрайты `hero_ranger_female` и `hero_acolyte_male` (сейчас — пересадка головы внутри серии). *(Примечание на 2026-12-29: квота 429 уже не возвращалась, но `gemini-nano-banana-3` отвечал HTTP `503 UNAVAILABLE` — нет свободных мощностей; проверить позже.)*
 3. **Визуальный QA в браузере** по секторам (яркость лайтмапа, декор), проверка широких разрешений.
 4. **Проектирование 2-го этажа** — только после явной команды пользователя и согласования дизайна.
 
 ## 5. Ключевые файлы
 - Типы/схемы: `src/core/types/index.ts`, `src/core/schemas.ts`.
-- Ядро: `src/core/engine/engine.ts` (`dispatch`, бой, SHOVE, двери, записки), `src/core/ai/ratAI.ts` (патруль, телеграфы, босс), `src/core/combat/*` (анатомия, инвентарь, статы, статусы), `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/*`, `src/core/narrative/{chronicles,leaderboard,shop,community}.ts`.
+- Ядро: `src/core/engine/engine.ts` (`dispatch`, бой, SHOVE, двери, записки), `src/core/ai/ratAI.ts` (патруль, телеграфы, босс), `src/core/combat/*` (анатомия, инвентарь, статы, статусы), `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/*`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
+- Бэкенд: `worker/{schema.sql,cloudflare.config.ts,README.md}`, `worker/src/index.ts`.
 - Контент: `src/content/{items,skills,monsters,npcs,difficulty,palette}.ts`, `src/content/floors/floor01.ts`.
 - Рендер: `src/render/{assets,heroSprite,renderer}.ts`. Звук: `src/audio/soundEngine.ts`. Стор: `src/store/gameStore.ts`.
 - UI: `src/ui/{TitleScreen,CharacterCreationModal,HudPanels,Modals,SkillIcon}.tsx`, `src/App.tsx`.

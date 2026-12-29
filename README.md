@@ -1,6 +1,6 @@
 # Лабиринт Навыков
 
-Пошаговая тактическая dark-medieval pixel-art RPG с архитектурой на **100 вручную выверенных этажей**. Сейчас полностью реализован и проходим расширенный **1-й этаж `112×86`** (36 предметов, 23 навыка, 8 типов монстров, 30 unit-тестов).
+Пошаговая тактическая dark-medieval pixel-art RPG с архитектурой на **100 вручную выверенных этажей**. Сейчас полностью реализован и проходим расширенный **1-й этаж `112×86`** (36 предметов, 23 навыка, 8 типов монстров, 32 unit-теста) с общим онлайн-лидербордом и живым чатом на **Cloudflare Workers + D1 + Durable Objects** (с локальным fallback).
 
 **Онлайн-сборка (`main`):** https://kitik82.github.io/labyrinth-of-skills/
 
@@ -46,12 +46,13 @@ npm run dev
 ├── raw-assets/               # Исходные спрайты и портреты
 ├── public/assets/            # Готовые тайлы, спрайты, портреты, ui/title_bg.jpg
 ├── src/
-│   ├── core/                 # Детерминированное ядро (engine, combat, ai, world, narrative: chronicles/leaderboard/shop/community)
+│   ├── core/                 # Детерминированное ядро (engine, combat, ai, world, narrative: chronicles/leaderboard/onlineApi/shop/community)
 │   ├── content/              # Этаж 1, предметы, навыки, монстры, NPC, диалоги
 │   ├── render/               # Ассеты, перекраска героя, Canvas-рендерер
 │   ├── audio/                # Web Audio
-│   ├── store/                # Zustand + IndexedDB
+│   ├── store/                # Zustand + IndexedDB + синхронизация с Cloudflare API
 │   └── ui/                   # Экраны, HUD, модальные окна
+├── worker/                   # Cloudflare Worker + D1 (лидерборд) + SQLite DO (WebSocket-чат)
 ├── tools/                    # Генераторы ассетов, валидатор, симулятор
 └── tests/                    # Vitest
 ```
