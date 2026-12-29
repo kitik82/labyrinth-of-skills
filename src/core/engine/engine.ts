@@ -1342,6 +1342,15 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       }
       break;
     }
+    case 'dwarf_claim_already_killed': {
+      npc.flags.introduced = true;
+      npc.flags.trialAsked = true;
+      p.dwarfInitialReturned = true;
+      const bestHide = findHighestQualityHide(p);
+      const nextNode = bestHide >= 75 || p.hasHighQualityHide ? 'return_killed_hq' : 'return_killed_lq';
+      state.activeDialogue = { npcId: 'lost_king_dwarf', nodeId: nextNode };
+      break;
+    }
     case 'dwarf_accept_trial':
       npc.flags.introduced = true;
       npc.flags.trialAsked = true;
@@ -1353,11 +1362,17 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       p.shopMarkup = 0.9;
       p.dwarfGiftedShield = true;
       p.lifeSpringMarked = true;
+      if (p.equipment.offHand) {
+        addItemToInventory(state, p.equipment.offHand.itemId, p.equipment.offHand.count, p.equipment.offHand.quality);
+      }
       p.equipment.offHand = { uid: `it_${state.nextUid++}`, itemId: 'heavy_tower_shield', count: 1 };
       state.shopStock = buildDwarfShopStock(state);
       appendLog(state, 'system', '[ Подарок гнома: Тяжёлый башенный щит (+1 АТК, +5 ЗАЩ)! Источник жизни отмечен на миникарте. ]');
       pushToast(state, '[ БАШЕННЫЙ ЩИТ ПОЛУЧЕН ]', 'gold');
       events.push({ type: 'SFX', sfx: 'skill' });
+      state.activeDialogue = null;
+      state.activeShopNpcId = 'lost_king_dwarf';
+      events.push({ type: 'OPEN_SHOP' });
       break;
     case 'dwarf_unlock_normal_shop':
       npc.flags.rewarded = true;
@@ -1366,6 +1381,9 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       p.lifeSpringMarked = true;
       state.shopStock = buildDwarfShopStock(state);
       appendLog(state, 'system', '[ Лавка открыта. Источник жизни отмечен на миникарте. ]');
+      state.activeDialogue = null;
+      state.activeShopNpcId = 'lost_king_dwarf';
+      events.push({ type: 'OPEN_SHOP' });
       break;
     case 'dwarf_unlock_fled_shop':
       npc.flags.rewarded = true;
@@ -1374,11 +1392,16 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       p.lifeSpringMarked = true;
       state.shopStock = buildDwarfShopStock(state);
       appendLog(state, 'system', '[ Лавка открыта (наценка +25% за бегство). Источник жизни отмечен на миникарте. ]');
+      state.activeDialogue = null;
+      state.activeShopNpcId = 'lost_king_dwarf';
+      events.push({ type: 'OPEN_SHOP' });
       break;
     case 'open_shop':
       state.activeDialogue = null;
       state.activeShopNpcId = 'lost_king_dwarf';
-      state.shopStock = buildDwarfShopStock(state);
+      if (state.shopStock.length === 0) {
+        state.shopStock = buildDwarfShopStock(state);
+      }
       events.push({ type: 'OPEN_SHOP' });
       break;
     case 'dwarf_sell_all_meat_500': {
@@ -1608,6 +1631,7 @@ export function getDialogueNodeFiltered(state: GameState) {
   const choices = node.choices.filter((c) => {
     if (c.requiresDifficulty && c.requiresDifficulty !== state.difficulty) return false;
     if (c.requiresFlag === 'levinenofClueKnown' && !state.player.levinenofClueKnown) return false;
+    if (c.requiresFlag === 'hasRatKill' && state.player.telemetry.ratKills < 1) return false;
     if (c.requiresNotFlag === 'sparDone' && npc.flags.sparDone) return false;
     if (c.requiresNotFlag === 'toldLevinenof' && npc.flags.toldLevinenof) return false;
     return true;

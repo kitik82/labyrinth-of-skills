@@ -80,6 +80,12 @@ export const DIALOGUES: Record<NpcEntity['id'], Record<string, DialogueNode>> = 
       speaker: 'Потерянный король',
       text: 'Хм, уже добрался? Я — здешний торговец. Но я не собираюсь показывать свои товары зелёному новичку, который сбежит от первой же крысы. Выйди в коридоры и вернись живым — тогда поговорим.',
       choices: [
+        {
+          id: 'already_killed_rat',
+          text: 'Я уже убил крысу. (Показать добычу)',
+          action: 'dwarf_claim_already_killed',
+          requiresFlag: 'hasRatKill',
+        },
         { id: 'ok_trial', text: 'Хорошо. Я вернусь.', action: 'dwarf_accept_trial', close: true },
         { id: 'why_refuse', text: 'Почему ты ничего не продаёшь?', nextNodeId: 'why' },
       ],
@@ -88,7 +94,15 @@ export const DIALOGUES: Record<NpcEntity['id'], Record<string, DialogueNode>> = 
       id: 'why',
       speaker: 'Потерянный король',
       text: 'Потому что мертвецу всё равно не нужны щиты и луки! Покажи, из какого теста ты сделан. Пройди дальше и возвращайся.',
-      choices: [{ id: 'go', text: 'Понял.', action: 'dwarf_accept_trial', close: true }],
+      choices: [
+        {
+          id: 'already_killed_rat',
+          text: 'Я уже убил крысу. (Показать добычу)',
+          action: 'dwarf_claim_already_killed',
+          requiresFlag: 'hasRatKill',
+        },
+        { id: 'go', text: 'Понял.', action: 'dwarf_accept_trial', close: true },
+      ],
     },
     return_killed_hq: {
       id: 'return_killed_hq',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createNewGame, dispatch, fireBowSpecificArrow } from '../src/core/engine/engine.ts';
+import { createNewGame, dispatch, fireBowSpecificArrow, getDialogueNodeFiltered } from '../src/core/engine/engine.ts';
 import { addItemToInventory } from '../src/core/combat/inventory.ts';
 import { computeDerivedStats, isSkillUnlocked } from '../src/core/combat/stats.ts';
 import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/combat/anatomy.ts';
@@ -258,6 +258,8 @@ describe('Core Engine & Locked Design Rules', () => {
     dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'open_shop_fled' });
     expect(s.player.shopUnlocked).toBe(true);
     expect(s.player.shopMarkup).toBe(1.25);
+    expect(s.activeDialogue).toBeNull();
+    expect(s.activeShopNpcId).toBe('lost_king_dwarf');
   });
 
   it('blocks stepping onto Floor 2 stairs until Giant Rat Boss is defeated', () => {
@@ -410,5 +412,64 @@ describe('Core Engine & Locked Design Rules', () => {
     expect(bigDmg).toBeGreaterThan(0);
     expect(armDmg).toBeGreaterThan(0);
     expect(armDmg).toBeLessThan(bigDmg);
+  });
+
+  it('Dwarf recognizes pre-trial rat kill with HQ hide, gifts Tower Shield, and opens shop immediately', () => {
+    const s = createNewGame('true', 35, 1);
+    const dwarf = s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
+    expect(dwarf.flags.trialAsked).toBeFalsy();
+
+    // Kill a rat and acquire a high-quality hide before ever speaking to the Dwarf
+    s.player.telemetry.ratKills = 1;
+    addItemToInventory(s, 'big_rat_hide', 1, 82);
+
+    s.player.x = dwarf.x - 1;
+    s.player.y = dwarf.y;
+    dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
+    expect(s.activeDialogue?.nodeId).toBe('start_trial');
+    expect(getDialogueNodeFiltered(s)?.node.choices.some((c) => c.id === 'already_killed_rat')).toBe(true);
+
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'already_killed_rat' });
+    expect(s.activeDialogue?.nodeId).toBe('return_killed_hq');
+
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'accept_gift' });
+    expect(s.player.equipment.offHand?.itemId).toBe('heavy_tower_shield');
+    expect(s.player.shopUnlocked).toBe(true);
+    expect(s.activeDialogue).toBeNull();
+    expect(s.activeShopNpcId).toBe('lost_king_dwarf');
+  });
+
+  it('Dwarf hides already_killed_rat when no kill, routes LQ kill to return_killed_lq, and opens shop immediately on both unlock and shop_ready', () => {
+    const s = createNewGame('true', 36, 1);
+    const dwarf = s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
+    s.player.x = dwarf.x - 1;
+    s.player.y = dwarf.y;
+
+    // Without rat kills, already_killed_rat must NOT appear
+    dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
+    expect(s.activeDialogue?.nodeId).toBe('start_trial');
+    expect(getDialogueNodeFiltered(s)?.node.choices.some((c) => c.id === 'already_killed_rat')).toBe(false);
+    dispatch(s, { type: 'CLOSE_DIALOGUE' });
+
+    // With rat kill and no HQ hide, routes to return_killed_lq and opens shop immediately
+    s.player.telemetry.ratKills = 1;
+    dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
+    expect(getDialogueNodeFiltered(s)?.node.choices.some((c) => c.id === 'already_killed_rat')).toBe(true);
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'already_killed_rat' });
+    expect(s.activeDialogue?.nodeId).toBe('return_killed_lq');
+
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'open_shop_lq' });
+    expect(s.player.shopUnlocked).toBe(true);
+    expect(s.activeDialogue).toBeNull();
+    expect(s.activeShopNpcId).toBe('lost_king_dwarf');
+
+    // Close shop, re-interact -> shop_ready -> open_shop opens shop immediately in one click
+    dispatch(s, { type: 'CLOSE_SHOP' });
+    expect(s.activeShopNpcId).toBeNull();
+    dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
+    expect(s.activeDialogue?.nodeId).toBe('shop_ready');
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'open_shop' });
+    expect(s.activeDialogue).toBeNull();
+    expect(s.activeShopNpcId).toBe('lost_king_dwarf');
   });
 });

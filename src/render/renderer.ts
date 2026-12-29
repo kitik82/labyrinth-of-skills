@@ -73,7 +73,7 @@ interface LungeAnim {
 type WeaponVisualKind = 'sword' | 'dagger' | 'spear' | 'bow' | 'staff';
 
 interface WeaponAnim {
-  kind: 'slash' | 'stab' | 'thrust' | 'shoot' | 'cast' | 'swap' | 'melee_pending';
+  kind: 'slash' | 'stab' | 'thrust' | 'shoot' | 'cast' | 'swap' | 'melee_pending' | 'punch' | 'kick';
   dirX: number;
   dirY: number;
   elapsed: number;
@@ -275,7 +275,7 @@ export class GameRenderer {
           const dx = Math.sign(rawDx);
           const dy = Math.sign(rawDy);
           if (dx !== 0 || dy !== 0) {
-            this.lunges.set('player', { dx, dy, life: 0.18, maxLife: 0.18 });
+            this.lunges.set('player', { dx, dy, life: 0.2, maxLife: 0.2 });
           }
           this.comboToggle = !this.comboToggle;
           this.weaponAnim = {
@@ -622,21 +622,31 @@ export class GameRenderer {
       }
     }
 
-    // Resolve melee_pending into the exact equipped weapon animation
+    // Resolve melee_pending into the exact equipped weapon or unarmed animation
     if (this.weaponAnim && this.weaponAnim.kind === 'melee_pending') {
-      const vKind = curWeaponId ? resolveWeaponVisual(curWeaponId) : 'sword';
-      if (vKind === 'dagger') {
-        this.weaponAnim.kind = 'stab';
-        this.weaponAnim.duration = 0.19;
-      } else if (vKind === 'spear') {
-        this.weaponAnim.kind = 'thrust';
-        this.weaponAnim.duration = 0.24;
-      } else if (vKind === 'staff') {
-        this.weaponAnim.kind = 'cast';
-        this.weaponAnim.duration = 0.26;
+      if (!curWeaponId) {
+        if (this.weaponAnim.comboFlip) {
+          this.weaponAnim.kind = 'punch';
+          this.weaponAnim.duration = 0.25;
+        } else {
+          this.weaponAnim.kind = 'kick';
+          this.weaponAnim.duration = 0.28;
+        }
       } else {
-        this.weaponAnim.kind = 'slash';
-        this.weaponAnim.duration = 0.26;
+        const vKind = resolveWeaponVisual(curWeaponId);
+        if (vKind === 'dagger') {
+          this.weaponAnim.kind = 'stab';
+          this.weaponAnim.duration = 0.19;
+        } else if (vKind === 'spear') {
+          this.weaponAnim.kind = 'thrust';
+          this.weaponAnim.duration = 0.24;
+        } else if (vKind === 'staff') {
+          this.weaponAnim.kind = 'cast';
+          this.weaponAnim.duration = 0.26;
+        } else {
+          this.weaponAnim.kind = 'slash';
+          this.weaponAnim.duration = 0.26;
+        }
       }
     }
 
@@ -1541,12 +1551,59 @@ export class GameRenderer {
 
     const spriteTop = py + step - 48 * s - hopPx - idleBob;
     const strideTilt = walking ? this.stepParity * pVis.hop * 0.055 : 0;
+    const active = getActiveWeapon(state.player);
+
+    // Dynamic body lean/shift during unarmed punch & kick animations
+    let unarmedBodyTilt = 0;
+    let unarmedShiftX = 0;
+    let unarmedShiftY = 0;
+    if (!active && this.weaponAnim && (this.weaponAnim.kind === 'punch' || this.weaponAnim.kind === 'kick')) {
+      const anim = this.weaponAnim;
+      const t = Math.min(1, anim.elapsed / Math.max(0.01, anim.duration));
+      if (anim.kind === 'punch') {
+        if (t < 0.22) {
+          const p = easeOutCubic(t / 0.22);
+          unarmedBodyTilt = -0.12 * p;
+          unarmedShiftX = -1.5 * p * s;
+          unarmedShiftY = 0;
+        } else if (t < 0.56) {
+          const p = easeOutCubic((t - 0.22) / 0.34);
+          unarmedBodyTilt = -0.12 + 0.3 * p;
+          unarmedShiftX = (-1.5 + 4.0 * p) * s;
+          unarmedShiftY = Math.sin(p * Math.PI) * 1.0 * s;
+        } else {
+          const p = easeInOutQuad((t - 0.56) / 0.44);
+          unarmedBodyTilt = 0.18 * (1 - p);
+          unarmedShiftX = 2.5 * (1 - p) * s;
+          unarmedShiftY = 0;
+        }
+      } else {
+        if (t < 0.24) {
+          const p = easeOutCubic(t / 0.24);
+          unarmedBodyTilt = -0.16 * p;
+          unarmedShiftX = -1.0 * p * s;
+          unarmedShiftY = -1.5 * p * s;
+        } else if (t < 0.58) {
+          const p = easeOutCubic((t - 0.24) / 0.34);
+          unarmedBodyTilt = -0.16 - 0.1 * p;
+          unarmedShiftX = (-1.0 + 3.0 * p) * s;
+          unarmedShiftY = (-1.5 - 0.8 * Math.sin(p * Math.PI)) * s;
+        } else {
+          const p = easeInOutQuad((t - 0.58) / 0.42);
+          unarmedBodyTilt = -0.26 * (1 - p);
+          unarmedShiftX = 2.0 * (1 - p) * s;
+          unarmedShiftY = -1.5 * (1 - p) * s;
+        }
+      }
+    }
 
     ctx.save();
     // Pivot around hero feet, apply gentle stride tilt and horizontal facing mirror
     ctx.translate(px + 16 * s, spriteTop + 46 * s);
     ctx.rotate(strideTilt);
     ctx.scale(this.heroFacingDir, 1);
+    ctx.translate(unarmedShiftX, unarmedShiftY);
+    ctx.rotate(unarmedBodyTilt);
     ctx.translate(0, -46 * s);
     ctx.imageSmoothingEnabled = false;
 
@@ -1559,7 +1616,6 @@ export class GameRenderer {
     }
 
     // Active weapon anchored to front hand (pixel 25, 27.5 in 32x48 hero_body -> local 9, 27.5)
-    const active = getActiveWeapon(state.player);
     if (active) {
       const vKind = resolveWeaponVisual(active.itemId);
       const spec = WEAPON_SPECS[vKind];
@@ -1776,6 +1832,164 @@ export class GameRenderer {
         ctx.fillRect(handX - 2 * s, handY - 2 * s, 4 * s, 4 * s);
         ctx.fillStyle = fistColor;
         ctx.fillRect(handX - 1 * s, handY - 1 * s, 2 * s, 2 * s);
+      }
+    } else if (this.weaponAnim && (this.weaponAnim.kind === 'punch' || this.weaponAnim.kind === 'kick')) {
+      const anim = this.weaponAnim;
+      const t = Math.min(1, anim.elapsed / Math.max(0.01, anim.duration));
+      const localDirX = anim.dirX * this.heroFacingDir;
+      const localDirY = anim.dirY;
+      const aimAng = Math.atan2(localDirY, Math.abs(localDirX) < 0.01 && Math.abs(localDirY) < 0.01 ? 1 : localDirX);
+      const burstColor = anim.crit ? '#fff2b2' : '#f5cc53';
+
+      if (anim.kind === 'punch') {
+        let reach = 0;
+        if (t < 0.22) {
+          reach = 4 - 3.5 * easeOutCubic(t / 0.22);
+        } else if (t < 0.54) {
+          reach = 0.5 + 16.5 * easeOutCubic((t - 0.22) / 0.32);
+        } else {
+          reach = 17 * (1 - easeInOutQuad((t - 0.54) / 0.46));
+        }
+
+        const sleeveColor = state.player.appearance?.cloakColor ?? '#4a3222';
+        const fistColor = state.player.equipment.gloves ? '#6e4a32' : state.player.appearance?.skinTone ?? '#c99672';
+
+        ctx.save();
+        ctx.translate(5 * s, 25 * s);
+        ctx.rotate(aimAng);
+
+        // Motion-blur streaks behind the fist during strike peak
+        if (t >= 0.22 && t <= 0.64) {
+          const streakAlpha = Math.sin(((t - 0.22) / 0.42) * Math.PI) * 0.78;
+          ctx.fillStyle = `rgba(245, 232, 200, ${streakAlpha.toFixed(2)})`;
+          const base = Math.max(0, (reach - 10) * s);
+          ctx.fillRect(base, -3.5 * s, 8 * s, s);
+          ctx.fillRect(base - 2 * s, -0.5 * s, 9.5 * s, s);
+          ctx.fillRect(base + 0.5 * s, 2.5 * s, 6.5 * s, s);
+        }
+
+        // Outlined forearm sleeve
+        if (reach > 1) {
+          const len = reach * s;
+          ctx.fillStyle = '#14121a';
+          ctx.fillRect(0, -2.5 * s, len, 5 * s);
+          ctx.fillStyle = sleeveColor;
+          ctx.fillRect(0, -1.5 * s, len, 3 * s);
+          if (state.player.equipment.wristGuard && reach > 5) {
+            ctx.fillStyle = '#8a7356';
+            ctx.fillRect((reach - 4) * s, -2 * s, 2.5 * s, 4 * s);
+          }
+        }
+
+        // Chunky pixel fist
+        const fx = reach * s - 2 * s;
+        ctx.fillStyle = '#14121a';
+        ctx.fillRect(fx, -2.5 * s, 6 * s, 5 * s);
+        ctx.fillStyle = fistColor;
+        ctx.fillRect(fx + s, -1.5 * s, 4 * s, 3 * s);
+        // Knuckle highlight on front edge
+        ctx.fillStyle = '#fff2d6';
+        ctx.fillRect(fx + 3.5 * s, -1.5 * s, 1.5 * s, 3 * s);
+
+        // Impact shockwave ring + burst sparks
+        if (t >= 0.34 && t <= 0.68) {
+          const imp = (t - 0.34) / 0.34;
+          const ix = (reach + 3) * s;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - imp);
+          ctx.strokeStyle = burstColor;
+          ctx.lineWidth = Math.max(1, (2.2 - imp * 1.2) * s);
+          ctx.beginPath();
+          ctx.arc(ix, 0, (2.5 + imp * 7.5) * s, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = burstColor;
+          const spDist = (4 + imp * 8) * s;
+          ctx.fillRect(ix + spDist * 0.85, -spDist * 0.5, 1.5 * s, 1.5 * s);
+          ctx.fillRect(ix + spDist * 0.85, spDist * 0.4, 1.5 * s, 1.5 * s);
+          ctx.fillRect(ix + spDist, -0.75 * s, 2 * s, 1.5 * s);
+          ctx.fillRect(ix - spDist * 0.3, -spDist * 0.85, 1.5 * s, 1.5 * s);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      } else {
+        // Kick animation pivoted from front hip
+        let sweepOffset = 0;
+        let reach = 0;
+        if (t < 0.24) {
+          const p = easeOutCubic(t / 0.24);
+          sweepOffset = -0.55 * p;
+          reach = 4 * p;
+        } else if (t < 0.56) {
+          const p = easeOutCubic((t - 0.24) / 0.32);
+          sweepOffset = -0.55 + 0.72 * p;
+          reach = 4 + 13.5 * p;
+        } else {
+          const p = easeInOutQuad((t - 0.56) / 0.44);
+          sweepOffset = 0.17 * (1 - p);
+          reach = 17.5 * (1 - p);
+        }
+
+        ctx.save();
+        ctx.translate(3 * s, 35 * s);
+        ctx.rotate(aimAng + sweepOffset * 0.85);
+
+        // Curved wind-arc behind the boot during sweep peak
+        if (t >= 0.26 && t <= 0.64) {
+          const arcAlpha = Math.sin(((t - 0.26) / 0.38) * Math.PI) * 0.72;
+          ctx.save();
+          ctx.strokeStyle = `rgba(245, 224, 178, ${arcAlpha.toFixed(2)})`;
+          ctx.lineWidth = 2.5 * s;
+          ctx.beginPath();
+          ctx.arc(0, 0, 16 * s, -0.85, 0.2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Outlined trouser / shin leg
+        const shinLen = Math.max(0, (reach - 3) * s);
+        if (shinLen > 0) {
+          ctx.fillStyle = '#14121a';
+          ctx.fillRect(0, -2.5 * s, shinLen, 5 * s);
+          ctx.fillStyle = '#2d211b';
+          ctx.fillRect(0, -1.5 * s, shinLen, 3 * s);
+          if (reach > 6) {
+            ctx.fillStyle = '#3b2a1e';
+            ctx.fillRect(Math.max(0, shinLen - 3 * s), -2 * s, 3 * s, 4 * s);
+          }
+        }
+
+        // Chunky pixel medieval leather boot at tip
+        const bx = reach * s - 3 * s;
+        ctx.fillStyle = '#14121a';
+        ctx.fillRect(bx, -2.5 * s, 7 * s, 5 * s);
+        ctx.fillStyle = '#5c412d';
+        ctx.fillRect(bx + s, -1.5 * s, 5 * s, 3 * s);
+        ctx.fillStyle = '#3b2a1e';
+        ctx.fillRect(bx + s, 0.5 * s, 2 * s, 1.5 * s);
+        ctx.fillStyle = '#8a6544';
+        ctx.fillRect(bx + 4 * s, -1.5 * s, 2 * s, 2 * s);
+
+        // Impact burst at boot tip
+        if (t >= 0.36 && t <= 0.68) {
+          const imp = (t - 0.36) / 0.32;
+          const ix = (reach + 3) * s;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - imp);
+          ctx.strokeStyle = burstColor;
+          ctx.lineWidth = Math.max(1, (2.2 - imp * 1.2) * s);
+          ctx.beginPath();
+          ctx.arc(ix, 0, (2.5 + imp * 8.5) * s, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = burstColor;
+          const spDist = (4 + imp * 8.5) * s;
+          ctx.fillRect(ix + spDist * 0.85, -spDist * 0.55, 1.5 * s, 1.5 * s);
+          ctx.fillRect(ix + spDist * 0.85, spDist * 0.45, 1.5 * s, 1.5 * s);
+          ctx.fillRect(ix + spDist, -0.75 * s, 2 * s, 1.5 * s);
+          ctx.restore();
+        }
+
+        ctx.restore();
       }
     }
 
