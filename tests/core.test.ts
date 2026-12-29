@@ -1037,7 +1037,7 @@ describe('Core Engine & Locked Design Rules', () => {
     dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
     expect(s.player.bossScorchTier).toBe('clean');
     expect(s.player.titles).not.toContain('clean_hunter');
-    expect(s.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(true);
+    expect(s.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(false);
     expect(s.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(false);
     const goldBeforeMeat = s.player.gold;
     const dwarf = s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
@@ -1045,7 +1045,7 @@ describe('Core Engine & Locked Design Rules', () => {
     s.player.y = dwarf.y;
     dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
     dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'sell_meat_500' });
-    expect(s.player.gold - goldBeforeMeat).toBe(200);
+    expect(s.player.gold - goldBeforeMeat).toBe(500);
 
     // 2. Attacking boss from outside boss_arena (doorway snipe) also flags bossArenaLeft
     const s2 = createNewGame('true', 96, 1);
@@ -1060,6 +1060,7 @@ describe('Core Engine & Locked Design Rules', () => {
     dispatch(s2, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
     expect(s2.player.bossArenaLeft).toBe(true);
     expect(s2.player.titles).not.toContain('clean_hunter');
+    expect(s2.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(false);
     expect(s2.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(false);
   });
 });

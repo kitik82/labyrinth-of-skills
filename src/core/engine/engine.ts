@@ -381,14 +381,17 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
       appendLog(state, 'system', '[ Квест 1-го этажа выполнен! Босс повержен чисто — полные награды получены! ]');
       pushToast(state, '[ ЧИСТАЯ ПОБЕДА НАД БОССОМ! ]', 'gold');
     } else if (bossRewardTier === 'reduced') {
-      addItemToInventory(state, 'random_stat_potion', 1);
+      if (!fledBossArena) {
+        addItemToInventory(state, 'random_stat_potion', 1);
+      }
       const reason =
         bossTier === 'singed' && fledBossArena
           ? 'шкура опалена, и вы покидали зал во время боя'
           : bossTier === 'singed'
             ? 'его шкура опалена огнём'
             : 'вы покидали зал во время боя';
-      appendLog(state, 'system', `[ Босс повержен, но ${reason}: золото, опыт и зелья урезаны. ]`);
+      const detail = fledBossArena ? 'золото, опыт и зелья статов потеряны/урезаны' : 'золото, опыт и зелья урезаны';
+      appendLog(state, 'system', `[ Босс повержен, но ${reason}: ${detail}. ]`);
       pushToast(state, bossTier === 'singed' ? '[ БОСС ПОВЕРЖЕН (ОПАЛЕНА) ]' : '[ БОСС ПОВЕРЖЕН (ОТСТУПЛЕНИЕ) ]', 'gold');
     } else {
       appendLog(state, 'danger', '[ Босс обуглен дотла: зелья статов не сохранились, золото и опыт резко урезаны. ]');
@@ -1610,15 +1613,12 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       }
       if (soldAny) {
         const tier = p.bossScorchTier ?? 'clean';
-        const fled = Boolean(p.bossArenaLeft);
-        const payout = tier === 'charred' ? 50 : tier === 'singed' || fled ? 200 : 500;
+        const payout = tier === 'charred' ? 50 : tier === 'singed' ? 200 : 500;
         p.gold += payout;
         if (tier === 'charred') {
           appendLog(state, 'npc', 'Потерянный король морщится над чёрной тушей: «Да это же угли, а не мясо! На растопку дам 50G — и хватит.»');
         } else if (tier === 'singed') {
           appendLog(state, 'npc', 'Потерянный король принюхивается: «Края обгорели — за такое плачу только 200G.»');
-        } else if (fled) {
-          appendLog(state, 'npc', 'Потерянный король усмехается: «Ты выбегал из зала, а не стоял до конца — за такое дам только 200G.»');
         }
         appendLog(state, 'system', `[ Вы продали всё крысиное мясо за ${payout}G! ]`);
         events.push({ type: 'SFX', sfx: 'gold' });
