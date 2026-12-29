@@ -1313,8 +1313,38 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       break;
     case 'gatekeeper_rude':
       npc.disposition -= 20;
+      npc.flags.rudePending = true;
       performMentalCheck(state, 50, 'Давление привратника', events);
       break;
+    case 'gatekeeper_beat_player': {
+      if (!npc.flags.beatPlayer) {
+        npc.flags.rudePending = false;
+        npc.flags.introduced = true;
+        npc.flags.beatPlayer = true;
+        npc.disposition -= 50;
+        const dmgDealt = Math.max(0, p.hp - 30);
+        p.hp = Math.min(p.hp, 30);
+        p.pain = Math.max(p.pain, 80);
+        p.anatomy.torso.integrity = Math.min(p.anatomy.torso.integrity, 55);
+        p.anatomy.head.integrity = Math.min(p.anatomy.head.integrity, 65);
+        appendLog(
+          state,
+          'danger',
+          'Сломанный человек молниеносно избивает вас до полусмерти! (HP: 30, Боль: 80%. Снаряжение не выдано.)'
+        );
+        pushToast(state, '[ ВАС ИЗБИЛИ ДО ПОЛУСМЕРТИ ]', 'crimson');
+        events.push({
+          type: 'DAMAGE',
+          entityId: 'player',
+          x: p.x,
+          y: p.y,
+          amount: dmgDealt || 70,
+          crit: true,
+          sfx: 'hit_player',
+        });
+      }
+      break;
+    }
     case 'gatekeeper_neutral':
       npc.disposition += 5;
       break;
@@ -1322,6 +1352,7 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
     case 'gatekeeper_give_gear_plain':
     case 'gatekeeper_give_gear_rude': {
       if (!npc.flags.gaveGear) {
+        npc.flags.rudePending = false;
         npc.flags.gaveGear = true;
         npc.flags.introduced = true;
         p.equipment.armor = { uid: `it_${state.nextUid++}`, itemId: 'worn_cloth_armor', count: 1 };
@@ -1582,7 +1613,10 @@ export function openNpcDialogue(state: GameState, npc: NpcEntity, events: GameEv
   let nodeId = 'start';
 
   if (npc.id === 'broken_man') {
-    nodeId = npc.flags.gaveGear ? 'already_given' : 'start';
+    if (npc.flags.beatPlayer) nodeId = 'after_beaten';
+    else if (npc.flags.gaveGear) nodeId = 'already_given';
+    else if (npc.flags.rudePending) nodeId = 'rude';
+    else nodeId = 'start';
   } else if (npc.id === 'lost_king_dwarf') {
     if (p.bossDefeated && npc.flags.floor2Moved) {
       nodeId = 'floor2_transition';

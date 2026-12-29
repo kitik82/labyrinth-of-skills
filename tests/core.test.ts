@@ -472,4 +472,62 @@ describe('Core Engine & Locked Design Rules', () => {
     expect(s.activeDialogue).toBeNull();
     expect(s.activeShopNpcId).toBe('lost_king_dwarf');
   });
+
+  it('Broken Man rude branch: silent and apologize forgive and grant basic gear without wrist guard', () => {
+    for (const [choiceId, expectedNode, takeId] of [
+      ['rude_silent', 'rude_forgiven', 'take_gear_rude_silent'],
+      ['rude_apologize', 'rude_apologized', 'take_gear_rude_apologize'],
+    ] as const) {
+      const s = createNewGame('true', 37, 1);
+      const bm = s.npcs.find((n) => n.id === 'broken_man')!;
+      s.player.x = bm.x;
+      s.player.y = bm.y + 1;
+      dispatch(s, { type: 'INTERACT', x: bm.x, y: bm.y });
+      dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'rude_ask' });
+      expect(s.activeDialogue?.nodeId).toBe('rude');
+
+      // Closing dialogue on rude glare and re-interacting must return to rude (no Esc reset)
+      dispatch(s, { type: 'CLOSE_DIALOGUE' });
+      dispatch(s, { type: 'INTERACT', x: bm.x, y: bm.y });
+      expect(s.activeDialogue?.nodeId).toBe('rude');
+
+      dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId });
+      expect(s.activeDialogue?.nodeId).toBe(expectedNode);
+
+      dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: takeId });
+      expect(s.player.equipment.mainHand?.itemId).toBe('rusty_sword');
+      expect(s.player.equipment.armor?.itemId).toBe('worn_cloth_armor');
+      expect(s.player.equipment.wristGuard).toBeNull();
+      expect(bm.flags.rudePending).toBe(false);
+    }
+  });
+
+  it('Broken Man rude snap-back beats player to 30 HP / 80% pain and refuses all gear permanently', () => {
+    const s = createNewGame('true', 38, 1);
+    const bm = s.npcs.find((n) => n.id === 'broken_man')!;
+    s.player.x = bm.x;
+    s.player.y = bm.y + 1;
+    dispatch(s, { type: 'INTERACT', x: bm.x, y: bm.y });
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'rude_ask' });
+    expect(s.activeDialogue?.nodeId).toBe('rude');
+
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'rude_snap_back' });
+    expect(s.activeDialogue?.nodeId).toBe('rude_beaten');
+    expect(s.player.hp).toBe(30);
+    expect(s.player.pain).toBe(80);
+    expect(s.player.equipment.mainHand).toBeNull();
+    expect(s.player.equipment.armor).toBeNull();
+    expect(s.player.equipment.wristGuard).toBeNull();
+    expect(bm.flags.beatPlayer).toBe(true);
+    expect(bm.flags.rudePending).toBe(false);
+
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'beaten_leave' });
+    expect(s.activeDialogue).toBeNull();
+
+    // Re-interacting opens after_beaten and still gives no gear
+    dispatch(s, { type: 'INTERACT', x: bm.x, y: bm.y });
+    expect(s.activeDialogue?.nodeId).toBe('after_beaten');
+    expect(s.player.equipment.mainHand).toBeNull();
+    expect(s.player.equipment.armor).toBeNull();
+  });
 });

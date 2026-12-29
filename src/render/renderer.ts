@@ -1100,7 +1100,7 @@ export class GameRenderer {
 
           if (
             npc.id === 'ainshar' ||
-            (npc.id === 'broken_man' && !npc.flags.gaveGear) ||
+            (npc.id === 'broken_man' && !npc.flags.gaveGear && !npc.flags.beatPlayer) ||
             (npc.id === 'lost_king_dwarf' && (!state.player.shopUnlocked || state.player.bossDefeated))
           ) {
             const bob = Math.sin(this.animTime * 4) * 3;
