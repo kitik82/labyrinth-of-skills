@@ -156,6 +156,9 @@ function resolveWeaponAssetKey(itemId: string, vKind: WeaponVisualKind): string 
   if (itemId === 'wand_of_random_spirits') return 'weapon_wand_spirits';
   if (itemId === 'lakiratas_sword' || itemId === 'lakiratas_relic_sword') return 'weapon_lakiratas_sword';
   if (itemId === 'goblin_lord_glaive') return 'weapon_lord_glaive';
+  if (itemId === 'heavy_greatsword') return 'weapon_heavy_greatsword';
+  if (itemId === 'orc_cleaver') return 'weapon_orc_cleaver';
+  if (itemId === 'orc_war_spear') return 'weapon_orc_war_spear';
   return WEAPON_SPECS[vKind].assetKey;
 }
 
@@ -176,6 +179,12 @@ function getFloor2BaseTileKey(sector: GameState['currentSector'], variant: numbe
   }
   if (sector.startsWith('f3_') || sector === 'floor4_stairs') {
     return `basalt_floor_${variant % 4}`;
+  }
+  if (sector === 'f4_balthazar_arena' || sector === 'f4_boss_arena') {
+    return `obsidian_floor_${variant % 2}`;
+  }
+  if (sector.startsWith('f4_') || sector === 'floor5_stairs') {
+    return `ash_floor_${variant % 4}`;
   }
   return null;
 }
@@ -653,6 +662,22 @@ export class GameRenderer {
         p.vx = (Math.random() - 0.5) * 0.18;
         p.vy = -0.5 - Math.random() * 0.42;
         p.life = p.maxLife = 0.65 + Math.random() * 0.55;
+      } else if (t.kind === 'ember_bed' && Math.random() < 0.42) {
+        p.active = true;
+        p.kind = 'ember';
+        p.x = sx + 0.14 + Math.random() * 0.72;
+        p.y = sy + 0.25 + Math.random() * 0.55;
+        p.vx = (Math.random() - 0.5) * 0.22;
+        p.vy = -0.45 - Math.random() * 0.4;
+        p.life = p.maxLife = 0.6 + Math.random() * 0.6;
+      } else if (t.kind === 'choking_ash' && Math.random() < 0.35) {
+        p.active = true;
+        p.kind = 'smoke';
+        p.x = sx + 0.12 + Math.random() * 0.76;
+        p.y = sy + 0.55;
+        p.vx = (Math.random() - 0.5) * 0.24;
+        p.vy = -0.22 - Math.random() * 0.18;
+        p.life = p.maxLife = 1.2 + Math.random() * 0.9;
       } else if (t.kind === 'miasma_tile' && Math.random() < 0.35) {
         p.active = true;
         p.kind = 'poison_wisp';
@@ -870,7 +895,7 @@ export class GameRenderer {
         if (isDungeonWall(t.kind)) {
           const southOpen = !south || !isDungeonWall(south.kind);
           if (southOpen) {
-            const hideSecretWall = state.floor === 3 && t.kind === 'secret_wall' && !t.inspected;
+            const hideSecretWall = (state.floor === 3 || state.floor === 4) && t.kind === 'secret_wall' && !t.inspected;
             const key =
               t.kind === 'wall' || hideSecretWall
                 ? `wall_face_${t.variant % 4}`
@@ -970,6 +995,11 @@ export class GameRenderer {
         else if (t.kind === 'miasma_tile') {
           key = `mine_floor_${t.variant % 4}`;
           propKey = 'miasma_tile';
+        } else if (t.kind === 'choking_ash') {
+          key = `ash_floor_${t.variant % 4}`;
+          propKey = 'choking_ash';
+        } else if (t.kind === 'ember_bed') {
+          key = 'ember_bed';
         } else if (t.kind === 'arcane_rune_floor') {
           key =
             t.sector === 'f2_boss_sanctum' || t.sector === 'lakiratas_altar' || t.sector === 'f2_secret_vault'
@@ -1169,6 +1199,30 @@ export class GameRenderer {
           grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = grad;
           ctx.fillRect(px - step * 0.35, py - step * 0.35, step * 1.7, step * 1.7);
+        } else if (t.kind === 'altar_balthazar') {
+          const gPulse = 0.26 + Math.sin(this.animTime * 3.0 + x * 0.5) * 0.1;
+          const cx = px + step * 0.5;
+          const cy = py + step * 0.48;
+          const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, step * 1.0);
+          grad.addColorStop(0, `rgba(255, 204, 88, ${(gPulse * 1.15).toFixed(3)})`);
+          grad.addColorStop(0.5, `rgba(214, 92, 42, ${(gPulse * 0.5).toFixed(3)})`);
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(px - step * 0.45, py - step * 0.45, step * 1.9, step * 1.9);
+        } else if (t.kind === 'ember_bed') {
+          const ePulse = 0.2 + Math.sin(this.animTime * 4.8 + x * 1.3 + y * 0.9) * 0.1;
+          ctx.fillStyle = `rgba(255, 118, 36, ${ePulse.toFixed(3)})`;
+          ctx.fillRect(px + 2 * this.scale, py + 2 * this.scale, step - 4 * this.scale, step - 4 * this.scale);
+          ctx.fillStyle = `rgba(255, 212, 92, ${(ePulse * 0.7).toFixed(3)})`;
+          ctx.fillRect(px + ((x * 7) % 14 + 5) * this.scale, py + ((y * 9) % 14 + 5) * this.scale, 4 * this.scale, 2 * this.scale);
+        } else if (t.kind === 'choking_ash') {
+          const sPulse = 0.22 + Math.sin(this.animTime * 2.1 + x * 0.8 + y * 1.2) * 0.08;
+          ctx.fillStyle = `rgba(156, 148, 138, ${sPulse.toFixed(3)})`;
+          ctx.fillRect(px, py, step, step);
+          const ashX = px + ((this.animTime * 8 + x * 11 + y * 5) % (step * 0.65));
+          ctx.fillStyle = `rgba(206, 198, 188, ${(sPulse * 0.85).toFixed(3)})`;
+          ctx.fillRect(ashX, py + 8 * this.scale, 7 * this.scale, 2 * this.scale);
+          ctx.fillRect(px + step - (ashX - px) * 0.7 - 5 * this.scale, py + 20 * this.scale, 6 * this.scale, 2 * this.scale);
         } else if (t.kind === 'war_banner' || t.kind === 'dread_totem') {
           const isBanner = t.kind === 'war_banner';
           const pAlpha = 0.28 + Math.sin(this.animTime * 4.2 + x + y) * 0.14;
@@ -1439,6 +1493,99 @@ export class GameRenderer {
         ctx.moveTo(tcx, tcy + cr - 2 * this.scale);
         ctx.lineTo(tcx, tcy + cr + 3 * this.scale);
         ctx.stroke();
+        ctx.restore();
+      } else if (tg.kind === 'orc_wide_cleave' || tg.kind === 'orc_berserk_rend') {
+        const isBerserk = tg.kind === 'orc_berserk_rend';
+        ctx.save();
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const gx = mon.x + dx;
+            const gy = mon.y + dy;
+            if (gx === mon.x && gy === mon.y) continue;
+            const cheb = Math.max(Math.abs(dx), Math.abs(dy));
+            const tDist = Math.abs(gx - tg.targetX) + Math.abs(gy - tg.targetY);
+            const inHit = (gx === tg.targetX && gy === tg.targetY) || (cheb <= 2 && tDist <= 1);
+            if (!inHit) continue;
+            const hx = gx * step + offX;
+            const hy = gy * step + offY;
+            ctx.fillStyle = isBerserk
+              ? `rgba(225, 42, 32, ${(pulse * 0.5).toFixed(2)})`
+              : `rgba(235, 118, 38, ${(pulse * 0.42).toFixed(2)})`;
+            ctx.fillRect(hx + 2, hy + 2, step - 4, step - 4);
+            ctx.strokeStyle = isBerserk ? '#ffce66' : `rgba(255, 168, 72, ${(0.65 + pulse * 0.3).toFixed(2)})`;
+            ctx.lineWidth = gx === tg.targetX && gy === tg.targetY ? 3 : 1.5;
+            ctx.strokeRect(hx + 2, hy + 2, step - 4, step - 4);
+          }
+        }
+        ctx.restore();
+      } else if (tg.kind === 'orc_rush') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 152, 56, ${0.75 + pulse * 0.25})`;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(tcx, tcy);
+        ctx.stroke();
+        const rdx = Math.sign(tg.targetX - mon.x);
+        const rdy = Math.sign(tg.targetY - mon.y);
+        for (let k = 1; k <= 3; k++) {
+          const rx = (mon.x + rdx * k) * step + offX;
+          const ry = (mon.y + rdy * k) * step + offY;
+          ctx.fillStyle = `rgba(235, 110, 38, ${(pulse * 0.38).toFixed(2)})`;
+          ctx.fillRect(rx + 2, ry + 2, step - 4, step - 4);
+          ctx.strokeStyle = `rgba(255, 198, 86, ${(0.55 + pulse * 0.3).toFixed(2)})`;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(rx + 2, ry + 2, step - 4, step - 4);
+        }
+        ctx.restore();
+      } else if (tg.kind === 'orc_impale') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 96, 68, ${0.8 + pulse * 0.2})`;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(tcx, tcy);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(235, 59, 48, ${(pulse * 0.42).toFixed(2)})`;
+        ctx.fillRect(tx + 2, ty + 2, step - 4, step - 4);
+        const midX = (mon.x + Math.sign(tg.targetX - mon.x)) * step + offX;
+        const midY = (mon.y + Math.sign(tg.targetY - mon.y)) * step + offY;
+        ctx.strokeStyle = `rgba(255, 148, 88, ${(0.6 + pulse * 0.3).toFixed(2)})`;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(midX + 4, midY + 4, step - 8, step - 8);
+        ctx.restore();
+      } else if (tg.kind === 'orc_ash_stomp') {
+        ctx.save();
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const hx = (mon.x + dx) * step + offX;
+            const hy = (mon.y + dy) * step + offY;
+            ctx.fillStyle = `rgba(182, 168, 152, ${(pulse * 0.38).toFixed(2)})`;
+            ctx.fillRect(hx + 2, hy + 2, step - 4, step - 4);
+            ctx.strokeStyle = `rgba(255, 180, 92, ${(0.5 + pulse * 0.3).toFixed(2)})`;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(hx + 2, hy + 2, step - 4, step - 4);
+          }
+        }
+        ctx.restore();
+      } else if (tg.kind === 'orc_weapon_lock' || tg.kind === 'orc_pommel_smash') {
+        ctx.save();
+        ctx.fillStyle = `rgba(245, 178, 56, ${pulse * 0.42})`;
+        ctx.fillRect(tx + 2, ty + 2, step - 4, step - 4);
+        ctx.strokeStyle = '#ffd266';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(tx + 3, ty + 3, step - 6, step - 6);
+        ctx.restore();
+      } else if (tg.kind === 'orc_heavy_slash' || tg.kind === 'orc_limb_breaker') {
+        ctx.save();
+        ctx.fillStyle = tg.kind === 'orc_limb_breaker'
+          ? `rgba(235, 92, 42, ${pulse * 0.46})`
+          : `rgba(235, 59, 52, ${pulse * 0.44})`;
+        ctx.fillRect(tx + 2, ty + 2, step - 4, step - 4);
+        ctx.strokeStyle = tg.kind === 'orc_limb_breaker' ? '#ffba52' : '#ff7a6b';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(tx + 2, ty + 2, step - 4, step - 4);
         ctx.restore();
       } else if (tg.kind === 'shield_brace') {
         ctx.save();
@@ -1740,6 +1887,17 @@ export class GameRenderer {
             }
           }
 
+          if (mon.statuses.some((s) => s.id === 'orc_guard' && s.turns > 0)) {
+            const gPulse = 0.6 + Math.sin(this.animTime * 5 + mon.x) * 0.25;
+            ctx.save();
+            ctx.strokeStyle = `rgba(208, 222, 240, ${gPulse.toFixed(2)})`;
+            ctx.lineWidth = Math.max(2, this.scale * 1.1);
+            ctx.beginPath();
+            ctx.ellipse(px + step * 0.5, py + step * 0.86, step * 0.45, step * 0.2, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
           if (!mon.isDummy && !isAmbushShimmer && (mon.hp < mon.maxHp || mon.alerted || mon.isBoss)) {
             const bw = mon.isBoss ? step * 1.6 : step - 4;
             const bx = px + step / 2 - bw / 2;
@@ -1997,6 +2155,14 @@ export class GameRenderer {
       else if (state.currentSector === 'f3_secret_armory') ambient = 'rgb(94, 96, 118)';
       else if (state.currentSector === 'f3_throne_hall') ambient = 'rgb(112, 74, 80)';
       else if (state.currentSector === 'floor4_stairs') ambient = 'rgb(86, 88, 108)';
+      else if (state.currentSector === 'f4_entry_camp' || state.currentSector === 'f4_mid_camp') ambient = 'rgb(126, 108, 92)';
+      else if (state.currentSector === 'f4_ash_gallery' || state.currentSector === 'f4_guard_hall') ambient = 'rgb(100, 94, 92)';
+      else if (state.currentSector === 'f4_ember_hearth') ambient = 'rgb(132, 82, 62)';
+      else if (state.currentSector === 'f4_balthazar_arena') ambient = 'rgb(138, 106, 82)';
+      else if (state.currentSector === 'f4_secret_sanctum') ambient = 'rgb(96, 98, 120)';
+      else if (state.currentSector === 'f4_warlord_gate') ambient = 'rgb(118, 86, 78)';
+      else if (state.currentSector === 'f4_boss_arena') ambient = 'rgb(126, 72, 68)';
+      else if (state.currentSector === 'floor5_stairs') ambient = 'rgb(108, 98, 96)';
 
       lctx.globalCompositeOperation = 'source-over';
       lctx.fillStyle = ambient;
@@ -2061,6 +2227,10 @@ export class GameRenderer {
           drawPool(cx, cy, rad, 'rgba(255, 132, 48, 0.94)', 'rgba(184, 62, 24, 0.44)');
         } else if (l.color === 'banner') {
           drawPool(cx, cy, rad, 'rgba(220, 68, 76, 0.8)', 'rgba(120, 26, 36, 0.36)');
+        } else if (l.color === 'ember') {
+          drawPool(cx, cy, rad, 'rgba(255, 118, 42, 0.92)', 'rgba(168, 52, 22, 0.42)');
+        } else if (l.color === 'balthazar') {
+          drawPool(cx, cy, rad, 'rgba(255, 204, 88, 0.95)', 'rgba(196, 78, 42, 0.46)');
         } else {
           drawPool(cx, cy, rad, 'rgba(235, 162, 74, 0.92)', 'rgba(118, 68, 28, 0.46)');
         }
@@ -2120,6 +2290,8 @@ export class GameRenderer {
       else if (l.color === 'miasma') drawHalo(cx, cy, 2.0 * step, 'rgba(109, 143, 52, 0.13)');
       else if (l.color === 'forge') drawHalo(cx, cy, 2.8 * step, 'rgba(255, 132, 48, 0.2)');
       else if (l.color === 'banner') drawHalo(cx, cy, 1.9 * step, 'rgba(220, 68, 76, 0.14)');
+      else if (l.color === 'ember') drawHalo(cx, cy, 2.3 * step, 'rgba(255, 124, 48, 0.18)');
+      else if (l.color === 'balthazar') drawHalo(cx, cy, 2.9 * step, 'rgba(255, 204, 92, 0.22)');
     }
     for (const win of glowingWindows) {
       drawHalo(win.px, win.py, 1.15 * step, 'rgba(245, 190, 92, 0.12)');

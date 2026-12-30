@@ -67,4 +67,37 @@ export const BLACKSMITH_RECIPES: CraftRecipe[] = [
     goldCost: 200,
     ingredients: [{ itemId: 'chitin_plate', count: 2 }],
   },
+  {
+    id: 'orc_battle_mail',
+    name: 'Кольчуга пепельной стражи',
+    description: 'Плотная кольчуга из пепельно-железных слитков и толстых шкур орков, выдерживающая тяжёлые рубящие удары.',
+    outputItemId: 'orc_battle_mail',
+    outputCount: 1,
+    goldCost: 380,
+    ingredients: [
+      { itemId: 'orc_trophy_hide', count: 3 },
+      { itemId: 'ash_iron_ingot', count: 2 },
+    ],
+  },
+  {
+    id: 'orc_war_spear',
+    name: 'Боевое копьё орков',
+    description: 'Тяжёлое боевое копьё с пробивным пепельно-железным наконечником и укреплённой обмоткой древка.',
+    outputItemId: 'orc_war_spear',
+    outputCount: 1,
+    goldCost: 280,
+    ingredients: [
+      { itemId: 'ash_iron_ingot', count: 2 },
+      { itemId: 'orc_trophy_hide', count: 1 },
+    ],
+  },
+  {
+    id: 'ashen_salve_batch',
+    name: 'Пепельная мазь (×2)',
+    description: 'Две баночки густой охлаждающей мази от ожогов, боли и раскалённой золы.',
+    outputItemId: 'ashen_salve',
+    outputCount: 2,
+    goldCost: 110,
+    ingredients: [{ itemId: 'orc_trophy_hide', count: 1 }],
+  },
 ];

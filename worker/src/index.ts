@@ -378,7 +378,7 @@ export default {
           return jsonResponse({ ok: false, error: 'invalid_json' }, 400, cors);
         }
 
-        const maxAllowedFloor = Math.max(1, Math.min(100, Number(env.MAX_ALLOWED_FLOOR ?? '4') || 4));
+        const maxAllowedFloor = Math.max(1, Math.min(100, Number(env.MAX_ALLOWED_FLOOR ?? '5') || 5));
         const rawFloor = typeof body.maxFloor === 'number' ? Math.floor(body.maxFloor) : NaN;
         if (!Number.isFinite(rawFloor) || rawFloor < 1 || rawFloor > maxAllowedFloor) {
           return jsonResponse({ ok: false, error: 'invalid_floor' }, 400, cors);

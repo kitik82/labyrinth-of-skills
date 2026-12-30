@@ -68,4 +68,6 @@ export const STATUS_LABELS: Record<StatusEffectId, { name: string; color: string
   armor_sunder: { name: 'Расколотая броня', color: '#e07b47' },
   shield_brace: { name: 'Стена щитов', color: '#a8b0bd', good: true },
   rage: { name: 'Ярость', color: '#ff6b52', good: true },
+  orc_guard: { name: 'Железная стойка', color: '#c4cdd9', good: true },
+  ash_choke: { name: 'Пепельная гарь', color: '#9e9589' },
 };

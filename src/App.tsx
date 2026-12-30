@@ -262,7 +262,10 @@ export default function App() {
           stopAutoWalk();
           const sk = game.player.skills[wSkillId];
           const wDef = SKILLS[wSkillId];
-          if ((sk?.cooldown ?? 0) > 0 || (wDef && game.player.mp < wDef.manaCost)) {
+          const wStam = wDef && wDef.staminaCost > 0
+            ? (isSkillUnlocked(game.player, 'sustained_combat') ? Math.max(1, Math.round(wDef.staminaCost * 0.65)) : wDef.staminaCost)
+            : 0;
+          if ((sk?.cooldown ?? 0) > 0 || (wDef && game.player.mp < wDef.manaCost) || (wStam > 0 && game.player.stamina < wStam)) {
             sendCommand({ type: 'USE_WEAPON_SKILL' });
           } else {
             setTargetingMode(
@@ -442,6 +445,48 @@ export default function App() {
                   maxHp: 2,
                   desc: 'Преграждает проход. Разбейте или подожгите.',
                   color: '#f5cc53',
+                });
+              } else if (tile.kind === 'altar_balthazar') {
+                setHoveredProp({
+                  title: 'Алтарь Бальтазара',
+                  desc: 'Алтарь Бога Победы. Нажмите [E], чтобы принять испытание волн.',
+                  color: '#ffd066',
+                });
+              } else if (tile.kind === 'ember_bed') {
+                setHoveredProp({
+                  title: 'Тлеющие угли',
+                  desc: 'Раскалённая земля: наносит ожог. Выгодно отбрасывать сюда врагов!',
+                  color: '#ff9642',
+                });
+              } else if (tile.kind === 'choking_ash') {
+                setHoveredProp({
+                  title: 'Удушливый пепел',
+                  desc: 'Режет обзор, точность и выносливость. Активная [Задержка дыхания] даёт иммунитет.',
+                  color: '#c9bfb2',
+                });
+              } else if (tile.kind === 'brazier_unlit') {
+                setHoveredProp({
+                  title: 'Потухший очаг',
+                  desc: 'Нажмите [E], чтобы зажечь жаровню.',
+                  color: '#f5cc53',
+                });
+              } else if (tile.kind === 'lever_off') {
+                setHoveredProp({
+                  title: 'Рычаг механизма',
+                  desc: 'Нажмите [E], чтобы перевести рычаг и открыть запертую решётку.',
+                  color: '#8cf2e8',
+                });
+              } else if (tile.kind === 'anvil') {
+                setHoveredProp({
+                  title: 'Наковальня',
+                  desc: 'Нажмите [E], чтобы ковать снаряжение (нужен спасённый Кузнец).',
+                  color: '#d4932a',
+                });
+              } else if (tile.kind === 'stele') {
+                setHoveredProp({
+                  title: tile.noteTitle ?? 'Древняя стела',
+                  desc: 'Нажмите [E], чтобы прочитать надпись.',
+                  color: '#d8ccb8',
                 });
               } else {
                 setHoveredProp(null);

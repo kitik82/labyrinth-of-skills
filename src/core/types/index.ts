@@ -29,7 +29,17 @@ export type SectorId =
   | 'f3_slag_forge'
   | 'f3_secret_armory'
   | 'f3_throne_hall'
-  | 'floor4_stairs';
+  | 'floor4_stairs'
+  | 'f4_entry_camp'
+  | 'f4_ash_gallery'
+  | 'f4_guard_hall'
+  | 'f4_ember_hearth'
+  | 'f4_balthazar_arena'
+  | 'f4_secret_sanctum'
+  | 'f4_mid_camp'
+  | 'f4_warlord_gate'
+  | 'f4_boss_arena'
+  | 'floor5_stairs';
 
 export type BodyZone = 'head' | 'torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
 
@@ -47,6 +57,7 @@ export type EquipmentSlot =
   | 'mainHand'
   | 'offHand'
   | 'beltQuick'
+  | 'belt'
   | 'armor'
   | 'wristGuard'
   | 'gloves'
@@ -61,6 +72,7 @@ export type ItemCategory =
   | 'armor'
   | 'wrist'
   | 'gloves'
+  | 'belt'
   | 'ring'
   | 'arrow'
   | 'consumable'
@@ -105,6 +117,9 @@ export interface ItemDef {
   isRawMeat?: boolean;
   grantsSkill?: string;
   grantsWeaponSkill?: string;
+  curesBurn?: boolean;
+  twoHandedBonusAtk?: number;
+  guardBreaker?: boolean;
   tags: string[];
 }
 
@@ -180,7 +195,9 @@ export interface TitleDef {
   npcDispositionBonus: number;
   intBonus: number;
   atkBonus?: number;
+  defBonus?: number;
   hpBonus?: number;
+  accBonus?: number;
   bossDamageBonus?: number;
   masteryGainMult: number;
 }
@@ -243,7 +260,10 @@ export type TileKind =
   | 'iron_grate_floor'
   | 'carpet_crimson'
   | 'war_banner'
-  | 'dread_totem';
+  | 'dread_totem'
+  | 'choking_ash'
+  | 'ember_bed'
+  | 'altar_balthazar';
 
 export type FogState = 0 | 1 | 2; // 0 unexplored, 1 explored, 2 visible
 
@@ -251,7 +271,20 @@ export interface MapLight {
   x: number;
   y: number;
   radius: number;
-  color: 'torch' | 'spring' | 'boss' | 'village' | 'mural' | 'crimson_altar' | 'arcane' | 'miasma' | 'brazier' | 'forge' | 'banner';
+  color:
+    | 'torch'
+    | 'spring'
+    | 'boss'
+    | 'village'
+    | 'mural'
+    | 'crimson_altar'
+    | 'arcane'
+    | 'miasma'
+    | 'brazier'
+    | 'forge'
+    | 'banner'
+    | 'ember'
+    | 'balthazar';
 }
 
 export type TileDecorKind =
@@ -348,7 +381,9 @@ export type StatusEffectId =
   | 'frost_slow'
   | 'armor_sunder'
   | 'shield_brace'
-  | 'rage';
+  | 'rage'
+  | 'orc_guard'
+  | 'ash_choke';
 
 export interface ActiveStatus {
   id: StatusEffectId;
@@ -376,7 +411,16 @@ export interface MonsterTelegraph {
     | 'crusher_slam'
     | 'assassin_ambush'
     | 'lord_execution'
-    | 'lord_warcry';
+    | 'lord_warcry'
+    | 'orc_heavy_slash'
+    | 'orc_impale'
+    | 'orc_limb_breaker'
+    | 'orc_weapon_lock'
+    | 'orc_wide_cleave'
+    | 'orc_ash_stomp'
+    | 'orc_rush'
+    | 'orc_pommel_smash'
+    | 'orc_berserk_rend';
   targetX: number;
   targetY: number;
   bounceX?: number;
@@ -398,7 +442,12 @@ export type MonsterRole =
   | 'hobgoblin_crusher'
   | 'goblin_assassin'
   | 'goblin_mage'
-  | 'goblin_lord';
+  | 'goblin_lord'
+  | 'orc_swordsman'
+  | 'orc_spearman'
+  | 'orc_brawler'
+  | 'orc_elite'
+  | 'orc_warrior_boss';
 
 export interface MonsterDef {
   id: string;
@@ -467,10 +516,24 @@ export interface MonsterEntity {
   stealthed?: boolean;
   stealthRevealed?: boolean;
   summonedPhase2?: boolean;
+  isBalthazarWave?: boolean;
+  guardCooldown?: number;
+  ashStompCooldown?: number;
+  rushCooldown?: number;
+  pommelCooldown?: number;
+  weaponLockCooldown?: number;
+  phase2Triggered?: boolean;
 }
 
 export interface NpcEntity {
-  id: 'broken_man' | 'lost_king_dwarf' | 'ainshar' | 'ancient_stele' | 'captive_blacksmith' | 'lakiratas_altar';
+  id:
+    | 'broken_man'
+    | 'lost_king_dwarf'
+    | 'ainshar'
+    | 'ancient_stele'
+    | 'captive_blacksmith'
+    | 'lakiratas_altar'
+    | 'balthazar_altar';
   name: string;
   title: string;
   x: number;
@@ -487,6 +550,14 @@ export interface FloorProgressState {
   bossArenaLeft: boolean;
   bossScorchTier?: 'clean' | 'singed' | 'charred';
   altarState?: 'idle' | 'fake' | 'awakened' | 'cleared' | 'sealed';
+  balthazarState?: 'idle' | 'wave1' | 'wave2' | 'wave3' | 'cleared' | 'forfeited';
+  balthazarNoPotions?: boolean;
+  balthazarOathPotionsUsed?: boolean;
+  balthazarDiscoveryClaimed?: boolean;
+  balthazarWaveAnnounced?: boolean;
+  secretBraziersLit?: string[];
+  secretStatBonusClaimed?: boolean;
+  mightyStrikeHints?: number;
   blacksmithRescued?: boolean;
   secretPuzzleSolved?: boolean;
   secretPlatesPressed?: string[];

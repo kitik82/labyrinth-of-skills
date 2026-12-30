@@ -48,6 +48,7 @@ const CARDINAL_DIRS: ReadonlyArray<{ dx: number; dy: number }> = [
 
 function isGoblinAlly(m: MonsterEntity): boolean {
   if (!m.alive || m.isDummy || m.isNpcSpar) return false;
+  if (m.role?.startsWith('orc_') || m.defId.startsWith('orc_')) return false;
   return m.defId.startsWith('goblin_') || m.defId.startsWith('hobgoblin_') || (m.role !== undefined && m.role !== 'lakiratas_servant');
 }
 

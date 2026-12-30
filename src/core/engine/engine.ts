@@ -21,6 +21,7 @@ import type {
 import { normalizeAppearance } from '../narrative/chronicles.ts';
 import { pickNextRatTarget } from '../ai/ratAI.ts';
 import { pickNextGoblinTarget } from '../ai/goblinAI.ts';
+import { isOrcRole, pickNextOrcTarget } from '../ai/orcAI.ts';
 import {
   BODY_ZONE_LABELS,
   BODY_ZONES,
@@ -141,6 +142,18 @@ export function enterFloor(state: GameState, floorNumber: number, events: GameEv
   }
   state.shopStock = buildDwarfShopStock(state);
   getOrCreateFloorProgress(state.player, floorNumber);
+  if (floorNumber >= 4 && getOrCreateFloorProgress(state.player, 2).blacksmithRescued) {
+    const smith = state.npcs.find((n) => n.id === 'captive_blacksmith');
+    if (smith) {
+      smith.visible = true;
+      smith.flags.rescued = true;
+      const campPos = floorDef.landmarks.blacksmithCampPos;
+      if (campPos) {
+        smith.x = campPos.x;
+        smith.y = campPos.y;
+      }
+    }
+  }
   recomputeFov(state, state.player.x, state.player.y, getPlayerDerived(state).fovRadius);
 
   const msg = `[ ЭТАЖ ${floorNumber}: ${floorDef.name} ]`;
@@ -199,6 +212,7 @@ export function createNewGame(
         mainHand: null,
         offHand: null,
         beltQuick: null,
+        belt: null,
         armor: null,
         wristGuard: null,
         gloves: null,
@@ -555,6 +569,13 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
   if (def.hpOnKill > 0) {
     p.hp = Math.min(derived.maxHp, p.hp + def.hpOnKill);
   }
+  if (!mon.isDummy && !mon.isNpcSpar && p.equipment.belt?.itemId === 'fighting_spirit_belt') {
+    p.hp = Math.min(derived.maxHp, p.hp + 12);
+    p.mp = Math.min(derived.maxMp, p.mp + 3);
+    p.stamina = Math.min(derived.maxStamina, p.stamina + 10);
+    appendLog(state, 'skill', '[ Пояс боевого духа ] Победа питает тело и дух (+12 HP, +3 MP, +10 СТ).');
+    events.push({ type: 'HEAL', x: p.x, y: p.y, amount: 12, text: '+12 HP' });
+  }
 
   const droppedItems: Array<{ itemId: string; count: number; quality?: number }> = [];
   for (const d of def.drops) {
@@ -692,6 +713,45 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
       pushToast(state, '[ ШАМАН ОБУГЛЕН (МИН. НАГРАДА) ]', 'crimson');
     }
     events.push({ type: 'SFX', sfx: 'levelup' });
+  } else if (mon.isBoss && mon.defId === 'orc_warrior_boss') {
+    const fp4 = getOrCreateFloorProgress(p, 4);
+    fp4.bossDefeated = true;
+    fp4.bossScorchTier = bossTier;
+    if (bossRewardTier === 'clean') {
+      giveItemOrDrop(state, 'random_stat_potion', 1);
+      giveItemOrDrop(state, 'designated_stat_potion', 1);
+      grantTitle(state, 'ash_conqueror', events);
+      appendLog(
+        state,
+        'system',
+        '[ ОРК-ВОИТЕЛЬ ПОВЕРЖЕН! ] Честная дуэль завершена чистой победой! Вы получили Пепельный наруч, титул «Победитель Пепельных Чертогов» и зелья характеристик. Путь на 5-й этаж открыт.'
+      );
+      pushToast(state, '[ ПОБЕДИТЕЛЬ ПЕПЕЛЬНЫХ ЧЕРТОГОВ! ]', 'gold');
+    } else if (bossRewardTier === 'reduced') {
+      if (!fledBossArena) {
+        giveItemOrDrop(state, 'random_stat_potion', 1);
+      }
+      const reason =
+        bossTier === 'singed' && fledBossArena
+          ? 'огонь бомб/масла опалил наруч и вы покинули арену'
+          : bossTier === 'singed'
+            ? 'огонь бомб/масла опалил наруч'
+            : 'вы покинули арену до победы';
+      appendLog(
+        state,
+        'system',
+        `[ ОРК-ВОИТЕЛЬ ПОВЕРЖЕН ] Но ${reason} — награда и опыт снижены (без титула${fledBossArena ? ' и без зелья характеристик' : ''}). Путь на 5-й этаж открыт.`
+      );
+      pushToast(state, '[ ВОИТЕЛЬ ПОВЕРЖЕН (НАГРАДА СНИЖЕНА) ]', 'gold');
+    } else {
+      appendLog(
+        state,
+        'system',
+        '[ ОРК-ВОИТЕЛЬ ПОВЕРЖЕН ] Доспех обуглен взрывами — золото и опыт резко снижены (без титула и зелья). Путь на 5-й этаж открыт.'
+      );
+      pushToast(state, '[ ВОИТЕЛЬ ОБУГЛЕН (МИН. НАГРАДА) ]', 'crimson');
+    }
+    events.push({ type: 'SFX', sfx: 'levelup' });
   } else if (mon.isBoss && mon.defId === 'goblin_lord') {
     const fp3 = getOrCreateFloorProgress(p, 3);
     fp3.bossDefeated = true;
@@ -793,6 +853,267 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
       );
     }
   }
+
+  // Balthazar 3-Wave Victory Gauntlet progression (Floor 4)
+  if (mon.isBalthazarWave) {
+    const fp4 = getOrCreateFloorProgress(p, 4);
+    const remaining = state.monsters.some((m) => m.alive && m.isBalthazarWave);
+    if (!remaining) {
+      if (fp4.balthazarState === 'wave1') {
+        fp4.balthazarState = 'wave2';
+        spawnBalthazarWave(state, 2, events);
+      } else if (fp4.balthazarState === 'wave2') {
+        fp4.balthazarState = 'wave3';
+        spawnBalthazarWave(state, 3, events);
+      } else if (fp4.balthazarState === 'wave3') {
+        fp4.balthazarState = 'cleared';
+        giveItemOrDrop(state, 'fighting_spirit_belt', 1);
+        if (fp4.balthazarNoPotions && !fp4.balthazarOathPotionsUsed) {
+          grantTitle(state, 'balthazar_chosen', events);
+          giveItemOrDrop(state, 'designated_stat_potion', 1);
+          appendLog(
+            state,
+            'system',
+            '[ ИСПЫТАНИЕ БАЛЬТАЗАРА ПРОЙДЕНО БЕЗ ЗЕЛИЙ! ] Бог Победы склоняет голову: получены «Пояс боевого духа», титул «Избранник Бальтазара» и Зелье характеристик!'
+          );
+          pushToast(state, '[ ИЗБРАННИК БАЛЬТАЗАРА! ]', 'gold');
+        } else {
+          appendLog(
+            state,
+            'system',
+            '[ ИСПЫТАНИЕ БАЛЬТАЗАРА ПРОЙДЕНО! ] Все три волны пали! Награда: «Пояс боевого духа» (+3 АТК, +3 ЗАЩ, +12 HP/+3 MP/+10 СТ за победу).'
+          );
+          pushToast(state, '[ ПОЯС БОЕВОГО ДУХА ПОЛУЧЕН! ]', 'gold');
+        }
+        events.push({ type: 'SFX', sfx: 'levelup' });
+      }
+    }
+  }
+}
+
+function getStaminaCost(p: GameState['player'], baseCost: number): number {
+  if (baseCost <= 0) return 0;
+  return isSkillUnlocked(p, 'sustained_combat') ? Math.max(1, Math.round(baseCost * 0.65)) : baseCost;
+}
+
+function breakOrcGuard(
+  state: GameState,
+  mon: MonsterEntity,
+  events: GameEvent[],
+  sourceLabel: string,
+  sunderTurns = 4
+): boolean {
+  const hadGuard = hasStatus(mon.statuses, 'orc_guard') || hasStatus(mon.statuses, 'shield_brace');
+  if (!hadGuard) return false;
+  removeStatus(mon.statuses, 'orc_guard');
+  removeStatus(mon.statuses, 'shield_brace');
+  addOrRefreshStatus(mon.statuses, 'armor_sunder', sunderTurns, 1);
+  addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
+  if (mon.telegraph && !hasStatus(mon.statuses, 'berserk')) {
+    mon.telegraph = null;
+  }
+  appendLog(state, 'skill', `[ ПРОЛОМ СТОЙКИ! ] ${sourceLabel} сбивает защиту ${mon.name} (-4 ЗАЩ на ${sunderTurns} х., потеря баланса)!`);
+  events.push({ type: 'DEFLECT', x: mon.x, y: mon.y, text: 'ПРОЛОМ!', sfx: 'anvil_clang' });
+  return true;
+}
+
+function knockbackMonster(
+  state: GameState,
+  mon: MonsterEntity,
+  dx: number,
+  dy: number,
+  events: GameEvent[],
+  label: string
+): void {
+  if (!mon.alive || (dx === 0 && dy === 0)) return;
+  const nx = mon.x + Math.sign(dx);
+  const ny = mon.y + Math.sign(dy);
+  const nt = getTile(state, nx, ny);
+  if (!nt || !nt.walkable || getMonsterAt(state, nx, ny) || (nx === state.player.x && ny === state.player.y)) {
+    applyDamageToMonster(state, mon, 8, { events, isClean: true, label: `${label} (удар о преграду)` });
+    if (mon.alive) addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
+    return;
+  }
+  mon.x = nx;
+  mon.y = ny;
+  if (nt.kind === 'ember_bed') {
+    breakOrcGuard(state, mon, events, 'Тлеющие угли', 3);
+    applyDamageToMonster(state, mon, 16, { events, isFire: true, fireSource: 'trap', label: 'Тлеющие угли' });
+    if (mon.alive) {
+      addOrRefreshStatus(mon.statuses, 'burn', 5, 1);
+      addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
+      appendLog(state, 'skill', `[ ОЖОГ НА УГЛЯХ! ] ${mon.name} отброшен прямо в раскалённые угли (+16 огня, Ожог 5 х.)!`);
+    }
+  }
+}
+
+function pushPlayerByEnemy(
+  state: GameState,
+  dx: number,
+  dy: number,
+  steps: number,
+  sourceLabel: string,
+  events: GameEvent[]
+): void {
+  const p = state.player;
+  const sdx = Math.sign(dx);
+  const sdy = Math.sign(dy);
+  if (sdx === 0 && sdy === 0) return;
+  let moved = 0;
+  for (let i = 0; i < steps; i++) {
+    const nx = p.x + sdx;
+    const ny = p.y + sdy;
+    const nt = getTile(state, nx, ny);
+    if (!nt || !nt.walkable || getMonsterAt(state, nx, ny) || getNpcAt(state, nx, ny)) {
+      if (moved === 0) return;
+      p.hp = Math.max(0, p.hp - 5);
+      p.pain = Math.min(100, p.pain + 10);
+      appendLog(state, 'danger', `${sourceLabel} отшвыривает вас в стену (-5 HP, боль)!`);
+      if (p.hp <= 0) killPlayer(state, `Разбит о стену (${sourceLabel})`, events);
+      return;
+    }
+    p.x = nx;
+    p.y = ny;
+    moved++;
+    if (nt.kind === 'ember_bed') {
+      const fireMult = p.equipment.wristGuard?.itemId === 'ashen_wrist_guard' ? 0.5 : 1;
+      const dmg = Math.max(1, Math.round(6 * fireMult));
+      p.hp = Math.max(0, p.hp - dmg);
+      addOrRefreshStatus(p.statuses, 'burn', 3, 1);
+      appendLog(state, 'danger', `${sourceLabel} швыряет вас на тлеющие угли! (-${dmg} HP, [Ожог]!)`);
+      if (p.hp <= 0) {
+        killPlayer(state, 'Сгорел на тлеющих углях', events);
+        return;
+      }
+    }
+  }
+}
+
+function applyDisarmToPlayer(state: GameState, turns: number, sourceLabel: string, events: GameEvent[]): void {
+  const p = state.player;
+  if (hasStatus(p.statuses, 'unyielding_will') || hasStatus(p.statuses, 'deflection_ready')) {
+    appendLog(state, 'skill', `[ Стойкий хват ] Вы удерживаете оружие, сорвав захват (${sourceLabel})!`);
+    return;
+  }
+  addOrRefreshStatus(p.statuses, 'disarmed', turns, 1);
+  appendLog(state, 'danger', `[ ОБЕЗОРУЖЕН! ] ${sourceLabel} выбивает ваше оружие на ${turns} х.!`);
+  pushToast(state, `[ ОБЕЗОРУЖЕН (${turns} х.) ]`, 'crimson');
+  events.push({ type: 'SFX', x: p.x, y: p.y, sfx: 'disarm_clang' });
+}
+
+function spawnAshAt(state: GameState, cx: number, cy: number, radius: number): void {
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const t = getTile(state, cx + dx, cy + dy);
+      if (!t || !t.walkable) continue;
+      if (t.kind === 'ash_floor' || t.kind === 'basalt_floor' || t.kind === 'obsidian_floor' || t.kind === 'stone_floor') {
+        t.kind = 'choking_ash';
+      }
+    }
+  }
+}
+
+function igniteBalthazarEmbers(state: GameState, mon: MonsterEntity): void {
+  const arena = getFloorDef(4)?.landmarks.bossArenaRect;
+  if (!arena) return;
+  for (let y = arena.y1; y <= arena.y2; y++) {
+    for (let x = arena.x1; x <= arena.x2; x++) {
+      const t = getTile(state, x, y);
+      if (!t || !t.walkable || t.sector !== 'f4_boss_arena') continue;
+      const nearEdge =
+        (x <= arena.x1 + 2 || x >= arena.x2 - 2 || y <= arena.y1 + 2 || y >= arena.y2 - 2) &&
+        !(x >= arena.x2 - 1 && (y === 17 || y === 18));
+      if (nearEdge && (x + y) % 2 === 0 && (t.kind === 'ash_floor' || t.kind === 'obsidian_floor' || t.kind === 'basalt_floor')) {
+        t.kind = 'ember_bed';
+        if ((x + y) % 4 === 0 && !state.lights.some((l) => l.x === x && l.y === y)) {
+          state.lights.push({ x, y, radius: 3, color: 'ember' });
+        }
+      }
+    }
+  }
+  spawnAshAt(state, mon.x, mon.y, 2);
+}
+
+function spawnBalthazarWave(state: GameState, wave: 1 | 2 | 3, events: GameEvent[]): void {
+  const altarPos = getFloorDef(4)?.landmarks.altarPos ?? { x: 87, y: 69 };
+  const diff = DIFFICULTIES[state.difficulty];
+  const defs =
+    wave === 1
+      ? ['orc_swordsman', 'orc_spearman']
+      : wave === 2
+        ? ['orc_brawler', 'orc_swordsman']
+        : ['orc_elite'];
+  const offsets = [
+    { dx: -4, dy: 0 },
+    { dx: 4, dy: 0 },
+    { dx: 0, dy: -4 },
+    { dx: 0, dy: 4 },
+  ];
+  defs.forEach((defId, idx) => {
+    const def = MONSTERS[defId]!;
+    const off = offsets[idx % offsets.length]!;
+    let sx = altarPos.x + off.dx;
+    let sy = altarPos.y + off.dy;
+    const t = getTile(state, sx, sy);
+    if (!t || !t.walkable || getMonsterAt(state, sx, sy) || (sx === state.player.x && sy === state.player.y)) {
+      let placed = false;
+      for (let r = 1; r <= 3 && !placed; r++) {
+        for (let dy = -r; dy <= r && !placed; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            const cx = altarPos.x + off.dx + dx;
+            const cy = altarPos.y + off.dy + dy;
+            const ct = getTile(state, cx, cy);
+            if (ct?.walkable && !getMonsterAt(state, cx, cy) && !(cx === state.player.x && cy === state.player.y)) {
+              sx = cx;
+              sy = cy;
+              placed = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+    const maxHp = Math.max(1, Math.round(def.maxHp * diff.ratHpMult));
+    state.monsters.push({
+      id: `balthazar_w${wave}_${idx}_${state.nextUid++}`,
+      defId,
+      name: def.name,
+      x: sx,
+      y: sy,
+      homeX: sx,
+      homeY: sy,
+      patrolPoints: [],
+      patrolIndex: 0,
+      hp: maxHp,
+      maxHp,
+      energy: 0,
+      facingX: Math.sign(state.player.x - sx) || -1,
+      facingY: Math.sign(state.player.y - sy),
+      alive: true,
+      alerted: true,
+      inCombat: true,
+      patternRead: 0,
+      turnsFought: 0,
+      hitByFireOrBomb: false,
+      cleanHitsTaken: 0,
+      sloppyHitsTaken: 0,
+      phase: 1,
+      statuses: [],
+      telegraph: null,
+      lastKnownPlayerX: state.player.x,
+      lastKnownPlayerY: state.player.y,
+      spriteKey: def.spriteKey,
+      sector: 'f4_balthazar_arena',
+      isBoss: false,
+      isDummy: false,
+      isNpcSpar: false,
+      role: def.role,
+      isBalthazarWave: true,
+    });
+  });
+  appendLog(state, 'danger', `[ ИСПЫТАНИЕ БАЛЬТАЗАРА — ВОЛНА ${wave}/3! ] Бойцы орков выходят на обсидиан арены!`);
+  pushToast(state, `[ ВОЛНА ${wave}/3! ]`, 'gold');
+  events.push({ type: 'BOSS_PHASE', x: altarPos.x, y: altarPos.y, text: `ВОЛНА ${wave}/3`, sfx: 'boss_roar' });
 }
 
 function applyDamageToMonster(
@@ -805,6 +1126,8 @@ function applyDamageToMonster(
     fireSource?: FireSource;
     isClean?: boolean;
     isCrit?: boolean;
+    breaksGuard?: boolean;
+    extraArmorPierce?: number;
     label?: string;
   }
 ): void {
@@ -815,19 +1138,23 @@ function applyDamageToMonster(
   }
   const activeWep = getActiveWeapon(state.player);
   const armorPierce =
-    !options.isFire && activeWep && !hasStatus(state.player.statuses, 'disarmed')
+    (!options.isFire && activeWep && !hasStatus(state.player.statuses, 'disarmed')
       ? ITEMS[activeWep.itemId]?.armorPierce ?? 0
-      : 0;
+      : 0) + (options.extraArmorPierce ?? 0);
   const effectiveDef = Math.max(
     0,
     def.defense +
-      (hasStatus(mon.statuses, 'shield_brace') ? 4 : 0) -
-      (hasStatus(mon.statuses, 'armor_sunder') ? 3 : 0) -
+      (hasStatus(mon.statuses, 'shield_brace') ? 4 : 0) +
+      (hasStatus(mon.statuses, 'orc_guard') ? 8 : 0) -
+      (hasStatus(mon.statuses, 'armor_sunder') ? 4 : 0) -
       armorPierce
   );
   if (options.isFire && mon.bombWardActive && options.fireSource === 'bomb') {
     dmg = Math.max(1, Math.round(dmg * 0.5));
     appendLog(state, 'danger', `${mon.name}: магический барьер поглощает половину урона бомбы!`);
+  }
+  if (!options.isFire && !options.breaksGuard && hasStatus(mon.statuses, 'orc_guard')) {
+    dmg = Math.max(1, Math.round(dmg * 0.5));
   }
   dmg = Math.max(1, dmg - (options.isFire ? 0 : effectiveDef));
   const bossDmgBonus = getTitleBossDamageBonus(state.player);
@@ -856,11 +1183,13 @@ function applyDamageToMonster(
         appendLog(
           state,
           'danger',
-          state.floor === 3
-            ? 'Пламя опалило доспех Повелителя гоблинов — награда и ценность трофеев падают!'
-            : state.floor === 2
-              ? 'Пламя опалило оберег Шамана — награда и ценность трофеев падают!'
-              : 'Пламя опалило шкуру Гигантской крысы — награда и ценность трофеев падают!'
+          state.floor === 4
+            ? 'Пламя опалило наруч Орка-Воителя — награда и ценность трофеев падают!'
+            : state.floor === 3
+              ? 'Пламя опалило доспех Повелителя гоблинов — награда и ценность трофеев падают!'
+              : state.floor === 2
+                ? 'Пламя опалило оберег Шамана — награда и ценность трофеев падают!'
+                : 'Пламя опалило шкуру Гигантской крысы — награда и ценность трофеев падают!'
         );
       }
     } else if (options.fireSource === 'staff') {
@@ -887,11 +1216,13 @@ function applyDamageToMonster(
       appendLog(
         state,
         'danger',
-        state.floor === 3
-          ? 'Вы атакуете Повелителя гоблинов из-за порога тронного зала — полная награда за бой потеряна!'
-          : state.floor === 2
-            ? 'Вы атакуете Гоблина с посохом из-за порога святилища — полная награда за бой потеряна!'
-            : 'Вы атакуете Гигантскую крысу из-за порога зала — полная награда за бой потеряна!'
+        state.floor === 4
+          ? 'Вы атакуете Орка-Воителя из-за порога арены — полная награда за бой потеряна!'
+          : state.floor === 3
+            ? 'Вы атакуете Повелителя гоблинов из-за порога тронного зала — полная награда за бой потеряна!'
+            : state.floor === 2
+              ? 'Вы атакуете Гоблина с посохом из-за порога святилища — полная награда за бой потеряна!'
+              : 'Вы атакуете Гигантскую крысу из-за порога зала — полная награда за бой потеряна!'
       );
     }
   }
@@ -986,7 +1317,13 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
     tg.kind === 'crimson_cleave' ||
     tg.kind === 'disarm_sweep' ||
     tg.kind === 'lord_execution' ||
-    tg.kind === 'crusher_slam';
+    tg.kind === 'crusher_slam' ||
+    tg.kind === 'orc_heavy_slash' ||
+    tg.kind === 'orc_impale' ||
+    tg.kind === 'orc_limb_breaker' ||
+    tg.kind === 'orc_wide_cleave' ||
+    tg.kind === 'orc_berserk_rend' ||
+    tg.kind === 'orc_rush';
 
   // Active Block stance!
   let blockScale = 1.0;
@@ -1001,6 +1338,7 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
     }
     if (isHeavyCrimson) {
       reduction = Math.min(0.45, reduction);
+      p.stamina = Math.max(0, p.stamina - 6);
     }
     blockScale = isHeavyCrimson ? 0.65 : isTowerShield ? 0.32 : hasShield ? 0.48 : 0.65;
     const isLethalThreat = incoming >= p.hp && !tg.nonLethal;
@@ -1072,17 +1410,17 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
 
   p.hp = Math.max(0, p.hp - dmg);
   const zone: BodyZone = tg.targetZone ?? rngPick(state.rngState, BODY_ZONES);
-  const rawLoss = dmg > 0 ? Math.min(34, Math.round(dmg * (mon.isBoss ? 1.8 : 1.4))) : 0;
+  const rawLoss = dmg > 0 ? Math.min(34, Math.round(dmg * (mon.isBoss ? 1.8 : 1.4) * (tg.kind === 'orc_limb_breaker' ? 1.6 : 1))) : 0;
   const loss = dmg > 0 ? Math.max(1, Math.round(rawLoss * blockScale)) : 0;
   const bleedTurns =
-    !wasBlocked && (mon.isBoss || tg.kind === 'assassin_ambush') && dmg >= 8
+    !wasBlocked && (mon.isBoss || tg.kind === 'assassin_ambush' || tg.kind === 'orc_impale') && dmg >= 8
       ? 4
       : !wasBlocked && dmg >= 6 && rngChance(state.rngState, 0.3)
         ? 3
         : wasBlocked && mon.isBoss && dmg >= 8 && rngChance(state.rngState, 0.25)
           ? 2
           : 0;
-  const rawPainAdd = dmg > 0 ? Math.max(1, Math.min(24, Math.round(dmg * 1.1 * blockScale))) : 0;
+  const rawPainAdd = dmg > 0 ? Math.max(1, Math.min(28, Math.round(dmg * 1.1 * blockScale * (tg.kind === 'orc_limb_breaker' ? 1.25 : 1)))) : 0;
   const painAdd = hasStatus(p.statuses, 'rage') ? Math.round(rawPainAdd * 1.35) : rawPainAdd;
 
   if (loss > 0) {
@@ -1422,21 +1760,21 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
           if (pr.kind === 'arrow_poison' && mon.alive) {
             if (rngChance(state.rngState, 0.72)) {
               addOrRefreshStatus(mon.statuses, 'poison', 8, 1);
-              appendLog(state, 'combat', `${mon.name} отравлена ядом!`);
+              appendLog(state, 'combat', `${mon.name}: отравление ядом!`);
             }
           }
           if (pr.kind === 'arrow_paralysis' && mon.alive) {
             if (mon.defId === 'lakiratas_servant_awakened') {
               appendLog(state, 'danger', 'Багровая аура Лакиратаса отторгает паралич!');
             } else if (
-              mon.defId === 'giant_rat_boss' &&
-              (mon.phase === 2 || hasStatus(mon.statuses, 'berserk')) &&
+              mon.isBoss &&
+              ((mon.defId === 'giant_rat_boss' && mon.phase === 2) || mon.phase >= 3 || hasStatus(mon.statuses, 'berserk')) &&
               DIFFICULTIES[state.difficulty].bossBerserkImmuneToParalysis
             ) {
               appendLog(state, 'danger', 'Берсерк игнорирует парализующую стрелу!');
             } else {
               addOrRefreshStatus(mon.statuses, 'paralysis', mon.isBoss ? 5 : 4, 1);
-              appendLog(state, 'skill', `${mon.name} ПАРАЛИЗОВАНА!`);
+              appendLog(state, 'skill', `${mon.name} ${mon.defId.includes('rat') ? 'ПАРАЛИЗОВАНА' : 'ПАРАЛИЗОВАН'}!`);
             }
           }
         }
@@ -1494,6 +1832,15 @@ function resolveSpiritHit(
         mon.x = nx;
         mon.y = ny;
         pushed++;
+        if (nt.kind === 'ember_bed') {
+          breakOrcGuard(state, mon, events, 'Тлеющие угли', 3);
+          applyDamageToMonster(state, mon, 16, { events, isFire: true, fireSource: 'trap', label: 'Тлеющие угли' });
+          if (mon.alive) {
+            addOrRefreshStatus(mon.statuses, 'burn', 5, 1);
+            addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
+          }
+          break;
+        }
       }
       if (slammed) {
         applyDamageToMonster(state, mon, 6, { events, isClean: true, label: 'Удар вихря о преграду' });
@@ -1856,8 +2203,9 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
   }
 
   if (hasStatus(p.statuses, 'burn')) {
-    p.hp = Math.max(0, p.hp - 2);
-    p.pain = Math.min(100, p.pain + 2);
+    const burnDmg = p.equipment.wristGuard?.itemId === 'ashen_wrist_guard' ? 1 : 2;
+    p.hp = Math.max(0, p.hp - burnDmg);
+    p.pain = Math.min(100, p.pain + (p.equipment.wristGuard?.itemId === 'ashen_wrist_guard' ? 1 : 2));
     if (p.hp <= 0) {
       killPlayer(state, 'Сгорел заживо', events);
       return;
@@ -1889,6 +2237,44 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
       if (state.turn % 3 === 0) {
         addOrRefreshStatus(p.statuses, 'poison', 2, 1);
         appendLog(state, 'danger', 'Ядовитые миазмы обжигают лёгкие! (-СТ, [Яд] на 2 х.)');
+      }
+    }
+  }
+
+  // Floor 4 Choking Ash & Ember Bed tile hazards
+  if (standingTile?.kind === 'choking_ash') {
+    if (hasStatus(p.statuses, 'breathless')) {
+      // Active Breathless grants 100% ash immunity
+    } else {
+      const hasPassiveBreathless = isSkillUnlocked(p, 'breathless');
+      const drain = hasPassiveBreathless ? 4 : 8;
+      p.stamina = Math.max(0, p.stamina - drain);
+      addOrRefreshStatus(p.statuses, 'ash_choke', 2, 1);
+      if (state.turn % 3 === 0) {
+        appendLog(
+          state,
+          'danger',
+          hasPassiveBreathless
+            ? 'Удушливый пепел сбивает дыхание (-4 СТ, пассив. Задержка дыхания смягчает). Включите [Задержку дыхания] для полной защиты!'
+            : 'Удушливый пепел забивает лёгкие (-8 СТ, -2 обзора, -15% точности)! Включите [Задержку дыхания].'
+        );
+      }
+    }
+  }
+  if (standingTile?.kind === 'ember_bed' && !hasStatus(p.statuses, 'endurance_invuln')) {
+    const fireMult = p.equipment.wristGuard?.itemId === 'ashen_wrist_guard' ? 0.5 : 1;
+    let rawEmber = Math.max(1, Math.round(6 * fireMult));
+    const blockThr = isSkillUnlocked(p, 'block') ? 1 + Math.floor((p.skills.block?.mastery ?? 0) / 35) : 0;
+    if (blockThr > 0 && rawEmber <= blockThr) {
+      rawEmber = 0;
+    }
+    if (rawEmber > 0) {
+      p.hp = Math.max(0, p.hp - rawEmber);
+      addOrRefreshStatus(p.statuses, 'burn', 3, 1);
+      appendLog(state, 'danger', `Тлеющие угли обжигают ноги (-${rawEmber} HP, [Ожог] 3 х.)!`);
+      if (p.hp <= 0) {
+        killPlayer(state, 'Сгорел на тлеющих углях', events);
+        return;
       }
     }
   }
@@ -1996,9 +2382,11 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
         ? 0.8
         : mon.defId === 'goblin_lord' && mon.phase >= 3
           ? 0.8
-          : mon.defId === 'giant_rat_boss' && (mon.phase === 2 || hasStatus(mon.statuses, 'berserk'))
-            ? 0.78
-            : 1.0;
+          : mon.defId === 'orc_warrior_boss' && mon.phase >= 3
+            ? 0.84
+            : mon.defId === 'giant_rat_boss' && (mon.phase === 2 || hasStatus(mon.statuses, 'berserk'))
+              ? 0.78
+              : 1.0;
     mon.energy += tuSpent;
 
     // Burn / Poison / Bleeding DoTs
@@ -2023,7 +2411,16 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
       const hadTelegraph = mon.telegraph !== null;
       mon.energy -= cost;
       guard++;
-      if (mon.role) {
+      if (isOrcRole(mon.role)) {
+        pickNextOrcTarget(state, mon, events, {
+          resolveMonsterAttack: (m) => resolveMonsterAttack(state, m, events),
+          applyMagicDamage: (rawDmg, label, inCombat) => applyMagicDamageToPlayer(state, rawDmg, label, events, inCombat),
+          applyDisarm: (turns, label) => applyDisarmToPlayer(state, turns, label, events),
+          pushPlayer: (dx, dy, steps, label) => pushPlayerByEnemy(state, dx, dy, steps, label, events),
+          igniteArenaPhase2: (m) => igniteBalthazarEmbers(state, m),
+          spawnAshAt: (cx, cy, radius) => spawnAshAt(state, cx, cy, radius),
+        });
+      } else if (mon.role) {
         pickNextGoblinTarget(state, mon, events, {
           resolveMonsterAttack: (m) => resolveMonsterAttack(state, m, events),
           applyMagicDamage: (rawDmg, label, inCombat) => applyMagicDamageToPlayer(state, rawDmg, label, events, inCombat),
@@ -2170,6 +2567,59 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
       }
     }
 
+    // Floor 4 Boss arena commitment, Balthazar discovery/forfeit & Floor 5 exit stairs
+    if (state.floor === 4) {
+      const fp4 = getOrCreateFloorProgress(p, 4);
+      if (tile.sector === 'f4_balthazar_arena' && !fp4.balthazarDiscoveryClaimed) {
+        fp4.balthazarDiscoveryClaimed = true;
+        p.baseIntelligence += 1;
+        p.mp = Math.min(getPlayerDerived(state).maxMp, p.mp + 2);
+        appendLog(
+          state,
+          'system',
+          '[ АЛТАРЬ БАЛЬТАЗАРА ОБНАРУЖЕН! ] Присутствие Бога Победы проясняет разум: ИНТ +1, MP +2 (за открытие святилища).'
+        );
+        pushToast(state, '[ АЛТАРЬ БАЛЬТАЗАРА: ИНТ +1 ]', 'gold');
+        events.push({ type: 'SFX', sfx: 'spring_chime' });
+      }
+      if (
+        (fp4.balthazarState === 'wave1' || fp4.balthazarState === 'wave2' || fp4.balthazarState === 'wave3') &&
+        tile.sector !== 'f4_balthazar_arena'
+      ) {
+        fp4.balthazarState = 'forfeited';
+        for (const m of state.monsters) {
+          if (m.isBalthazarWave && m.alive) {
+            m.alive = false;
+            m.telegraph = null;
+          }
+        }
+        appendLog(
+          state,
+          'danger',
+          '[ ИСПЫТАНИЕ БАЛЬТАЗАРА ПРЕРВАНО! ] Вы покинули святилище до конца битвы — Бог Победы отвергает отступившего.'
+        );
+        pushToast(state, '[ ИСПЫТАНИЕ ПРЕРВАНО ]', 'crimson');
+      }
+      if (!fp4.bossDefeated) {
+        if (tile.sector === 'f4_boss_arena' && !fp4.bossArenaEntered) {
+          fp4.bossArenaEntered = true;
+          appendLog(state, 'danger', 'Вы ступили на Пепельную арену Орка-Воителя. Отступление лишит вас полной награды.');
+        } else if (tile.sector !== 'f4_boss_arena' && fp4.bossArenaEntered && !fp4.bossArenaLeft) {
+          fp4.bossArenaLeft = true;
+          appendLog(state, 'danger', 'Вы покинули арену Орка-Воителя до победы — полная награда потеряна!');
+        }
+      }
+      if (tile.sector === 'floor5_stairs' && tile.kind === 'stairs_down' && fp4.bossDefeated && !state.floorCleared) {
+        if (hasFloor(5)) {
+          enterFloor(state, 5, events);
+          return;
+        }
+        state.floorCleared = true;
+        appendLog(state, 'system', '[ ПОЗДРАВЛЯЕМ! 4-й этаж Лабиринта пройден! Лестница на 5-й этаж пока запечатана. ]');
+        events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
+      }
+    }
+
     // Pressure plate trigger! (Floor 2 rune puzzle is strictly floor===2 && trapZone 21..23)
     if (tile.kind === 'pressure_plate' && tile.trapZone && !tile.trapDisarmed) {
       if (state.floor === 2 && tile.trapZone >= 21 && tile.trapZone <= 23) {
@@ -2243,7 +2693,13 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
           return;
         }
       } else if (tile.kind === 'flame_jet') {
-        const dmg = Math.max(2, rngInt(state.rngState, state.difficulty === 'true' ? 11 : 7, state.difficulty === 'true' ? 14 : 10) - (hasSense ? 2 : 0));
+        const dmg = Math.max(
+          1,
+          Math.round(
+            Math.max(2, rngInt(state.rngState, state.difficulty === 'true' ? 11 : 7, state.difficulty === 'true' ? 14 : 10) - (hasSense ? 2 : 0)) *
+              (p.equipment.wristGuard?.itemId === 'ashen_wrist_guard' ? 0.5 : 1)
+          )
+        );
         p.hp = Math.max(0, p.hp - dmg);
         tile.fireTurns = Math.max(tile.fireTurns, 5);
         addOrRefreshStatus(p.statuses, 'burn', 5, 1);
@@ -2472,6 +2928,21 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
     advanceSkillProgress(state, 'counter', 1, events);
   }
 
+  // Orc Iron Guard interactions & Mighty Strike progression
+  const wepDef = active ? ITEMS[active.itemId] : null;
+  const monHadOrcGuard = hasStatus(mon.statuses, 'orc_guard');
+  if (isOrcRole(mon.role) && !mon.isDummy && (monHadOrcGuard || mon.isBoss)) {
+    advanceSkillProgress(state, 'mighty_strike', 1, events, `orc:${mon.defId}`);
+  }
+  const unarmedBreaks = wKind === 'unarmed' && isSkillUnlocked(p, 'unarmed_grit');
+  const breaksOrcGuard = Boolean(wepDef?.guardBreaker || unarmedBreaks);
+  if (monHadOrcGuard && breaksOrcGuard) {
+    breakOrcGuard(state, mon, events, unarmedBreaks ? 'Упрямство безоружного' : (wepDef?.name ?? 'Тяжёлый удар'), 3);
+  }
+  if (wKind === 'unarmed' && isSkillUnlocked(p, 'unarmed_grit') && mon.role === 'orc_brawler') {
+    dmg = Math.round(dmg * 1.35);
+  }
+
   // Heavy Tower / Mine Shield slam pins non-boss targets!
   if (isTowerShield && !mon.isBoss && !mon.isDummy && !mon.isNpcSpar) {
     if (mon.telegraph?.kind === 'ankle_lunge' || wasOffBalance) {
@@ -2484,7 +2955,27 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
     events,
     isClean,
     isCrit,
+    breaksGuard: breaksOrcGuard,
   });
+
+  // Orc Iron Guard parry-riposte against plain non-breaking bump attacks
+  if (mon.alive && monHadOrcGuard && !breaksOrcGuard && !hasStatus(mon.statuses, 'paralysis') && !hasStatus(p.statuses, 'endurance_invuln')) {
+    const blockThr = isSkillUnlocked(p, 'block') ? 1 + Math.floor((p.skills.block?.mastery ?? 0) / 35) : 0;
+    const rawRiposte = Math.round((mon.defId === 'orc_warrior_boss' ? 12 : mon.defId === 'orc_elite' ? 10 : 8) * DIFFICULTIES[state.difficulty].ratDmgMult);
+    let ripDmg = Math.max(0, rawRiposte - Math.round(derived.defense * 0.4));
+    if (blockThr > 0 && ripDmg <= blockThr) ripDmg = 0;
+    if (ripDmg > 0) {
+      p.hp = Math.max(0, p.hp - ripDmg);
+      appendLog(state, 'danger', `${mon.name} парирует ваш удар в Железной стойке и отвечает рипостом (-${ripDmg} HP)!`);
+      events.push({ type: 'DAMAGE', entityId: 'player', x: p.x, y: p.y, amount: ripDmg, sfx: 'shield_clang' });
+      if (p.hp <= 0) {
+        killPlayer(state, `Повержен рипостом (${mon.name})`, events);
+        return;
+      }
+    } else {
+      appendLog(state, 'info', `${mon.name} парирует, но ваша защита гасит рипост!`);
+    }
+  }
 
   // Cashing in a counter-hit on a Boss or True Awakened Servant ends its brief off_balance window
   if (
@@ -2735,6 +3226,22 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       break;
     }
 
+    case 'balthazar_trial_standard':
+    case 'balthazar_trial_oath': {
+      const fp4 = getOrCreateFloorProgress(p, 4);
+      state.activeDialogue = null;
+      if (fp4.balthazarState === 'cleared' || fp4.balthazarState === 'forfeited') break;
+      const isOath = action === 'balthazar_trial_oath' && state.difficulty === 'true';
+      fp4.balthazarNoPotions = isOath;
+      fp4.balthazarOathPotionsUsed = false;
+      fp4.balthazarState = 'wave1';
+      if (isOath) {
+        appendLog(state, 'system', '[ КЛЯТВА БЕЗ ЗЕЛИЙ ПРИНЯТА! ] Не пейте зелья здоровья, ярости и очищения до конца 3-й волны.');
+      }
+      spawnBalthazarWave(state, 1, events);
+      break;
+    }
+
     // AINSHAR!
     case 'ainshar_reject': {
       npc.visible = false;
@@ -2908,7 +3415,11 @@ export function openNpcDialogue(state: GameState, npc: NpcEntity, events: GameEv
     else if (npc.flags.rudePending) nodeId = 'rude';
     else nodeId = 'start';
   } else if (npc.id === 'lost_king_dwarf') {
-    if (npc.flags.floor2Merchant || state.floor >= 2) {
+    if (state.floor >= 4) {
+      p.shopUnlocked = true;
+      if (state.shopStock.length === 0) state.shopStock = buildDwarfShopStock(state);
+      nodeId = 'shop_f4';
+    } else if (npc.flags.floor2Merchant || state.floor >= 2) {
       p.shopUnlocked = true;
       if (state.shopStock.length === 0) {
         state.shopStock = buildDwarfShopStock(state);
@@ -3103,13 +3614,21 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
   const t = getTile(state, tx, ty);
   if (!t) return;
   const p = state.player;
-  t.inspected = true;
   p.telemetry.wallsInspected += 1;
   p.telemetry.intActions += 1;
   advanceSkillProgress(state, 'discernment', 1, events);
 
   if (t.kind === 'secret_wall') {
-    t.kind = state.floor === 3 ? 'basalt_floor' : 'stone_floor';
+    if (state.floor === 4) {
+      const fp4 = getOrCreateFloorProgress(p, 4);
+      if (!fp4.secretPuzzleSolved && (fp4.secretBraziersLit?.length ?? 0) < 3) {
+        appendLog(state, 'info', 'Каменная плита глухо молчит. Кажется, её держит старый механизм трёх очагов.');
+        return;
+      }
+      fp4.secretPuzzleSolved = true;
+    }
+    t.inspected = true;
+    t.kind = state.floor === 4 ? 'ash_floor' : state.floor === 3 ? 'basalt_floor' : 'stone_floor';
     t.walkable = true;
     t.transparent = true;
     t.discovered = true;
@@ -3136,6 +3655,7 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
   }
 
   if (t.kind === 'mural_wall') {
+    t.inspected = true;
     p.muralRead = true;
     p.levinenofClueKnown = true;
     appendLog(
@@ -3220,6 +3740,34 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
     appendLog(state, 'system', '[ Жаровня зажжена! Тёплый свет разгоняет мрак в радиусе 5 клеток. ]');
     pushToast(state, '[ ЖАРОВНЯ ЗАЖЖЕНА ]', 'gold');
     events.push({ type: 'SFX', sfx: 'brazier_ignite' });
+    if (state.floor === 4) {
+      const riddle = getFloorDef(4)?.landmarks.secretRiddleBraziers ?? [];
+      const key = `${tx},${ty}`;
+      if (riddle.some((b) => b.x === tx && b.y === ty)) {
+        const fp4 = getOrCreateFloorProgress(p, 4);
+        if (!fp4.secretBraziersLit) fp4.secretBraziersLit = [];
+        if (!fp4.secretBraziersLit.includes(key)) {
+          fp4.secretBraziersLit.push(key);
+        }
+        if (fp4.secretBraziersLit.length >= riddle.length && !fp4.secretPuzzleSolved) {
+          fp4.secretPuzzleSolved = true;
+          const sb = getFloorDef(4)?.landmarks.secretBrickPos;
+          const st = sb ? getTile(state, sb.x, sb.y) : null;
+          if (st && st.kind === 'secret_wall') {
+            st.kind = 'ash_floor';
+            st.walkable = true;
+            st.transparent = true;
+            st.discovered = true;
+          }
+          appendLog(state, 'system', '[ ТРИ ОЧАГА ЗАЖЖЕНЫ! ] Где-то на северо-западе у Врат Воителя с грохотом отъехала тайная каменная плита!');
+          pushToast(state, '[ ТАЙНАЯ ОРУЖЕЙНАЯ ОТКРЫТА! ]', 'gold');
+          events.push({ type: 'SECRET_OPEN', sfx: 'secret_open' });
+          recomputeFov(state, p.x, p.y, getPlayerDerived(state).fovRadius);
+        } else if (!fp4.secretPuzzleSolved) {
+          appendLog(state, 'system', `[ Очаг воинов отозвался (${fp4.secretBraziersLit.length}/${riddle.length})… ]`);
+        }
+      }
+    }
     return;
   }
 
@@ -3269,6 +3817,47 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
     } else {
       appendLog(state, 'info', 'Наковальня холодна и пуста. Найдите и освободите пленного Кузнеца в гоблинских штольнях!');
     }
+    return;
+  }
+
+  if (t.kind === 'altar_balthazar') {
+    const fp4 = getOrCreateFloorProgress(p, 4);
+    if (!fp4.balthazarDiscoveryClaimed) {
+      fp4.balthazarDiscoveryClaimed = true;
+      p.baseIntelligence += 1;
+      p.mp = Math.min(getPlayerDerived(state).maxMp, p.mp + 2);
+      appendLog(state, 'system', '[ АЛТАРЬ БАЛЬТАЗАРА ОБНАРУЖЕН! ] ИНТ +1, MP +2.');
+      pushToast(state, '[ АЛТАРЬ БАЛЬТАЗАРА: ИНТ +1 ]', 'gold');
+    }
+    if (fp4.balthazarState === 'forfeited') {
+      appendLog(state, 'danger', 'Алтарь Бальтазара нем — Бог Победы не дарует второй шанс отступившему.');
+      return;
+    }
+    if (fp4.balthazarState === 'cleared') {
+      appendLog(state, 'info', 'Алтарь Бальтазара сияет ровным золотом — вы доказали свою победу.');
+      return;
+    }
+    if (fp4.balthazarState === 'wave1' || fp4.balthazarState === 'wave2' || fp4.balthazarState === 'wave3') {
+      appendLog(state, 'danger', 'Испытание ещё идёт — сокрушите всех бойцов волны!');
+      return;
+    }
+    let altarNpc = state.npcs.find((n) => n.id === 'balthazar_altar');
+    if (!altarNpc) {
+      altarNpc = {
+        id: 'balthazar_altar',
+        name: 'Алтарь Бальтазара',
+        title: 'Бог Победы',
+        x: tx,
+        y: ty,
+        spriteKey: 'altar_balthazar',
+        visible: false,
+        disposition: 0,
+        flags: {},
+      };
+      state.npcs.push(altarNpc);
+    }
+    state.activeDialogue = { npcId: 'balthazar_altar', nodeId: 'start' };
+    events.push({ type: 'OPEN_DIALOGUE', npcId: 'balthazar_altar' });
     return;
   }
 
@@ -3337,6 +3926,21 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
       events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
       return;
     }
+    if (state.floor === 4) {
+      const fp4 = getOrCreateFloorProgress(p, 4);
+      if (!fp4.bossDefeated) {
+        appendLog(state, 'danger', 'Лестница на 5-й этаж запечатана — сначала повергните Орка-Воителя!');
+        return;
+      }
+      if (hasFloor(5)) {
+        enterFloor(state, 5, events);
+        return;
+      }
+      state.floorCleared = true;
+      appendLog(state, 'system', '[ ПОЗДРАВЛЯЕМ! 4-й этаж Лабиринта пройден! Лестница на 5-й этаж пока запечатана. ]');
+      events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
+      return;
+    }
     if (p.bossDefeated && hasFloor(state.floor + 1)) {
       enterFloor(state, state.floor + 1, events);
       return;
@@ -3376,7 +3980,7 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
   if (t.kind === 'crate' && !t.containerLooted) {
     t.containerLooted = true;
     t.walkable = true;
-    t.kind = state.floor === 3 ? 'basalt_floor' : state.floor === 2 ? 'mine_floor' : 'stone_floor';
+    t.kind = state.floor === 4 ? 'ash_floor' : state.floor === 3 ? 'basalt_floor' : state.floor === 2 ? 'mine_floor' : 'stone_floor';
     const roll = rngInt(state.rngState, 1, 5);
     if (roll === 1) {
       giveItemOrDrop(state, 'oil_flask', 2);
@@ -3441,6 +4045,17 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
     t.inspected = true;
     appendLog(state, 'info', `[ ${t.noteTitle ?? 'Записка'} ] ${t.noteText}`);
     pushToast(state, t.noteTitle ?? 'Найдена записка', 'gold');
+    if (state.floor === 4 && t.sector === 'f4_secret_sanctum') {
+      const fp4 = getOrCreateFloorProgress(p, 4);
+      if (!fp4.secretStatBonusClaimed) {
+        fp4.secretStatBonusClaimed = true;
+        p.baseStrength += 1;
+        p.baseAgility += 1;
+        appendLog(state, 'system', '[ НАСЛЕДИЕ ТАЙНОЙ ОРУЖЕЙНОЙ! ] СИЛ +1, ЛОВ +1 навсегда!');
+        pushToast(state, '[ СИЛ +1 • ЛОВ +1 ]', 'gold');
+        events.push({ type: 'SFX', sfx: 'levelup' });
+      }
+    }
     return;
   }
 
@@ -3461,8 +4076,8 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
     return;
   }
 
-  // Helpful sensory cue if standing near unopened secret wall (NEVER on Floor 3!)
-  const secretBrick = state.floor !== 3 ? getFloorDef(state.floor)?.landmarks.secretBrickPos : undefined;
+  // Helpful sensory cue if standing near unopened secret wall (NEVER on Floor 3 or Floor 4!)
+  const secretBrick = state.floor !== 3 && state.floor !== 4 ? getFloorDef(state.floor)?.landmarks.secretBrickPos : undefined;
   const secretTile = secretBrick ? getTile(state, secretBrick.x, secretBrick.y) : null;
   if (secretBrick && secretTile?.kind === 'secret_wall' && manhattan(tx, ty, secretBrick.x, secretBrick.y) <= 2) {
     appendLog(state, 'info', 'От кладки тянет сухим пыльным воздухом, мох здесь пожух… осмотрите стену вплотную!');
@@ -3734,7 +4349,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
 
     case 'SWAP_WEAPON': {
       if (!p.equipment.beltQuick) {
-        appendLog(state, 'info', 'На поясе нет запасного оружия.');
+        appendLog(state, 'info', 'В запасном слоте нет оружия.');
         return { state, events };
       }
       p.activeWeaponSet = p.activeWeaponSet === 'main' ? 'belt' : 'main';
@@ -3858,6 +4473,9 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
           removeStatus(p.statuses, 'rat_fever');
           removeStatus(p.statuses, 'miasma_choke');
         }
+        if (def.curesBurn) {
+          removeStatus(p.statuses, 'burn');
+        }
         if (def.healHp) {
           p.hp = Math.min(derived.maxHp, p.hp + def.healHp);
         }
@@ -3899,6 +4517,22 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       }
 
       if (def.category === 'consumable') {
+        const fp4Oath = state.floor === 4 ? getOrCreateFloorProgress(p, 4) : null;
+        if (
+          fp4Oath &&
+          fp4Oath.balthazarNoPotions &&
+          !fp4Oath.balthazarOathPotionsUsed &&
+          (fp4Oath.balthazarState === 'wave1' || fp4Oath.balthazarState === 'wave2' || fp4Oath.balthazarState === 'wave3') &&
+          (def.id === 'hp_potion' || def.id === 'rage_potion' || def.id === 'disease_cure_potion')
+        ) {
+          fp4Oath.balthazarOathPotionsUsed = true;
+          appendLog(
+            state,
+            'danger',
+            '[ КЛЯТВА НАРУШЕНА ] Вы выпили зелье во время испытания Бальтазара — титул «Избранник Бальтазара» недоступен, но Пояс боевого духа всё ещё можно заслужить.'
+          );
+          pushToast(state, '[ КЛЯТВА БЕЗ ЗЕЛИЙ НАРУШЕНА ]', 'crimson');
+        }
         if (def.id === 'hp_potion') {
           const heal = Math.round(derived.maxHp * (def.healHpPct ?? 0.5));
           p.hp = Math.min(derived.maxHp, p.hp + heal);
@@ -4010,8 +4644,9 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         appendLog(state, 'danger', `Недостаточно MP (нужно ${def.manaCost} MP).`);
         return { state, events };
       }
-      if (def.staminaCost > 0 && p.stamina < def.staminaCost) {
-        appendLog(state, 'danger', `Недостаточно выносливости (нужно ${def.staminaCost} СТ).`);
+      const effStaminaCost = getStaminaCost(p, def.staminaCost);
+      if (effStaminaCost > 0 && p.stamina < effStaminaCost) {
+        appendLog(state, 'danger', `Недостаточно выносливости (нужно ${effStaminaCost} СТ).`);
         return { state, events };
       }
 
@@ -4098,23 +4733,94 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       }
 
       if (cmd.skillId === 'counter') {
-        const adj = state.monsters.find(
-          (m) => m.alive && !isMonsterHiddenFromPlayer(m) && manhattan(m.x, m.y, p.x, p.y) === 1
-        );
+        if (hasStatus(p.statuses, 'disarmed')) {
+          appendLog(state, 'danger', 'Вы обезоружены и не можете провести Контрудар!');
+          return { state, events };
+        }
+        const adj =
+          state.monsters.find(
+            (m) => m.alive && !isMonsterHiddenFromPlayer(m) && manhattan(m.x, m.y, p.x, p.y) === 1 && m.telegraph !== null
+          ) ??
+          state.monsters.find(
+            (m) => m.alive && !isMonsterHiddenFromPlayer(m) && manhattan(m.x, m.y, p.x, p.y) === 1
+          );
         if (!adj) {
           appendLog(state, 'info', 'Рядом нет врага для Контрудара.');
           return { state, events };
         }
         p.mp -= def.manaCost;
-        if (def.staminaCost > 0) p.stamina -= def.staminaCost;
+        if (effStaminaCost > 0) p.stamina -= effStaminaCost;
         sk.cooldown = def.cooldownTurns;
         p.facingX = Math.sign(adj.x - p.x);
         p.facingY = Math.sign(adj.y - p.y);
-        const dmg = Math.round(derived.attackPower * 2.5);
-        appendLog(state, 'skill', `[ Контрудар! ] Мгновенное уклонение и сокрушительный ответ в ${adj.name}!`);
+        const isUnstoppableBoss =
+          adj.isBoss && adj.phase >= 3 && DIFFICULTIES[state.difficulty].bossBerserkImmuneToParalysis;
+        if (adj.telegraph && adj.telegraph.kind !== 'horn_call' && adj.telegraph.kind !== 'lord_warcry') {
+          if (isUnstoppableBoss && (adj.telegraph.kind === 'orc_berserk_rend' || adj.telegraph.kind === 'orc_rush')) {
+            // Berserk Warlord cannot be cleanly stopped or initiative-locked — player still dodges damage!
+            addOrRefreshStatus(p.statuses, 'deflection_ready', 1, 1);
+          } else {
+            adj.telegraph = null;
+            adj.energy = adj.isBoss ? 0 : -50;
+            addOrRefreshStatus(adj.statuses, 'off_balance', 2, 1);
+          }
+        }
+        const dmg = Math.round(derived.attackPower * (adj.isBoss ? 2.0 : 2.5));
+        appendLog(state, 'skill', `[ Контрудар! ] Вы резко отвечаете ударом в ${adj.name}!`);
         events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: adj.x, targetY: adj.y, crit: true });
         events.push({ type: 'COUNTER', x: adj.x, y: adj.y, amount: dmg, sfx: 'shield_clang' });
         applyDamageToMonster(state, adj, dmg, { events, isClean: true, isCrit: true, label: 'Контрудар' });
+        advanceWorldTurn(state, 100, events);
+        return { state, events };
+      }
+
+      if (cmd.skillId === 'mighty_strike') {
+        if (hasStatus(p.statuses, 'disarmed')) {
+          appendLog(state, 'danger', 'Вы обезоружены и не можете провести «Сокрушительный удар»!');
+          return { state, events };
+        }
+        const reach = (getActiveWeapon(p) && ITEMS[getActiveWeapon(p)!.itemId]?.range) || 1;
+        const targetMon = state.monsters
+          .filter(
+            (m) =>
+              m.alive &&
+              !isMonsterHiddenFromPlayer(m) &&
+              chebyshev(m.x, m.y, p.x, p.y) <= Math.max(1, reach) &&
+              (reach <= 1 || hasLineOfSight(state, p.x, p.y, m.x, m.y))
+          )
+          .sort((a, b) => manhattan(a.x, a.y, p.x, p.y) - manhattan(b.x, b.y, p.x, p.y))[0];
+        if (!targetMon) {
+          appendLog(state, 'info', 'В радиусе удара нет врага для «Сокрушительного удара».');
+          return { state, events };
+        }
+        p.mp -= def.manaCost;
+        if (effStaminaCost > 0) p.stamina -= effStaminaCost;
+        sk.cooldown = def.cooldownTurns;
+        const ddx = Math.sign(targetMon.x - p.x);
+        const ddy = Math.sign(targetMon.y - p.y);
+        p.facingX = ddx;
+        p.facingY = ddy;
+        const mastery = sk.mastery ?? 1;
+        const mult = 1.55 + Math.min(0.25, mastery * 0.0025);
+        const rawDmg = Math.round(derived.attackPower * mult);
+        const broke = breakOrcGuard(state, targetMon, events, 'Сокрушительный удар', 4);
+        if (!broke && targetMon.telegraph && !hasStatus(targetMon.statuses, 'berserk') && !(targetMon.isBoss && targetMon.phase >= 2)) {
+          targetMon.telegraph = null;
+          appendLog(state, 'skill', `[ Сокрушительный удар ] Замах ${targetMon.name} сорван!`);
+        }
+        applyDamageToMonster(state, targetMon, rawDmg, {
+          events,
+          isClean: true,
+          isCrit: true,
+          breaksGuard: true,
+          extraArmorPierce: 4,
+          label: 'Сокрушительный удар',
+        });
+        if (targetMon.alive) {
+          knockbackMonster(state, targetMon, ddx, ddy, events, 'Сокрушительный удар');
+        }
+        addMastery(state, 'mighty_strike', 5, events);
+        events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: targetMon.x, targetY: targetMon.y, crit: true, sfx: 'stomp_slam' });
         advanceWorldTurn(state, 100, events);
         return { state, events };
       }
@@ -4177,7 +4883,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       }
       const def = SKILLS[cmd.skillId];
       const prog = p.skills[cmd.skillId];
-      if (cmd.skillId === 'random_spirit_attack' || cmd.skillId === 'crimson_cleave') {
+      if (cmd.skillId === 'random_spirit_attack' || cmd.skillId === 'crimson_cleave' || cmd.skillId === 'heavy_sweep') {
         appendLog(state, 'info', 'Этот навык привязан к оружию и применяется кнопкой [R].');
         return { state, events };
       }
@@ -4268,11 +4974,12 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         resolveAinsharTrialTurn(state, 'block', events);
         return { state, events };
       }
-      if (p.stamina < 8) {
+      const blkStam = getStaminaCost(p, 8);
+      if (p.stamina < blkStam) {
         appendLog(state, 'danger', 'Недостаточно выносливости для стойки Блока!');
         return { state, events };
       }
-      p.stamina -= 8;
+      p.stamina -= blkStam;
       p.telemetry.strActions += 1;
       addOrRefreshStatus(p.statuses, 'active_block', 2, 1);
       appendLog(state, 'info', '[ Активный блок ] Щит поднят — вы готовы встретить выпад.');
@@ -4430,7 +5137,9 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         t.kind === 'brazier_unlit' ||
         t.kind === 'cage_bars' ||
         t.kind === 'anvil' ||
-        t.kind === 'altar_lakiratas'
+        t.kind === 'stele' ||
+        t.kind === 'altar_lakiratas' ||
+        t.kind === 'altar_balthazar'
       ) {
         inspectTileAt(state, nx, ny, events);
         advanceWorldTurn(state, 100, events);
@@ -4449,6 +5158,11 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
 
       if (t.sector === 'floor4_stairs' && state.floor === 3 && !getOrCreateFloorProgress(p, 3).bossDefeated) {
         appendLog(state, 'danger', 'Путь к лестнице на 4-й этаж запечатан — сначала повергните Повелителя гоблинов!');
+        return { state, events };
+      }
+
+      if (t.sector === 'floor5_stairs' && state.floor === 4 && !getOrCreateFloorProgress(p, 4).bossDefeated) {
+        appendLog(state, 'danger', 'Путь к лестнице на 5-й этаж запечатан — сначала повергните Орка-Воителя!');
         return { state, events };
       }
 
@@ -4517,6 +5231,17 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         t.inspected = true;
         appendLog(state, 'info', `[ ${t.noteTitle ?? 'Записка'} ] ${t.noteText}`);
         pushToast(state, t.noteTitle ?? 'Найдена записка', 'gold');
+        if (state.floor === 4 && t.sector === 'f4_secret_sanctum') {
+          const fp4 = getOrCreateFloorProgress(p, 4);
+          if (!fp4.secretStatBonusClaimed) {
+            fp4.secretStatBonusClaimed = true;
+            p.baseStrength += 1;
+            p.baseAgility += 1;
+            appendLog(state, 'system', '[ НАСЛЕДИЕ ТАЙНОЙ ОРУЖЕЙНОЙ! ] СИЛ +1, ЛОВ +1 навсегда!');
+            pushToast(state, '[ СИЛ +1 • ЛОВ +1 ]', 'gold');
+            events.push({ type: 'SFX', sfx: 'levelup' });
+          }
+        }
       }
 
       // Contextual micro-hint when standing adjacent to an armed disarmable trap
@@ -4572,8 +5297,9 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         appendLog(state, 'danger', `Недостаточно маны для «${wSkill.name}» (нужно ${wSkill.manaCost} MP).`);
         return { state, events };
       }
-      if (wSkill.staminaCost > 0 && p.stamina < wSkill.staminaCost) {
-        appendLog(state, 'danger', `Недостаточно выносливости для «${wSkill.name}» (нужно ${wSkill.staminaCost} СТ).`);
+      const wStamCost = getStaminaCost(p, wSkill.staminaCost);
+      if (wStamCost > 0 && p.stamina < wStamCost) {
+        appendLog(state, 'danger', `Недостаточно выносливости для «${wSkill.name}» (нужно ${wStamCost} СТ).`);
         return { state, events };
       }
       const tx = cmd.targetX ?? p.x + p.facingX * 4;
@@ -4583,9 +5309,9 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       p.facingX = dir.dx;
       p.facingY = dir.dy;
       p.mp -= wSkill.manaCost;
-      if (wSkill.staminaCost > 0) p.stamina -= wSkill.staminaCost;
+      if (wStamCost > 0) p.stamina -= wStamCost;
       sk.cooldown = wSkill.cooldownTurns;
-      if (wSkillId === 'crimson_cleave') p.telemetry.strActions += 2;
+      if (wSkillId === 'crimson_cleave' || wSkillId === 'heavy_sweep') p.telemetry.strActions += 2;
       else p.telemetry.intActions += 2;
 
       if (wSkillId === 'fireball') {
@@ -4693,6 +5419,46 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
           pushToast(state, `[ БАГРОВОЕ РАССЕЧЕНИЕ: +${heal} HP ]`, 'crimson');
         } else {
           appendLog(state, 'skill', '[ Багровое рассечение ] Багровая дуга рассекает воздух — рядом никого нет.');
+        }
+      } else if (wSkillId === 'heavy_sweep') {
+        const px = -dir.dy;
+        const py = dir.dx;
+        const sweepCells = [
+          { x: p.x + dir.dx, y: p.y + dir.dy },
+          { x: p.x + dir.dx + px, y: p.y + dir.dy + py },
+          { x: p.x + dir.dx - px, y: p.y + dir.dy - py },
+        ];
+        const uniqueCells = sweepCells.filter(
+          (pt, idx, arr) =>
+            !(pt.x === p.x && pt.y === p.y) &&
+            arr.findIndex((o) => o.x === pt.x && o.y === pt.y) === idx
+        );
+        const sweepDmg = Math.round(derived.attackPower * 1.5);
+        let hits = 0;
+        for (const cell of uniqueCells) {
+          const mon = getMonsterAt(state, cell.x, cell.y);
+          if (!mon || !mon.alive) continue;
+          breakOrcGuard(state, mon, events, 'Тяжёлый размах', 3);
+          applyDamageToMonster(state, mon, sweepDmg, {
+            events,
+            isClean: true,
+            isCrit: true,
+            breaksGuard: true,
+            extraArmorPierce: 5,
+            label: 'Тяжёлый размах',
+          });
+          if (mon.alive) {
+            knockbackMonster(state, mon, dir.dx, dir.dy, events, 'Тяжёлый размах');
+          }
+          hits++;
+        }
+        events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: p.x + dir.dx, targetY: p.y + dir.dy, text: 'cleave' });
+        events.push({ type: 'SFX', sfx: 'stomp_slam' });
+        if (hits > 0) {
+          appendLog(state, 'skill', `[ Тяжёлый размах ] Двуручный клинок сметает ${hits} ${hits === 1 ? 'цель' : 'цели'} с пробитием брони и отбрасыванием!`);
+          pushToast(state, `[ ТЯЖЁЛЫЙ РАЗМАХ: ${hits} ЦЕЛИ ]`, 'gold');
+        } else {
+          appendLog(state, 'skill', '[ Тяжёлый размах ] Тяжёлый клинок рассекает пепельный воздух.');
         }
       }
       advanceWorldTurn(state, 100, events);

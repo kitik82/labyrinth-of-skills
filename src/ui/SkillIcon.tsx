@@ -42,6 +42,58 @@ export function SkillIcon({ skillId, size = 32, dim = false }: SkillIconProps) {
 
   const renderEmblem = () => {
     switch (skillId) {
+      case 'mighty_strike':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#523018" />
+                <stop offset="100%" stopColor="#140e12" />
+              </radialGradient>
+              <linearGradient id={id('steel')} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#ffe4b5" />
+                <stop offset="50%" stopColor="#d97b29" />
+                <stop offset="100%" stopColor="#6e2816" />
+              </linearGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#e88a35" />
+            {/* Shockwave crack lines */}
+            <path d="M5 27 L11 22 L9 30" fill="none" stroke="#ffcf70" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M24 23 L31 28 L25 29" fill="none" stroke="#ffcf70" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            {/* Shattered shield halves */}
+            <path d="M11 19 L17 20 L15 28 L9 24 Z" fill="#5b6373" stroke={OUTLINE} strokeWidth="1.1" strokeLinejoin="round" />
+            <path d="M21 19 L27 23 L22 29 L19 21 Z" fill="#464c59" stroke={OUTLINE} strokeWidth="1.1" strokeLinejoin="round" />
+            {/* Descending heavy hammer / blade smash */}
+            <path d="M18 5 L22 9 L19 19 L17 19 L14 9 Z" fill={`url(#${id('steel')})`} stroke={OUTLINE} strokeWidth="1.2" strokeLinejoin="round" />
+            <circle cx="18" cy="21" r="3.2" fill="#fff2cc" opacity="0.88" />
+          </>
+        );
+      case 'heavy_sweep':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#42362a" />
+                <stop offset="100%" stopColor="#121017" />
+              </radialGradient>
+              <linearGradient id={id('blade')} x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#5e6473" />
+                <stop offset="55%" stopColor="#c9d1de" />
+                <stop offset="100%" stopColor="#ffad42" />
+              </linearGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#d4932a" />
+            <path
+              d="M5 24 C9 12, 20 8, 30 9 C24 14, 17 19, 10 28 Z"
+              fill={`url(#${id('blade')})`}
+              stroke={OUTLINE}
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <path d="M9 21 C14 14, 21 11, 28 11" fill="none" stroke="#fff6e0" strokeWidth="1.4" strokeLinecap="round" opacity="0.9" />
+            <path d="M13 28 L29 19" stroke="#e88a35" strokeWidth="1.4" strokeLinecap="round" strokeDasharray="2 2" />
+          </>
+        );
       case 'crimson_cleave':
         return (
           <>

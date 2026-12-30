@@ -9,6 +9,7 @@ import type {
 import { buildFloor1, FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from './floor01.ts';
 import { buildFloor2, FLOOR2_HEIGHT, FLOOR2_LANDMARKS, FLOOR2_WIDTH } from './floor02.ts';
 import { buildFloor3, FLOOR3_HEIGHT, FLOOR3_LANDMARKS, FLOOR3_WIDTH } from './floor03.ts';
+import { buildFloor4, FLOOR4_HEIGHT, FLOOR4_LANDMARKS, FLOOR4_WIDTH } from './floor04.ts';
 
 export interface BuiltFloor {
   tiles: FloorTile[][];
@@ -27,6 +28,7 @@ export interface FloorLandmarksCommon {
   bossDoorPos?: Array<{ x: number; y: number }>;
   lifeSpringCenter?: { x: number; y: number };
   secretBrickPos?: { x: number; y: number };
+  secretRiddleBraziers?: Array<{ x: number; y: number }>;
   altarPos?: { x: number; y: number };
   anvilPos?: { x: number; y: number };
   cagePos?: { x: number; y: number };
@@ -167,6 +169,70 @@ const FLOOR_REGISTRY: Record<number, FloorDef> = {
       floor2DwarfPos: FLOOR3_LANDMARKS.dwarfPos,
     },
     build: buildFloor3,
+  },
+  4: {
+    id: 4,
+    name: 'Пепельные Чертоги Орков',
+    width: FLOOR4_WIDTH,
+    height: FLOOR4_HEIGHT,
+    entrySector: 'f4_entry_camp',
+    spawnPos: { ...FLOOR4_LANDMARKS.spawnPos },
+    darkSectors: [
+      'f4_ash_gallery',
+      'f4_guard_hall',
+      'f4_ember_hearth',
+      'f4_secret_sanctum',
+      'f4_boss_arena',
+    ],
+    bossArenaSector: 'f4_boss_arena',
+    stairsSector: 'floor5_stairs',
+    chestLoot: {
+      [`${FLOOR4_LANDMARKS.secretChestPos.x},${FLOOR4_LANDMARKS.secretChestPos.y}`]: {
+        items: [
+          { itemId: 'heavy_greatsword', count: 1 },
+          { itemId: 'designated_stat_potion', count: 1 },
+          { itemId: 'ashen_salve', count: 2 },
+        ],
+        logText:
+          '[ Сундук тайного святилища открыт! Получено: Тяжёлый двуручный меч, Зелье направленной характеристики и Пепельная мазь ×2! ]',
+        toastText: '[ РЕЛИКВИЯ ПЕПЕЛЬНЫХ ЧЕРТОГОВ ПОЛУЧЕНА! ]',
+      },
+      [`${FLOOR4_LANDMARKS.midCampChestPos.x},${FLOOR4_LANDMARKS.midCampChestPos.y}`]: {
+        items: [
+          { itemId: 'hp_potion', count: 1 },
+          { itemId: 'ashen_salve', count: 2 },
+          { itemId: 'bandage', count: 2 },
+          { itemId: 'splint', count: 1 },
+        ],
+        logText:
+          '[ Сундук привала открыт! Получено: Зелье здоровья, Пепельная мазь ×2, Бинт ×2 и Шина! ]',
+        toastText: '[ ПРИПАСЫ ПРИВАЛА ПОЛУЧЕНЫ ]',
+      },
+      [`${FLOOR4_LANDMARKS.hearthChestPos.x},${FLOOR4_LANDMARKS.hearthChestPos.y}`]: {
+        items: [
+          { itemId: 'ashen_salve', count: 2 },
+          { itemId: 'hp_potion', count: 1 },
+          { itemId: 'ash_iron_ingot', count: 2 },
+          { itemId: 'orc_trophy_hide', count: 2 },
+        ],
+        logText:
+          '[ Сундук горна открыт! Получено: Пепельная мазь ×2, Зелье здоровья, Слиток пепельного железа ×2 и Трофейная шкура орка ×2! ]',
+        toastText: '[ ПРИПАСЫ ГОРНА ПОЛУЧЕНЫ! ]',
+      },
+    },
+    landmarks: {
+      bossDoorPos: FLOOR4_LANDMARKS.bossDoorPos,
+      secretBrickPos: FLOOR4_LANDMARKS.secretBrickPos,
+      secretRiddleBraziers: FLOOR4_LANDMARKS.secretRiddleBraziers,
+      altarPos: FLOOR4_LANDMARKS.altarPos,
+      anvilPos: FLOOR4_LANDMARKS.anvilPos,
+      stairsDownPos: FLOOR4_LANDMARKS.stairsDownPos,
+      bossArenaRect: FLOOR4_LANDMARKS.bossArenaRect,
+      altarArenaRect: FLOOR4_LANDMARKS.altarArenaRect,
+      floor2DwarfPos: FLOOR4_LANDMARKS.dwarfPos,
+      blacksmithCampPos: FLOOR4_LANDMARKS.blacksmithCampPos,
+    },
+    build: buildFloor4,
   },
 };
 

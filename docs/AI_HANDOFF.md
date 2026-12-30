@@ -3,19 +3,19 @@
 Документ для любого ИИ-ассистента на любом компьютере: прочитав его вместе с [`AGENTS.md`](../AGENTS.md), можно продолжать работу без дополнительных объяснений от пользователя.
 
 ## 1. Статус
-Актуальная `main` включает **1-й, 2-й и 3-й этажи**, временный откат времени ко входу на этаж при смерти (`TEMP_REWIND_ON_DEATH = true`), полный аудит/полировку этажей 1–3, а также задеплоенный **Cloudflare Worker (`MAX_ALLOWED_FLOOR=4`) + D1 + Durable Object (`ChatRoomDO`)**.
+Актуальная `main` включает **1-й, 2-й, 3-й и 4-й этажи**, 9-й слот экипировки «Пояс», временный откат времени ко входу на этаж при смерти (`TEMP_REWIND_ON_DEATH = true`), полный аудит/полировку этажей 1–4, а также **Cloudflare Worker (`MAX_ALLOWED_FLOOR=5` в коде — требуется редеплой на прод!) + D1 + Durable Object (`ChatRoomDO`)**.
 
 Проверки:
 - `typecheck` — **0 ошибок**
-- `validate` — **ALL PASSED** (54 предмета, 28 навыков, 21 монстр; F1: 31 спавн, 12 ориентиров, 9 дверей, 8 крыльев; F2: 22 спавна, 8 ориентиров, 14 дверей; F3: 27 спавнов, 9 ориентиров, 9 обрамлённых дверей, **без обхода мимо `door_boss`**, `4 war_banner / 2 dread_totem / 10 oil_barrel / 8 goblin_barricade / 1 lever_off`, 125 декоративных тайлов)
-- `test` — **73/73 passed** (`tests/core.test.ts`)
-- `sim` — F1 `oil_bomber` 100%; F2 `lakiratas_awakened` (`495 HP / 50 ATK / 10 DEF`) — `NORMAL 6/100 (6%)`, **`TRUE 1/100 (1%)`**; F3 `hobgoblin_squad` 100%, `goblin_lord` — `NORMAL 25/25 (44 х.)`, `TRUE 24/25 (96%, 42 х.)`, `TRUE` с реликвией `25/25 (30 х.)`
-- `build` — успешно **без предупреждений** (5 JS-чанков)
-- Живой браузер-QA (`1440×900` и `390×844`) — **0 ошибок консоли, 0 `404`**
+- `validate` — **ALL PASSED** (63 предмета, 30 навыков, 26 монстров; F1: 31 спавн, 12 ориентиров, 9 дверей, 8 крыльев; F2: 22 спавна, 8 ориентиров, 14 дверей; F3: 27 спавнов, 9 ориентиров, 9 дверей; F4: 15 спавнов, 11 ориентиров, 9 обрамлённых дверей, **честная дуэль 1v1 и 0 обходов мимо `door_boss`**, `78 choking_ash / 156 ember_bed / 1 lever_off / 3 riddle braziers`, 557 декоративных тайлов)
+- `test` — **83/83 passed** (`tests/core.test.ts`)
+- `sim` — F1 `oil_bomber` 100%; F2 `lakiratas_awakened` (`495 HP / 50 ATK / 10 DEF`) — `NORMAL 6/100 (6%)`, **`TRUE 1/100 (1%)`**; F3 `hobgoblin_squad` 100%, `goblin_lord` — `NORMAL 25/25`, `TRUE 24/25 (96%)`; F4 `orc_squad` — `NORMAL/TRUE 25/25 (100%, 19 х.)`, `orc_warrior_boss` — `NORMAL 23/25 (92%, 44 х.)`, **`TRUE` с обычным китом `14/25 (56%, 8 смертей, 39 х.)`**, `TRUE` апекс `23/25 (92%, 30 х.)`
+- `build` — успешно **без предупреждений** (5 JS-чанков, 2.49s)
+- Живой браузер-QA (`1440×900` и `390×844`) — **0 ошибок консоли, 0 `404`**, **16/16 новых PNG 4-го этажа HTTP `200`**, 9-слотовая экипировка ровная на десктопе и мобилке.
 
 **Живой Cloudflare-бэкенд (Вариант В — только облако):**
 - URL: `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev` (`accountId`: `5c7dce8b0976911fb5e593773b7efa12`).
-- Worker: `labyrinth-of-skills-api` (`MAX_ALLOWED_FLOOR=4` **активен на проде**, `/api/health` и `/api/leaderboard` проверены, `maxFloor: 5` возвращает `400`).
+- Worker: `labyrinth-of-skills-api` (в репозитории **`MAX_ALLOWED_FLOOR=5`** — для приёма `maxFloor: 5` на проде выполнить `cd worker && npm run deploy`).
 - D1: `labyrinth-of-skills-db` (`aa7cd19c-490d-4883-b8de-b09eda14dfa3`, `eeur`, таблицы `leaderboard`, `rate_limits`).
 - Durable Object (SQLite): `ChatRoomDO` (`CHAT_ROOM`, WebSocket Hibernation API, до 200 сообщений, антиспам 5 msg / 10s).
 - CORS: `https://kitik82.github.io`, `http://localhost:5173`, `http://127.0.0.1:5173`.
@@ -42,6 +42,11 @@
 - Тактические объекты: разрушаемые `war_banner` (`+3` урона врагам рядом) и `dread_totem` (DC 56 / `+8%` усталости разума раз в 3 хода) — `30 HP`, ломаются ударом/стрелами/огнём/маслом (без двойного удара бомбой), при разрушении удаляют свой `MapLight`, дают `off_balance` врагам в радиусе 5 и `-10%` усталости.
 - Pass 2 телеграфы для всех 4 атак 3-го этажа, `forge`/`banner` ореолы, hover-карточки пропсов, цвета миникарты, секторальные эмбиенты.
 
+### Этаж 4 — «Пепельные Чертоги Орков» (`116×88`, `src/content/floors/floor04.ts`, `src/core/ai/orcAI.ts`)
+- 10 секторов: `f4_entry_camp` (гном с репликами `shop_f4`/`f4_lore` и спасённый кузнец + наковальня с 3 орочьими рецептами), `f4_ash_gallery`, `f4_balthazar_arena` (обнаружение `+1 ИНТ / +2 MP` + 3-волновое испытание Бальтазара → `fighting_spirit_belt`; в «Настоящей» Клятва без зелий → титул `balthazar_chosen`), `f4_guard_hall` (рычаг срезки → `f4_warlord_gate`), `f4_ember_hearth`, `f4_mid_camp`, `f4_warlord_gate`, скрытая `f4_secret_sanctum` (открывается после зажжения 3 потухших очагов — без визуальной утечки `secret_wall` до решения; внутри `heavy_greatsword` с `[R]` `heavy_sweep` и `+3 АТК` двуручного хвата + стела `+1 СИЛ / +1 ЛОВ`), `f4_boss_arena` (честная 1v1 дуэль без обхода) и запечатанная `floor5_stairs` (`maxFloor: 5`).
+- Враги: `orc_swordsman`, `orc_spearman` (`hopCooldown=4`), `orc_brawler` (захват оружия → `disarmed` + костолом), `orc_elite` (широкий замах + пепельный топот) и **3-фазный `orc_warrior_boss`** (`640 HP / 44 ATK / 10 DEF`, `bombWardActive: true`, Фаза II угли/пепел/навершие, Фаза III Берсерк с иммунитетом к параличу в «Настоящей»; чистая победа → `ashen_wrist_guard` `-50%` огня/углей и титул `ash_conqueror`).
+- Механики: **9-й слот экипировки `belt`** (универсальный `+АТК` для обоих режимов, не дублируется Айраком), `orc_guard` (+8 ЗАЩ, -50% урона, рипост) и слом стойки через `mighty_strike` / `heavy_sweep` / `heavy_greatsword` / `unarmed_grit`; `choking_ash` (пассивная `breathless` режет расход вдвое, активная даёт 100% иммунитет); `ember_bed` (отбрасывание с `fireSource: 'trap'` без штрафа наград босса); `ashen_salve` (`curesBurn`); фикс `counter` и `-35%` выносливости у `sustained_combat`; 16 новых PNG (`tools/generate-floor4-sprites.ts`).
+
 ## 3. Полировка, UI, звук и последние чистки
 - **UI/UX:** безрамочное главное меню (`TitleScreen.tsx`, `title_bg.jpg`, SVG-линейка, шаг 2 `NewRunModal`); шрифты `Ruslan Display` (`h1` только) + `Ponomar` (эпиграф) + `Alegreya Sans` (UI). Глобальный `Escape` работает и на экране заголовка; блокировки хоткеев поверх диалогов/ковки/победы; сдвиг hover-карточки врага под HP босса; `[Q]` с `ellipsis`; одноколоночные адаптивные сетки модалок на мобилке (`390×844`), скролл в `DialogueModal`/`DeathModal`; расширенные тач-кнопки (`[R]`, лук, `Отдых`, `[Q]`, `Ждать`, `B`, `F`, `I`, `K`).
 - **Рендер/звук/навыки:** `isMonsterHiddenFromPlayer` устраняет утечки скрытых ассасинов в hover/A\*/авто-шаге/Pass 2/HP-баре; визуалы `lakiratas_relic_sword`, `mine_shield`, `goblin_buckler` и оружия 2–3 этажей в превью; `ainshar_flash`; звуки `deflect`/`eat`; 4 SVG-иконки (`trap_disarm`, `dungeon_hearing`, `dark_adaptation`, `unarmed_grit`).
@@ -49,16 +54,17 @@
 - **Чистка структуры:** удалены устаревший `docs/FLOOR02_PLAN.md`, 7 неиспользуемых PNG тайлов (`*_cap.png`, `house_wall_face.png`, `house_roof_ridge.png`) и 2 неиспользуемых flash-спрайта (`broken_man_flash.png`, `dwarf_king_flash.png`); убраны захардкоженные локальные пути из `tools/generate-hero-outfits.ts` (теперь через `QA_OUT_DIR`); обновлены `package.json`, `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/GDD.md`.
 
 ## 4. Следующие шаги (по согласованию с пользователем)
-1. **Тестирование этажей 1–3 на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`), в том числе с временным откатом `TEMP_REWIND_ON_DEATH = true`.
-2. Когда пользователь скажет — **вернуть строгий permadeath** (`TEMP_REWIND_ON_DEATH = false`).
-3. **Планирование 4-го этажа** — только по запросу пользователя (сейчас `floor4_stairs` запечатан).
+1. **Задеплоить обновлённый Cloudflare Worker** (`cd worker; npm run deploy`), чтобы прод-лидерборд принимал `maxFloor: 5` при прохождении 4-го этажа.
+2. **Тестирование этажей 1–4 на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`), в том числе с временным откатом `TEMP_REWIND_ON_DEATH = true`.
+3. Когда пользователь скажет — **вернуть строгий permadeath** (`TEMP_REWIND_ON_DEATH = false`).
+4. **Планирование 5-го этажа** — только по запросу пользователя (сейчас `floor5_stairs` запечатан).
 
 ## 5. Ключевые файлы
 - Типы/схемы: `src/core/types/index.ts`, `src/core/schemas.ts`, `vite.config.ts`, `package.json`.
-- Ядро: `src/core/engine/engine.ts` (`dispatch`, `TEMP_REWIND_ON_DEATH`, бой, ловушки, знамёна/тотемы, бочки, баррикады, рычаги, двери), `src/core/ai/{ratAI,goblinAI}.ts`, `src/core/combat/{anatomy,inventory,stats,statuses}.ts`, `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/{leveling,skillEngine,telemetry}.ts`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
+- Ядро: `src/core/engine/engine.ts` (`dispatch`, `TEMP_REWIND_ON_DEATH`, бой, ловушки, знамёна/тотемы, пепел/угли, испытания Бальтазара, бочки, баррикады, рычаги, двери), `src/core/ai/{ratAI,goblinAI,orcAI}.ts`, `src/core/combat/{anatomy,inventory,stats,statuses}.ts`, `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/{leveling,skillEngine,telemetry}.ts`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
 - Бэкенд: `worker/{schema.sql,cloudflare.config.ts,README.md,src/index.ts}`.
-- Контент: `src/content/{items,skills,monsters,npcs,recipes,difficulty,palette,community}.ts`, `src/content/floors/{index,floor01,floor02,floor03}.ts`.
+- Контент: `src/content/{items,skills,monsters,npcs,recipes,difficulty,palette,community}.ts`, `src/content/floors/{index,floor01,floor02,floor03,floor04}.ts`.
 - Рендер/звук/стор: `src/render/{assets,heroSprite,renderer}.ts`, `src/audio/soundEngine.ts`, `src/store/gameStore.ts`.
 - UI: `src/ui/{TitleScreen,CharacterCreationModal,HudPanels,Modals,SkillIcon}.tsx`, `src/App.tsx`, `src/styles.css`.
-- Инструменты: `tools/{pixel-refinery,generate-tileset,generate-hero-outfits,generate-floor2-sprites,generate-floor3-sprites,validate-content,simulate-balance}.ts`.
-- Тесты: `tests/core.test.ts` (73 теста).
+- Инструменты: `tools/{pixel-refinery,generate-tileset,generate-hero-outfits,generate-floor2-sprites,generate-floor3-sprites,generate-floor4-sprites,validate-content,simulate-balance}.ts`.
+- Тесты: `tests/core.test.ts` (83 теста).

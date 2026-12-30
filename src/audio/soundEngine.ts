@@ -248,6 +248,76 @@ function getSectorProfile(sector: string): SectorProfile {
         chimeChance: 0.5,
         subWeight: 0.14,
       };
+    case 'f4_entry_camp':
+    case 'f4_mid_camp':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.42,
+        droneCutoff: 170,
+        droneLevel: 0.14,
+        windCutoff: 230,
+        windLevel: 0.15,
+        dripMinMs: 5200,
+        dripMaxMs: 9200,
+        chimeChance: 0.25,
+        subWeight: 0.08,
+      };
+    case 'f4_ash_gallery':
+    case 'f4_guard_hall':
+    case 'f4_warlord_gate':
+    case 'f4_secret_sanctum':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.54,
+        droneCutoff: 145,
+        droneLevel: 0.19,
+        windCutoff: 260,
+        windLevel: 0.18,
+        dripMinMs: 4200,
+        dripMaxMs: 8000,
+        chimeChance: 0.35,
+        subWeight: 0.15,
+      };
+    case 'f4_ember_hearth':
+    case 'f4_boss_arena':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.5,
+        droneCutoff: 132,
+        droneLevel: 0.21,
+        windCutoff: 310,
+        windLevel: 0.2,
+        dripMinMs: 3600,
+        dripMaxMs: 6800,
+        chimeChance: 0.3,
+        subWeight: 0.18,
+      };
+    case 'f4_balthazar_arena':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.62,
+        droneCutoff: 165,
+        droneLevel: 0.18,
+        windCutoff: 220,
+        windLevel: 0.12,
+        dripMinMs: 4800,
+        dripMaxMs: 8600,
+        chimeChance: 0.65,
+        subWeight: 0.14,
+      };
+    case 'floor5_stairs':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.58,
+        droneCutoff: 180,
+        droneLevel: 0.15,
+        windCutoff: 210,
+        windLevel: 0.11,
+        dripMinMs: 4500,
+        dripMaxMs: 8200,
+        chimeChance: 0.5,
+        subWeight: 0.08,
+      };
     case 'outer_corridors':
     default:
       return {
@@ -1735,6 +1805,22 @@ class SoundEngine {
         this.noiseBurst(0.065, 920 * jitter, 1.8, 0.14, 'bandpass', 480, 0, 0.004, 'sfx', 'pink');
         this.noiseBurst(0.055, 1280 * jitter, 2.0, 0.12, 'bandpass', 620, 0.085, 0.004, 'sfx', 'pink');
         this.tone(160 * jitter, 90, 0.05, 'triangle', 0.08, 0.01, 0.004, 'sfx');
+        break;
+
+      case 'stomp_slam':
+      case 'pillar_slam':
+        // Deep seismic stone thud + ash rubble crunch
+        this.tone(92 * jitter, 26, 0.36, 'sine', 0.3, 0, 0.004, 'cavern');
+        this.tone(134 * jitter, 42, 0.24, 'triangle', 0.16, 0.01, 0.004, 'cavern', 320);
+        this.noiseBurst(0.32, 340 * jitter, 0.9, 0.24, 'lowpass', 120, 0, 0.012, 'cavern', 'brown');
+        this.noiseBurst(0.18, 980 * jitter, 1.6, 0.14, 'bandpass', 380, 0.025, 0.008, 'sfx', 'pink');
+        break;
+
+      case 'orc_grunt':
+        // Low guttural orc war-grunt
+        this.tone(108 * jitter, 62 * jitter, 0.22, 'sawtooth', 0.13, 0, 0.02, 'cavern', 320);
+        this.tone(152 * jitter, 88 * jitter, 0.16, 'triangle', 0.09, 0.02, 0.02, 'sfx', 480);
+        this.noiseBurst(0.18, 420 * jitter, 1.4, 0.12, 'bandpass', 190, 0.01, 0.02, 'cavern', 'brown');
         break;
     }
   }

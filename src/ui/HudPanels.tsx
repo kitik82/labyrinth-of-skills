@@ -384,6 +384,17 @@ export function MinimapPanel({
         else if (t.sector === 'f3_slag_forge') ctx.fillStyle = '#80412b';
         else if (t.sector === 'f3_secret_armory') ctx.fillStyle = '#566482';
         else if (t.sector === 'f3_throne_hall') ctx.fillStyle = '#731424';
+        else if (t.kind === 'ember_bed') ctx.fillStyle = '#cc4e1f';
+        else if (t.kind === 'choking_ash') ctx.fillStyle = '#807a72';
+        else if (t.kind === 'altar_balthazar') ctx.fillStyle = '#e8aa38';
+        else if (t.sector === 'f4_entry_camp' || t.sector === 'f4_mid_camp') ctx.fillStyle = '#6b533b';
+        else if (t.sector === 'f4_ash_gallery' || t.sector === 'f4_guard_hall') ctx.fillStyle = '#59555e';
+        else if (t.sector === 'f4_ember_hearth') ctx.fillStyle = '#8c3c26';
+        else if (t.sector === 'f4_balthazar_arena') ctx.fillStyle = '#8f5e2c';
+        else if (t.sector === 'f4_secret_sanctum') ctx.fillStyle = '#62738c';
+        else if (t.sector === 'f4_warlord_gate') ctx.fillStyle = '#6e4238';
+        else if (t.sector === 'f4_boss_arena') ctx.fillStyle = '#7d1c1c';
+        else if (t.sector === 'floor5_stairs') ctx.fillStyle = '#f0be4a';
         else ctx.fillStyle = t.fog === 2 ? '#747b82' : '#474954';
         ctx.fillRect(x * 2, y * 2, 2, 2);
       }
@@ -398,7 +409,7 @@ export function MinimapPanel({
     }
     // Lakiratas Altar beacon (Floor 2)
     if (floorLm?.altarPos) {
-      ctx.fillStyle = '#b81d31';
+      ctx.fillStyle = game.floor === 4 ? '#f0be4a' : '#b81d31';
       ctx.fillRect(floorLm.altarPos.x * 2 - 1, floorLm.altarPos.y * 2 - 1, 4, 4);
     }
     // Crimson boss marker
@@ -699,9 +710,15 @@ export function HotbarDock({ game }: { game: GameState }) {
               : isBossVisible.phase === 2
                 ? '[ ФАЗА II ]'
                 : ''
-            : isBossVisible.phase >= 2
-              ? '[ БЕРСЕРК! ]'
-              : '';
+            : isBossVisible.defId === 'orc_warrior_boss'
+              ? isBossVisible.phase >= 3
+                ? '[ БЕРСЕРК! ]'
+                : isBossVisible.phase === 2
+                  ? '[ ФАЗА II: ПЛАМЯ ]'
+                  : ''
+              : isBossVisible.phase >= 2
+                ? '[ БЕРСЕРК! ]'
+                : '';
         return (
           <div
             className="panel-stone"
@@ -1271,7 +1288,7 @@ export function HotbarDock({ game }: { game: GameState }) {
           className="panel-system font-ui"
           style={{
             position: 'absolute',
-            top: 96,
+            top: isBossVisible ? 124 : 56,
             left: '50%',
             transform: 'translateX(-50%)',
             padding: '7px 16px',

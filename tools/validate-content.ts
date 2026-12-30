@@ -2,6 +2,7 @@ import { DIFFICULTIES } from '../src/content/difficulty.ts';
 import { FLOOR1_LANDMARKS } from '../src/content/floors/floor01.ts';
 import { FLOOR2_LANDMARKS } from '../src/content/floors/floor02.ts';
 import { FLOOR3_LANDMARKS } from '../src/content/floors/floor03.ts';
+import { FLOOR4_LANDMARKS } from '../src/content/floors/floor04.ts';
 import { ITEMS } from '../src/content/items.ts';
 import { MONSTERS } from '../src/content/monsters.ts';
 import { SKILLS } from '../src/content/skills.ts';
@@ -527,6 +528,147 @@ console.log(
 );
 console.log(
   `Validated Floor 3: ${f3.monsters.length} monsters, ${f3Targets.length} landmarks, ${f3DoorCount} framed doors (${f3SingleDoorCount} single closed iron/wood), ${f3DecorCount} decorated tiles.`
+);
+
+// --- Floor 4 Validation ---
+const f4 = createNewGame('true', 44, 1);
+enterFloor(f4, 4, []);
+const f4Start = FLOOR4_LANDMARKS.spawnPos;
+const f4Targets: Array<[string, { x: number; y: number }]> = [
+  ['F4 Ash Gallery', { x: 40, y: 73 }],
+  ['F4 Balthazar Altar (adjacent)', { x: FLOOR4_LANDMARKS.altarPos.x - 1, y: FLOOR4_LANDMARKS.altarPos.y }],
+  ['F4 Guard Hall', { x: 44, y: 47 }],
+  ['F4 Mid-Camp Chest (adjacent)', { x: FLOOR4_LANDMARKS.midCampChestPos.x + 1, y: FLOOR4_LANDMARKS.midCampChestPos.y }],
+  ['F4 Ember Hearth', { x: 86, y: 43 }],
+  ['F4 Hearth Chest (adjacent)', { x: FLOOR4_LANDMARKS.hearthChestPos.x - 1, y: FLOOR4_LANDMARKS.hearthChestPos.y }],
+  ['F4 Warlord Gate', { x: 42, y: 18 }],
+  ['F4 Secret Brick (adjacent)', { x: FLOOR4_LANDMARKS.secretBrickPos.x + 1, y: FLOOR4_LANDMARKS.secretBrickPos.y }],
+  ['F4 Boss Door', FLOOR4_LANDMARKS.bossDoorPos[0]!],
+  ['F4 Boss Spawn', FLOOR4_LANDMARKS.bossSpawnPos],
+  ['F4 Floor 5 Stairs', FLOOR4_LANDMARKS.stairsDownPos],
+];
+for (const [label, pt] of f4Targets) {
+  if (!isReachable(f4, f4Start.x, f4Start.y, pt.x, pt.y)) {
+    console.error(`UNREACHABLE F4 landmark: ${label} (${pt.x}, ${pt.y})`);
+    errors++;
+  } else {
+    console.log(`OK reachable: ${label} (${pt.x}, ${pt.y})`);
+  }
+}
+
+for (const [idx, br] of FLOOR4_LANDMARKS.secretRiddleBraziers.entries()) {
+  const bt = f4.tiles[br.y]?.[br.x];
+  if (!bt || bt.kind !== 'brazier_unlit') {
+    console.error(`INVALID F4 riddle brazier ${idx} at (${br.x}, ${br.y}): kind=${bt?.kind ?? 'OOB'}`);
+    errors++;
+  }
+}
+
+let f4DoorCount = 0;
+let f4SingleDoorCount = 0;
+let f4DecorCount = 0;
+let f4AshCount = 0;
+let f4EmberCount = 0;
+let f4LeverOffCount = 0;
+const isF4DoorFrameSolid = (tile: (typeof f4.tiles)[number][number] | undefined): boolean =>
+  !tile || !tile.walkable || tile.kind.startsWith('door_');
+for (let y = 0; y < f4.height; y++) {
+  for (let x = 0; x < f4.width; x++) {
+    const t = f4.tiles[y]![x]!;
+    if (t.decor) f4DecorCount++;
+    if (t.kind === 'choking_ash') f4AshCount++;
+    if (t.kind === 'ember_bed') f4EmberCount++;
+    if (t.kind === 'lever_off') {
+      f4LeverOffCount++;
+      const tgt = t.leverTarget;
+      const tgtTile = tgt ? f4.tiles[tgt.y]?.[tgt.x] : undefined;
+      if (!tgt || !tgtTile || !tgtTile.kind.startsWith('door_')) {
+        console.error(`INVALID F4 lever_off at (${x}, ${y})`);
+        errors++;
+      } else {
+        console.log(`OK Floor 4 lever_off (${x}, ${y}) -> ${tgtTile.kind} (${tgt.x}, ${tgt.y})`);
+      }
+    }
+    if (!t.kind.startsWith('door_')) continue;
+    f4DoorCount++;
+    const nsFramed = isF4DoorFrameSolid(f4.tiles[y - 1]?.[x]) && isF4DoorFrameSolid(f4.tiles[y + 1]?.[x]);
+    const weFramed = isF4DoorFrameSolid(f4.tiles[y]?.[x - 1]) && isF4DoorFrameSolid(f4.tiles[y]?.[x + 1]);
+    if (!nsFramed && !weFramed) {
+      console.error(`FLOATING/BYPASSABLE F4 door: ${t.kind} at (${x}, ${y})`);
+      errors++;
+    }
+    if (t.kind === 'door_iron' || t.kind === 'door_wood') {
+      f4SingleDoorCount++;
+      if (t.walkable) {
+        console.error(`OPEN F4 door by default: ${t.kind} at (${x}, ${y})`);
+        errors++;
+      }
+      const adjDoors = [
+        f4.tiles[y - 1]?.[x],
+        f4.tiles[y + 1]?.[x],
+        f4.tiles[y]?.[x - 1],
+        f4.tiles[y]?.[x + 1],
+      ].filter((nb) => nb && (nb.kind === 'door_iron' || nb.kind === 'door_wood'));
+      if (adjDoors.length > 0) {
+        console.error(`DOUBLED F4 door: ${t.kind} at (${x}, ${y})`);
+        errors++;
+      }
+    }
+  }
+}
+
+const f4BossMonsters = f4.monsters.filter((m) => m.sector === 'f4_boss_arena');
+if (f4BossMonsters.length !== 1 || f4BossMonsters[0]?.defId !== 'orc_warrior_boss') {
+  console.error(`INVALID F4 boss arena spawns: ${f4BossMonsters.map((m) => m.defId).join(', ')}`);
+  errors++;
+} else {
+  console.log('OK Floor 4 boss arena starts as honorable 1v1 duel (orc_warrior_boss only).');
+}
+
+const savedF4BossDoors = FLOOR4_LANDMARKS.bossDoorPos.map((p) => ({
+  x: p.x,
+  y: p.y,
+  kind: f4.tiles[p.y]![p.x]!.kind,
+  walkable: f4.tiles[p.y]![p.x]!.walkable,
+  transparent: f4.tiles[p.y]![p.x]!.transparent,
+}));
+for (const bd of FLOOR4_LANDMARKS.bossDoorPos) {
+  f4.tiles[bd.y]![bd.x]!.kind = 'wall';
+  f4.tiles[bd.y]![bd.x]!.walkable = false;
+  f4.tiles[bd.y]![bd.x]!.transparent = false;
+}
+const f4Backdoor = isReachable(f4, f4Start.x, f4Start.y, FLOOR4_LANDMARKS.bossSpawnPos.x, FLOOR4_LANDMARKS.bossSpawnPos.y, true);
+for (const bd of savedF4BossDoors) {
+  f4.tiles[bd.y]![bd.x]!.kind = bd.kind;
+  f4.tiles[bd.y]![bd.x]!.walkable = bd.walkable;
+  f4.tiles[bd.y]![bd.x]!.transparent = bd.transparent;
+}
+if (f4Backdoor) {
+  console.error('BACKDOOR DETECTED: f4_boss_arena is reachable without passing through door_boss!');
+  errors++;
+} else {
+  console.log('OK Floor 4 boss arena has zero backdoor bypassing door_boss.');
+}
+
+const f4SafeMobs = f4.monsters.filter((m) =>
+  ['f4_entry_camp', 'f4_mid_camp', 'f4_balthazar_arena', 'f4_secret_sanctum', 'floor5_stairs'].includes(m.sector)
+);
+if (f4SafeMobs.length > 0) {
+  console.error(`INVALID F4 monsters in safe/shrine sector: ${f4SafeMobs.map((m) => `${m.defId}@${m.sector}`).join(', ')}`);
+  errors++;
+}
+for (const m of f4.monsters) {
+  const mt = f4.tiles[m.y]?.[m.x];
+  if (!mt || !mt.walkable) {
+    console.error(`INVALID F4 monster spawn: ${m.defId} at (${m.x}, ${m.y})`);
+    errors++;
+  }
+}
+console.log(
+  `OK Floor 4 hazards: ${f4AshCount} choking_ash, ${f4EmberCount} ember_bed, ${f4LeverOffCount} lever_off, ${FLOOR4_LANDMARKS.secretRiddleBraziers.length} riddle braziers.`
+);
+console.log(
+  `Validated Floor 4: ${f4.monsters.length} monsters, ${f4Targets.length} landmarks, ${f4DoorCount} framed doors (${f4SingleDoorCount} single closed iron/wood), ${f4DecorCount} decorated tiles.`
 );
 
 if (errors > 0) {

@@ -8,6 +8,7 @@ Non-negotiable rules (details in `AGENTS.md`):
 - Hero look = 4 outfits × 2 genders, all sprites face 3/4 right, mask-based recolor only, armor never changes appearance.
 - Pure deterministic `src/core/` (no React/DOM/Canvas; PRNG from `src/core/engine/rng.ts`).
 - Cyrillic fonts: `Ruslan Display` (`h1` logo only), `Ponomar` (epigraph ≥18–19px), `Alegreya Sans` (all UI).
-- Floors 1–3 are live and tested; do NOT plan Floor 4 until the user asks.
+- Floors 1–4 are live and tested; do NOT plan Floor 5 until the user asks.
+- Note `MAX_ALLOWED_FLOOR=5` is updated in `worker/` source (Cloudflare Worker needs redeploy before live leaderboard accepts `maxFloor: 5`).
 - Note temporary flag `TEMP_REWIND_ON_DEATH = true` in `src/core/engine/engine.ts` (switch back to `false` to restore strict permadeath when requested).
 - Run `typecheck`, `validate`, `test`, `build` before committing; answer the user in Russian.

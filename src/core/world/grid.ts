@@ -48,6 +48,7 @@ export function tileDefaults(kind: TileKind): { walkable: boolean; transparent: 
     case 'brazier_unlit':
     case 'brazier_lit':
     case 'altar_lakiratas':
+    case 'altar_balthazar':
     case 'anvil':
     case 'cage_bars':
     case 'oil_barrel':
@@ -68,6 +69,8 @@ export function tileDefaults(kind: TileKind): { walkable: boolean; transparent: 
     case 'basalt_floor':
     case 'iron_grate_floor':
     case 'carpet_crimson':
+    case 'choking_ash':
+    case 'ember_bed':
       return { walkable: true, transparent: true };
     default:
       return { walkable: true, transparent: true };
@@ -84,7 +87,10 @@ export function isSafeZoneSector(sector: FloorTile['sector']): boolean {
     sector === 'floor3_stairs' ||
     sector === 'f3_entry_camp' ||
     sector === 'f3_mid_camp' ||
-    sector === 'floor4_stairs'
+    sector === 'floor4_stairs' ||
+    sector === 'f4_entry_camp' ||
+    sector === 'f4_mid_camp' ||
+    sector === 'floor5_stairs'
   );
 }
 

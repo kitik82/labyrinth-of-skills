@@ -53,6 +53,7 @@ const ITEM_CATEGORY_META: Record<ItemCategory, { label: string; border: string; 
   armor: { label: 'Броня', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
   wrist: { label: 'Наручи', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
   gloves: { label: 'Перчатки', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
+  belt: { label: 'Пояс', border: '#d4932a', tint: 'rgba(212, 147, 42, 0.18)' },
   ring: { label: 'Кольцо', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
   medical: { label: 'Медицина', border: '#3c9a68', tint: 'rgba(60, 154, 104, 0.16)' },
   consumable: { label: 'Расходник', border: '#3c9aa0', tint: 'rgba(60, 154, 160, 0.16)' },
@@ -109,6 +110,12 @@ function ItemGlyph({ def, color, size = 18 }: { def: ItemDef; color: string; siz
         </>
       ) : cat === 'armor' || cat === 'wrist' || cat === 'gloves' ? (
         <path d="M6 4L10 6L14 4L16.5 7.5L14 9.5V16.5H6V9.5L3.5 7.5L6 4Z" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.2" strokeLinejoin="round" />
+      ) : cat === 'belt' ? (
+        <>
+          <rect x="2.5" y="7.5" width="15" height="5" rx="1.2" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.22" />
+          <rect x="7.5" y="6.2" width="5" height="7.6" rx="1" stroke="#f7d469" strokeWidth="1.5" fill="rgba(247,212,105,0.2)" />
+          <circle cx="10" cy="10" r="1" fill="#fff2cc" />
+        </>
       ) : cat === 'ring' ? (
         <>
           <circle cx="10" cy="11.5" r="4.5" stroke={color} strokeWidth="1.8" />
@@ -155,6 +162,9 @@ function renderEquipDelta(player: GameState['player'], itemId: string, large = f
     { label: 'ЗАЩ', val: def.defenseBonus - (curDef?.defenseBonus ?? 0) },
     { label: 'HP', val: def.hpBonus - (curDef?.hpBonus ?? 0) },
     { label: 'MP', val: def.mpBonus - (curDef?.mpBonus ?? 0) },
+    { label: 'ПРБ', val: (def.armorPierce ?? 0) - (curDef?.armorPierce ?? 0) },
+    { label: '2Р', val: (def.twoHandedBonusAtk ?? 0) - (curDef?.twoHandedBonusAtk ?? 0) },
+    { label: 'ДАЛ', val: (def.range ?? 1) - (curDef?.range ?? 1) },
   ].filter((x) => x.val !== 0);
   if (diffs.length === 0) return null;
   return (
@@ -288,10 +298,10 @@ export function InventoryModal({ game }: { game: GameState }) {
               </div>
             </div>
 
-            {/* Compact 8-Slot Equipment List */}
+            {/* Compact 9-Slot Equipment List */}
             <div>
               <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.06em', color: '#84f0e6', marginBottom: 5 }}>
-                ЭКИПИРОВКА (8 СЛОТОВ)
+                ЭКИПИРОВКА ({EQUIP_SLOTS_ALL.length} СЛОТОВ)
               </div>
               <div style={{ display: 'grid', gap: 4 }}>
                 {EQUIP_SLOTS_ALL.map((slot) => {
@@ -1416,7 +1426,9 @@ export function DialogueModal({ game }: { game: GameState }) {
           ? `${assetsBase}assets/portraits/portrait_blacksmith.png`
           : data.npc.id === 'lakiratas_altar'
             ? `${assetsBase}assets/tiles/altar_lakiratas.png`
-            : `${assetsBase}assets/portraits/portrait_broken_man.png`;
+            : data.npc.id === 'balthazar_altar'
+              ? `${assetsBase}assets/tiles/altar_balthazar.png`
+              : `${assetsBase}assets/portraits/portrait_broken_man.png`;
 
   return (
     <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_DIALOGUE' })}>

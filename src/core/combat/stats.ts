@@ -8,6 +8,7 @@ export const EQUIP_SLOTS_ALL: readonly EquipmentSlot[] = [
   'mainHand',
   'offHand',
   'beltQuick',
+  'belt',
   'armor',
   'wristGuard',
   'gloves',
@@ -18,7 +19,8 @@ export const EQUIP_SLOTS_ALL: readonly EquipmentSlot[] = [
 export const EQUIP_SLOT_LABELS: Record<EquipmentSlot, string> = {
   mainHand: 'Основная рука',
   offHand: 'Вторая рука / Щит',
-  beltQuick: 'Пояс (быстрая смена)',
+  beltQuick: 'Запасное оружие [Q]',
+  belt: 'Пояс',
   armor: 'Броня',
   wristGuard: 'Наруч',
   gloves: 'Перчатки',
@@ -68,6 +70,14 @@ export function getTitleIntBonus(player: PlayerState): number {
 
 export function getTitleAtkBonus(player: PlayerState): number {
   return player.titles.reduce((sum, id) => sum + (TITLES[id]?.atkBonus ?? 0), 0);
+}
+
+export function getTitleDefBonus(player: PlayerState): number {
+  return player.titles.reduce((sum, id) => sum + (TITLES[id]?.defBonus ?? 0), 0);
+}
+
+export function getTitleAccBonus(player: PlayerState): number {
+  return player.titles.reduce((sum, id) => sum + (TITLES[id]?.accBonus ?? 0), 0);
 }
 
 export function getTitleHpBonus(player: PlayerState): number {
@@ -153,7 +163,7 @@ export function computeDerivedStats(player: PlayerState, options?: { inDarkness?
     bonusMp += def.mpBonus;
     defense += def.defenseBonus;
   }
-  defense += player.armorFortifyBonus ?? 0;
+  defense += (player.armorFortifyBonus ?? 0) + getTitleDefBonus(player);
 
   // Level HP base: 100 at lvl 1, +10 per lvl
   const maxHp = 100 + (player.level - 1) * 10 + bonusHp + getTitleHpBonus(player);
@@ -208,6 +218,24 @@ export function computeDerivedStats(player: PlayerState, options?: { inDarkness?
     }
   }
 
+  // Universal Belt ATK bonus (applies in BOTH Normal and True, never double-counted by Iyrak!)
+  const beltInst = player.equipment.belt ?? null;
+  if (beltInst) {
+    const beltDef = ITEMS[beltInst.itemId];
+    if (beltDef && beltDef.attackBonus > 0) {
+      equipAtk += beltDef.attackBonus;
+      attackBreakdown.push({ source: beltDef.name, bonus: beltDef.attackBonus });
+    }
+  }
+
+  // Two-handed grip bonus (e.g. Heavy Greatsword when offHand is empty)
+  const activeForGrip = disarmed ? null : getActiveWeapon(player);
+  const gripDef = activeForGrip ? ITEMS[activeForGrip.itemId] : null;
+  if (gripDef?.twoHandedBonusAtk && !player.equipment.offHand) {
+    equipAtk += gripDef.twoHandedBonusAtk;
+    attackBreakdown.push({ source: 'Двуручный хват', bonus: gripDef.twoHandedBonusAtk });
+  }
+
   if ((!getActiveWeapon(player) || disarmed) && isSkillUnlocked(player, 'unarmed_grit')) {
     equipAtk += 4;
     attackBreakdown.push({ source: 'Упрямство безоружного', bonus: 4 });
@@ -256,6 +284,8 @@ export function computeDerivedStats(player: PlayerState, options?: { inDarkness?
   if (isSkillUnlocked(player, 'discernment')) accuracy += 8;
   if (isSkillUnlocked(player, 'sustained_combat') && sustainedStacks > 0) accuracy += Math.min(3, sustainedStacks) * 5;
   if (hasStatus(player.statuses, 'breathless_attack')) accuracy += 12;
+  const titleAcc = getTitleAccBonus(player);
+  if (titleAcc > 0) accuracy += titleAcc;
 
   if (!ignorePenalties) {
     if (isArmInjured(player.anatomy)) accuracy -= 14;
@@ -266,6 +296,7 @@ export function computeDerivedStats(player: PlayerState, options?: { inDarkness?
     if (player.mentalFatigue >= 60) accuracy -= 10;
     if (hasStatus(player.statuses, 'fear')) accuracy -= 12;
     if (hasStatus(player.statuses, 'confusion')) accuracy -= isSkillUnlocked(player, 'mental_resistance') ? 6 : 18;
+    if (hasStatus(player.statuses, 'ash_choke') && !hasStatus(player.statuses, 'breathless')) accuracy -= 15;
     if (options?.inDarkness && !isSkillUnlocked(player, 'dark_adaptation')) accuracy -= 10;
   }
 
@@ -284,6 +315,7 @@ export function computeDerivedStats(player: PlayerState, options?: { inDarkness?
   }
   if (isSkillUnlocked(player, 'dark_adaptation')) fovRadius += 1;
   if (options?.inDarkness && !isSkillUnlocked(player, 'dark_adaptation')) fovRadius = Math.max(4, fovRadius - 2);
+  if (hasStatus(player.statuses, 'ash_choke') && !hasStatus(player.statuses, 'breathless')) fovRadius = Math.max(3, fovRadius - 2);
   if (isHeadInjured(player.anatomy) && !ignorePenalties) fovRadius = Math.max(4, fovRadius - 1);
 
   // Move TU cost
@@ -369,5 +401,25 @@ export function getPlayerSectorLabel(state: GameState): string {
       return 'Тронный зал Знамени';
     case 'floor4_stairs':
       return 'Лестница на 4-й этаж';
+    case 'f4_entry_camp':
+      return 'Пепельный привал';
+    case 'f4_ash_gallery':
+      return 'Пепельные галереи';
+    case 'f4_guard_hall':
+      return 'Зал Железной стойки';
+    case 'f4_ember_hearth':
+      return 'Тлеющее горнило';
+    case 'f4_balthazar_arena':
+      return 'Алтарь Бальтазара';
+    case 'f4_secret_sanctum':
+      return 'Тайная оружейная чертогов';
+    case 'f4_mid_camp':
+      return 'Очаг воителей';
+    case 'f4_warlord_gate':
+      return 'Врата Воителя';
+    case 'f4_boss_arena':
+      return 'Пепельная арена Воителя';
+    case 'floor5_stairs':
+      return 'Лестница на 5-й этаж';
   }
 }

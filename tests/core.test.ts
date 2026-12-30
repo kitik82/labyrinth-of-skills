@@ -2111,3 +2111,246 @@ describe('Polish & Regression Fixes', () => {
     expect(crusher.telegraph?.kind).toBe('crusher_slam');
   });
 });
+
+describe('Floor 4 — Ashen Halls of the Orcs', () => {
+  it('transitions from Floor 3 to Floor 4 preserving rescued blacksmith and F4 Dwarf stock', () => {
+    const s = createNewGame('true', 701, 1);
+    enterFloor(s, 3, []);
+    s.player.floorProgress![2] = { bossDefeated: true, bossArenaEntered: true, bossArenaLeft: false, blacksmithRescued: true };
+    s.player.floorProgress![3] = { bossDefeated: true, bossArenaEntered: true, bossArenaLeft: false };
+    s.player.x = 106;
+    s.player.y = 18;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.floor).toBe(4);
+    expect(s.floorCleared).toBe(false);
+    expect(s.shopStock.some((e) => e.itemId === 'ashen_salve')).toBe(true);
+    expect(s.npcs.find((n) => n.id === 'captive_blacksmith')?.visible).toBe(true);
+  });
+
+  it('applies 9th belt slot universal ATK/DEF without Iyrak double-count and sustains on kill', () => {
+    const sNorm = createNewGame('normal', 702, 1);
+    const baseAtkNorm = computeDerivedStats(sNorm.player).attackPower;
+    const baseDefNorm = computeDerivedStats(sNorm.player).defense;
+    sNorm.player.equipment.belt = { uid: 'b1', itemId: 'fighting_spirit_belt', count: 1 };
+    expect(computeDerivedStats(sNorm.player).attackPower).toBe(baseAtkNorm + 3);
+    expect(computeDerivedStats(sNorm.player).defense).toBe(baseDefNorm + 3);
+
+    const sTrue = createNewGame('true', 703, 1);
+    unlockSkill(sTrue, 'iyrak_weapons_technique', []);
+    const baseAtkTrue = computeDerivedStats(sTrue.player).attackPower;
+    sTrue.player.equipment.belt = { uid: 'b2', itemId: 'fighting_spirit_belt', count: 1 };
+    expect(computeDerivedStats(sTrue.player).attackPower).toBe(baseAtkTrue + 3);
+
+    enterFloor(sTrue, 4, []);
+    const orc = sTrue.monsters.find((m) => m.defId === 'orc_spearman')!;
+    sTrue.player.hp = 50;
+    sTrue.player.mp = 2;
+    sTrue.player.stamina = 20;
+    sTrue.player.x = orc.x - 1;
+    sTrue.player.y = orc.y;
+    orc.hp = 1;
+    dispatch(sTrue, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(orc.alive).toBe(false);
+    expect(sTrue.player.hp).toBeGreaterThanOrEqual(62);
+    expect(sTrue.player.mp).toBeGreaterThanOrEqual(5);
+  });
+
+  it('unlocks f4_secret_sanctum via the 3 riddle braziers and awards two-handed greatsword + stat bonus', () => {
+    const s = createNewGame('true', 704, 1);
+    enterFloor(s, 4, []);
+    const braziers: Array<{ x: number; y: number }> = [];
+    for (let y = 0; y < s.height; y++) {
+      for (let x = 0; x < s.width; x++) {
+        if (s.tiles[y]![x]!.kind === 'brazier_unlit') braziers.push({ x, y });
+      }
+    }
+    expect(braziers.length).toBe(3);
+    for (const b of braziers) {
+      s.player.x = b.x;
+      s.player.y = b.y + 1;
+      dispatch(s, { type: 'INTERACT', x: b.x, y: b.y });
+    }
+    expect(s.player.floorProgress![4]?.secretPuzzleSolved).toBe(true);
+    expect(s.tiles[17]![20]!.walkable).toBe(true);
+
+    // Inspect inscription in f4_secret_sanctum grants +1 STR +1 AGI once
+    const strBefore = s.player.baseStrength;
+    const agiBefore = s.player.baseAgility;
+    dispatch(s, { type: 'INTERACT', x: 11, y: 14 });
+    expect(s.player.baseStrength).toBe(strBefore + 1);
+    expect(s.player.baseAgility).toBe(agiBefore + 1);
+    dispatch(s, { type: 'INTERACT', x: 11, y: 14 });
+    expect(s.player.baseStrength).toBe(strBefore + 1);
+
+    // Heavy Greatsword two-handed bonus when offHand is empty
+    s.player.equipment.mainHand = { uid: 'gs', itemId: 'heavy_greatsword', count: 1 };
+    s.player.equipment.offHand = null;
+    const twoHandAtk = computeDerivedStats(s.player).attackPower;
+    s.player.equipment.offHand = { uid: 'sh', itemId: 'wooden_shield', count: 1 };
+    expect(computeDerivedStats(s.player).attackPower).toBe(twoHandAtk - 3);
+  });
+
+  it('breaks orc_guard with mighty_strike and triggers ember_bed knockback as trap damage (no boss scorch)', () => {
+    const s = createNewGame('true', 705, 1);
+    enterFloor(s, 4, []);
+    unlockSkill(s, 'mighty_strike', []);
+    const boss = s.monsters.find((m) => m.defId === 'orc_warrior_boss')!;
+    boss.statuses.push({ id: 'orc_guard', turns: 2, intensity: 1 });
+    boss.telegraph = { kind: 'orc_heavy_slash', targetX: boss.x - 1, targetY: boss.y, expectedDamage: 40 };
+    s.player.x = boss.x - 1;
+    s.player.y = boss.y;
+    s.currentSector = 'f4_boss_arena';
+    s.tiles[boss.y]![boss.x + 1]!.kind = 'ember_bed';
+    s.tiles[boss.y]![boss.x + 1]!.walkable = true;
+    const hpBefore = boss.hp;
+    dispatch(s, { type: 'USE_SKILL', skillId: 'mighty_strike' });
+    expect(boss.statuses.some((st) => st.id === 'orc_guard')).toBe(false);
+    expect(boss.statuses.some((st) => st.id === 'armor_sunder')).toBe(true);
+    expect(boss.hp).toBeLessThan(hpBefore - 20);
+    expect(boss.bombHitsTaken ?? 0).toBe(0);
+    expect(boss.bombOilDamageTaken ?? 0).toBe(0);
+  });
+
+  it('distinguishes passive vs active breathless in choking_ash', () => {
+    const s = createNewGame('true', 706, 1);
+    enterFloor(s, 4, []);
+    unlockSkill(s, 'breathless', []);
+    s.tiles[s.player.y]![s.player.x]!.kind = 'choking_ash';
+    s.player.stamina = 40;
+    dispatch(s, { type: 'WAIT' });
+    // Passive breathless still gets ash_choke (halved drain, net regen +2 instead of +6)
+    expect(s.player.statuses.some((st) => st.id === 'ash_choke')).toBe(true);
+    // Activate breathless -> full immunity!
+    dispatch(s, { type: 'USE_SKILL', skillId: 'breathless' });
+    s.player.statuses = s.player.statuses.filter((st) => st.id !== 'ash_choke');
+    dispatch(s, { type: 'WAIT' });
+    expect(s.player.statuses.some((st) => st.id === 'ash_choke')).toBe(false);
+  });
+
+  it('completes Balthazar 3-wave gauntlet and awards Belt + Chosen title under No-Potion Oath', () => {
+    const s = createNewGame('true', 707, 1);
+    enterFloor(s, 4, []);
+    s.player.x = 86;
+    s.player.y = 69;
+    s.currentSector = 'f4_balthazar_arena';
+    const intBefore = s.player.baseIntelligence;
+    dispatch(s, { type: 'INTERACT', x: 87, y: 69 });
+    expect(s.player.baseIntelligence).toBe(intBefore + 1);
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'trial_oath' });
+    expect(s.player.floorProgress![4]?.balthazarState).toBe('wave1');
+
+    for (let wave = 1; wave <= 3; wave++) {
+      const waveMobs = s.monsters.filter((m) => m.alive && m.isBalthazarWave);
+      expect(waveMobs.length).toBeGreaterThan(0);
+      for (let i = 0; i < waveMobs.length; i++) {
+        const m = waveMobs[i]!;
+        m.hp = 1;
+        s.player.hp = 400;
+        s.player.x = m.x - 1;
+        s.player.y = m.y;
+        dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+      }
+    }
+    expect(s.player.floorProgress![4]?.balthazarState).toBe('cleared');
+    expect(s.player.inventory.some((it) => it?.itemId === 'fighting_spirit_belt')).toBe(true);
+    expect(s.player.titles).toContain('balthazar_chosen');
+  });
+
+  it('cancels enemy melee telegraph on counter and applies sustained_combat -35% stamina discount', () => {
+    const s = createNewGame('true', 708, 1);
+    enterFloor(s, 4, []);
+    unlockSkill(s, 'counter', []);
+    unlockSkill(s, 'sustained_combat', []);
+    const orc = s.monsters.find((m) => m.defId === 'orc_swordsman')!;
+    s.player.x = orc.x - 1;
+    s.player.y = orc.y;
+    s.player.stamina = 40;
+    s.player.mp = 20;
+    orc.telegraph = { kind: 'orc_heavy_slash', targetX: s.player.x, targetY: s.player.y, expectedDamage: 30 };
+    dispatch(s, { type: 'USE_SKILL', skillId: 'counter' });
+    // 10 * 0.65 = 7 stamina cost (+6 regen on turn tick -> 39 stamina, minus any non-hit!)
+    expect(orc.telegraph).toBeNull();
+    expect(s.player.stamina).toBeGreaterThanOrEqual(36);
+  });
+
+  it('gates floor5_stairs until orc_warrior_boss falls and awards clean ashen_wrist_guard + ash_conqueror + maxFloor 5', () => {
+    const s = createNewGame('true', 709, 1);
+    enterFloor(s, 4, []);
+    s.player.x = 101;
+    s.player.y = 18;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.currentSector).not.toBe('floor5_stairs');
+
+    const boss = s.monsters.find((m) => m.defId === 'orc_warrior_boss')!;
+    boss.hp = 1;
+    s.player.x = boss.x - 1;
+    s.player.y = boss.y;
+    s.currentSector = 'f4_boss_arena';
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(boss.alive).toBe(false);
+    expect(s.player.titles).toContain('ash_conqueror');
+    expect(s.player.inventory.some((it) => it?.itemId === 'ashen_wrist_guard')).toBe(true);
+
+    // Step onto Floor 5 stairs -> clears Floor 4 (records floor 5 in leaderboard)
+    s.player.x = 106;
+    s.player.y = 18;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.floorCleared).toBe(true);
+    expect(computeReachedFloor(s)).toBe(5);
+  });
+
+  it('prevents secret wall leak before braziers lit and blocks infinite orc_spearman kiting', () => {
+    const s = createNewGame('true', 710, 1);
+    enterFloor(s, 4, []);
+    // Inspect locked secret_wall -> MUST remain uninspected so renderer hides cracked face!
+    s.player.x = 21;
+    s.player.y = 17;
+    dispatch(s, { type: 'INTERACT', x: 20, y: 17 });
+    expect(s.tiles[17]![20]!.kind).toBe('secret_wall');
+    expect(s.tiles[17]![20]!.inspected).toBe(false);
+
+    // Spearman cannot backstep twice in a row (hopCooldown = 4)
+    const sp = s.monsters.find((m) => m.defId === 'orc_spearman')!;
+    sp.x = 40;
+    sp.y = 45;
+    sp.alerted = true;
+    s.player.x = 39;
+    s.player.y = 45;
+    s.currentSector = 'f4_guard_hall';
+    dispatch(s, { type: 'WAIT' });
+    const afterFirst = { x: sp.x, y: sp.y };
+    expect(sp.hopCooldown).toBeGreaterThan(0);
+    s.player.x = afterFirst.x - 1;
+    s.player.y = afterFirst.y;
+    dispatch(s, { type: 'WAIT' });
+    expect(sp.x).toBe(afterFirst.x);
+    expect(sp.y).toBe(afterFirst.y);
+  });
+
+  it('blocks mighty_strike & counter while disarmed and prevents mighty_strike through walls', () => {
+    const s = createNewGame('true', 711, 1);
+    enterFloor(s, 4, []);
+    unlockSkill(s, 'mighty_strike', []);
+    unlockSkill(s, 'counter', []);
+    const orc = s.monsters.find((m) => m.defId === 'orc_swordsman')!;
+    s.player.x = orc.x - 1;
+    s.player.y = orc.y;
+    s.player.mp = 20;
+    s.player.stamina = 40;
+    s.player.statuses.push({ id: 'disarmed', turns: 2, intensity: 1 });
+    dispatch(s, { type: 'USE_SKILL', skillId: 'mighty_strike' });
+    dispatch(s, { type: 'USE_SKILL', skillId: 'counter' });
+    expect(orc.hp).toBe(orc.maxHp);
+
+    // Range-2 weapon cannot mighty_strike through a solid wall tile
+    s.player.statuses = [];
+    s.player.equipment.mainHand = { uid: 'g', itemId: 'goblin_lord_glaive', count: 1 };
+    s.player.x = orc.x - 2;
+    s.player.y = orc.y;
+    s.tiles[orc.y]![orc.x - 1]!.kind = 'wall';
+    s.tiles[orc.y]![orc.x - 1]!.walkable = false;
+    s.tiles[orc.y]![orc.x - 1]!.transparent = false;
+    dispatch(s, { type: 'USE_SKILL', skillId: 'mighty_strike' });
+    expect(orc.hp).toBe(orc.maxHp);
+  });
+});

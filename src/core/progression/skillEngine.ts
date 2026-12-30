@@ -63,7 +63,7 @@ export function grantTitle(state: GameState, titleId: string, events: GameEvent[
 
 export function autoSlotActiveSkill(state: GameState, skillId: string): void {
   const def = SKILLS[skillId];
-  if (!def || def.skillMode === 'passive' || skillId === 'random_spirit_attack') return;
+  if (!def || def.skillMode === 'passive' || skillId === 'random_spirit_attack' || skillId === 'crimson_cleave' || skillId === 'heavy_sweep') return;
   if (!state.player.equippedActiveSkills) {
     state.player.equippedActiveSkills = [null, null, null];
   }
@@ -305,6 +305,7 @@ export function syncStaffSkill(state: GameState): void {
   for (const [itemId, skillId] of [
     ['wand_of_random_spirits', 'random_spirit_attack'],
     ['lakiratas_relic_sword', 'crimson_cleave'],
+    ['heavy_greatsword', 'heavy_sweep'],
   ] as const) {
     const equipped = hasItem(itemId);
     const prog = state.player.skills[skillId];
