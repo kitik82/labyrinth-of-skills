@@ -291,7 +291,6 @@ export const MONSTERS: Record<string, MonsterDef> = {
     hpOnKill: 14,
     drops: [
       { itemId: 'shaman_amulet', chance: 1.0, minCount: 1, maxCount: 1 },
-      { itemId: 'random_stat_potion', chance: 1.0, minCount: 1, maxCount: 1 },
     ],
     size: 'normal',
   },

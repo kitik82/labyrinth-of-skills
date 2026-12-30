@@ -483,9 +483,11 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
   const tile = getTile(state, mon.x, mon.y);
   if (tile) tile.blood = Math.min(3, tile.blood + (mon.isBoss ? 3 : 2));
 
-  // Loot quality, boss scorch tier & arena retreat check!
+  // Loot quality, boss scorch tier & arena retreat check (per-floor!)
   const bossTier = mon.isBoss ? getBossScorchTier(mon) : 'clean';
-  const fledBossArena = mon.isBoss && Boolean(p.bossArenaLeft);
+  const fledBossArena =
+    mon.isBoss &&
+    Boolean(state.floor === 1 ? p.bossArenaLeft : getOrCreateFloorProgress(p, state.floor).bossArenaLeft);
   const bossRewardTier: 'clean' | 'reduced' | 'charred' = !mon.isBoss
     ? 'clean'
     : bossTier === 'charred'
@@ -526,8 +528,9 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
     }
   }
 
+  const defeatedVerb = mon.defId.includes('rat') ? 'повержена' : 'повержен';
   const qText = mon.isBoss || def.drops.some((d) => d.usesQuality) ? ` (качество трофеев: ${quality}%)` : '';
-  appendLog(state, 'combat', `${mon.name} повержена! +${gold}G, +${def.hpOnKill} HP${qText}.`);
+  appendLog(state, 'combat', `${mon.name} ${defeatedVerb}! +${gold}G, +${def.hpOnKill} HP${qText}.`);
   events.push({ type: 'SFX', sfx: 'rat_death', x: mon.x, y: mon.y });
 
   if (!mon.isDummy && !mon.isNpcSpar) {
@@ -592,14 +595,39 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
     const fp2 = getOrCreateFloorProgress(p, 2);
     fp2.bossDefeated = true;
     fp2.bossScorchTier = bossTier;
-    addItemToInventory(state, 'random_stat_potion', 1);
-    grantTitle(state, 'goblin_breaker', events);
-    appendLog(
-      state,
-      'system',
-      '[ БОСС 2-ГО ЭТАЖА ПОВЕРЖЕН! ] Гоблин с посохом пал! Путь к лестнице на 3-й этаж открыт.'
-    );
-    pushToast(state, '[ ШАМАН ПОВЕРЖЕН! ]', 'gold');
+    if (bossRewardTier === 'clean') {
+      addItemToInventory(state, 'random_stat_potion', 1);
+      grantTitle(state, 'goblin_breaker', events);
+      appendLog(
+        state,
+        'system',
+        '[ БОСС 2-ГО ЭТАЖА ПОВЕРЖЕН! ] Чистая победа над Гоблином с посохом! Полные награды и титул «Разрушитель гоблинов» получены. Путь к лестнице на 3-й этаж открыт.'
+      );
+      pushToast(state, '[ ШАМАН ПОВЕРЖЕН! ]', 'gold');
+    } else if (bossRewardTier === 'reduced') {
+      if (!fledBossArena) {
+        addItemToInventory(state, 'random_stat_potion', 1);
+      }
+      const reason =
+        bossTier === 'singed' && fledBossArena
+          ? 'огонь опалил оберег и вы покинули святилище'
+          : bossTier === 'singed'
+            ? 'огонь бомб/масла опалил оберег'
+            : 'вы покинули святилище до победы';
+      appendLog(
+        state,
+        'system',
+        `[ БОСС 2-ГО ЭТАЖА ПОВЕРЖЕН ] Но ${reason} — награда и опыт снижены (без титула${fledBossArena ? ' и без зелья характеристик' : ''}). Путь на 3-й этаж открыт.`
+      );
+      pushToast(state, '[ ШАМАН ПОВЕРЖЕН (НАГРАДА СНИЖЕНА) ]', 'gold');
+    } else {
+      appendLog(
+        state,
+        'system',
+        '[ БОСС 2-ГО ЭТАЖА ПОВЕРЖЕН ] Оберег шамана полностью обуглен взрывами — трофеи, золото и опыт резко снижены (без титула и зелья). Путь на 3-й этаж открыт.'
+      );
+      pushToast(state, '[ ШАМАН ОБУГЛЕН (МИН. НАГРАДА) ]', 'crimson');
+    }
     events.push({ type: 'SFX', sfx: 'levelup' });
   } else if (mon.isBoss) {
     p.bossDefeated = true;
@@ -698,7 +726,13 @@ function applyDamageToMonster(
       }
       mon.bombOilDamageTaken = (mon.bombOilDamageTaken ?? 0) + dmg;
       if (mon.isBoss && !hadScorch) {
-        appendLog(state, 'danger', 'Пламя опалило шкуру Гигантской крысы — награда и ценность трофеев падают!');
+        appendLog(
+          state,
+          'danger',
+          state.floor === 2
+            ? 'Пламя опалило оберег Шамана — награда и ценность трофеев падают!'
+            : 'Пламя опалило шкуру Гигантской крысы — награда и ценность трофеев падают!'
+        );
       }
     } else if (options.fireSource === 'staff') {
       mon.staffFireDamageTaken = (mon.staffFireDamageTaken ?? 0) + dmg;
@@ -710,10 +744,25 @@ function applyDamageToMonster(
   }
 
   mon.hp -= dmg;
-  if (mon.isBoss && !state.player.bossDefeated && state.currentSector !== 'boss_arena' && !state.player.bossArenaLeft) {
-    state.player.bossArenaEntered = true;
-    state.player.bossArenaLeft = true;
-    appendLog(state, 'danger', 'Вы атакуете Гигантскую крысу из-за порога зала — полная награда за бой потеряна!');
+  const bossArenaSector = state.floor === 1 ? 'boss_arena' : state.floor === 2 ? 'f2_boss_sanctum' : null;
+  if (mon.isBoss && bossArenaSector) {
+    const fp = getOrCreateFloorProgress(state.player, state.floor);
+    const attackerSector = getTile(state, state.player.x, state.player.y)?.sector ?? state.currentSector;
+    if (!fp.bossDefeated && attackerSector !== bossArenaSector && !fp.bossArenaLeft) {
+      fp.bossArenaEntered = true;
+      fp.bossArenaLeft = true;
+      if (state.floor === 1) {
+        state.player.bossArenaEntered = true;
+        state.player.bossArenaLeft = true;
+      }
+      appendLog(
+        state,
+        'danger',
+        state.floor === 2
+          ? 'Вы атакуете Гоблина с посохом из-за порога святилища — полная награда за бой потеряна!'
+          : 'Вы атакуете Гигантскую крысу из-за порога зала — полная награда за бой потеряна!'
+      );
+    }
   }
   const tile = getTile(state, mon.x, mon.y);
   if (tile && !mon.isDummy && !mon.isNpcSpar) tile.blood = Math.min(3, tile.blood + 1);
@@ -1787,16 +1836,34 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
     if (tile.kind === 'pressure_plate' && tile.trapZone && !tile.trapDisarmed) {
       if (tile.trapZone >= 21) {
         const fp2 = getOrCreateFloorProgress(p, 2);
-        const key = `${p.x},${p.y}`;
-        if (!fp2.secretPlatesPressed) fp2.secretPlatesPressed = [];
-        if (!fp2.secretPlatesPressed.includes(key)) {
-          fp2.secretPlatesPressed.push(key);
-          appendLog(state, 'system', '[ Рунная плита вспыхивает бледным светом… ]');
-          events.push({ type: 'SFX', sfx: 'arcane_cast' });
-          if (fp2.secretPlatesPressed.length >= 3 && !fp2.secretPuzzleSolved) {
-            fp2.secretPuzzleSolved = true;
-            pushToast(state, '[ ПЕЧАТЬ ЧЕРТОГА СНЯТА! ]', 'cyan');
-            appendLog(state, 'system', '[ Все 3 руны отозвались! Тайный сундук на западе открыт для вас. ]');
+        if (!fp2.secretPuzzleSolved) {
+          if (!fp2.secretPlatesPressed) fp2.secretPlatesPressed = [];
+          const key = `${p.x},${p.y}`;
+          const lastKey = fp2.secretPlatesPressed[fp2.secretPlatesPressed.length - 1];
+          const expectedZone = 21 + fp2.secretPlatesPressed.length;
+          if (key === lastKey) {
+            // Standing/stepping on the already-lit last plate does not reset.
+          } else if (tile.trapZone === expectedZone) {
+            fp2.secretPlatesPressed.push(key);
+            appendLog(
+              state,
+              'system',
+              `[ Рунная плита вспыхивает бледным светом (${fp2.secretPlatesPressed.length}/3)… ]`
+            );
+            events.push({ type: 'SFX', sfx: 'arcane_cast' });
+            if (fp2.secretPlatesPressed.length >= 3) {
+              fp2.secretPuzzleSolved = true;
+              pushToast(state, '[ ПЕЧАТЬ ЧЕРТОГА СНЯТА! ]', 'cyan');
+              appendLog(state, 'system', '[ Все 3 руны отозвались по пути солнца! Тайный сундук на западе открыт. ]');
+            }
+          } else if (fp2.secretPlatesPressed.length > 0 || tile.trapZone !== 21) {
+            fp2.secretPlatesPressed = [];
+            appendLog(
+              state,
+              'danger',
+              '[ Плита глухо скрежещет — порядок нарушен! Руны гаснут (север → центр → юг). ]'
+            );
+            events.push({ type: 'SFX', sfx: 'trap_click' });
           }
         }
       } else {
@@ -2447,7 +2514,9 @@ export function openNpcDialogue(state: GameState, npc: NpcEntity, events: GameEv
   } else if (npc.id === 'lost_king_dwarf') {
     if (npc.flags.floor2Merchant || state.floor >= 2) {
       p.shopUnlocked = true;
-      state.shopStock = buildDwarfShopStock(state);
+      if (state.shopStock.length === 0) {
+        state.shopStock = buildDwarfShopStock(state);
+      }
       nodeId = 'shop_ready';
     } else if (!diff.dwarfRequiresTrial || p.shopUnlocked) {
       if (!p.shopUnlocked) {
@@ -2780,6 +2849,16 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
   }
 
   if (t.kind === 'chest_closed') {
+    if (state.floor === 2 && t.sector === 'f2_secret_vault' && !getOrCreateFloorProgress(p, 2).secretPuzzleSolved) {
+      appendLog(
+        state,
+        'danger',
+        '[ Сундук скован рунической печатью! Пройдите по трём плитам в порядке пути солнца: север → центр → юг. ]'
+      );
+      pushToast(state, '[ ПЕЧАТЬ ЗАПЕРТА ]', 'cyan');
+      events.push({ type: 'SFX', x: tx, y: ty, sfx: 'trap_click' });
+      return;
+    }
     t.kind = 'chest_open';
     const chestDef = getFloorDef(state.floor)?.chestLoot[`${tx},${ty}`];
     if (chestDef) {

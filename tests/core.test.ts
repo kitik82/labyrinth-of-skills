@@ -1095,15 +1095,118 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     expect(unlockSkill(s, 'archery', [])).toBe(false);
   });
 
-  it('uses floor-scoped chest loot (Floor 1 staff_of_flame vs Floor 2 wand_of_random_spirits)', () => {
+  it('uses floor-scoped chest loot and locks Floor 2 secret vault chest until plates 21->22->23 are solved in order', () => {
     const s2 = createNewGame('true', 204, 1);
     enterFloor(s2, 2, []);
     const c = FLOOR2_LANDMARKS.secretChestPos;
     s2.player.x = c.x + 1;
     s2.player.y = c.y;
+    // Locked before solving puzzle
+    dispatch(s2, { type: 'INTERACT', x: c.x, y: c.y });
+    expect(s2.tiles[c.y]![c.x]!.kind).toBe('chest_closed');
+    expect(s2.player.inventory.some((it) => it?.itemId === 'wand_of_random_spirits')).toBe(false);
+
+    // Wrong order resets (center 22 first)
+    s2.player.x = 10;
+    s2.player.y = 16;
+    dispatch(s2, { type: 'MOVE_OR_ATTACK', dx: 0, dy: 1 }); // (10,17) zone 22
+    expect(s2.player.floorProgress?.[2]?.secretPlatesPressed?.length ?? 0).toBe(0);
+
+    // Correct order: north (10,14) -> center (10,17) -> south (10,20)
+    s2.player.x = 10;
+    s2.player.y = 13;
+    dispatch(s2, { type: 'MOVE_OR_ATTACK', dx: 0, dy: 1 }); // (10,14) zone 21
+    expect(s2.player.floorProgress?.[2]?.secretPlatesPressed?.length).toBe(1);
+    s2.player.x = 10;
+    s2.player.y = 16;
+    dispatch(s2, { type: 'MOVE_OR_ATTACK', dx: 0, dy: 1 }); // (10,17) zone 22
+    expect(s2.player.floorProgress?.[2]?.secretPlatesPressed?.length).toBe(2);
+    s2.player.x = 10;
+    s2.player.y = 19;
+    dispatch(s2, { type: 'MOVE_OR_ATTACK', dx: 0, dy: 1 }); // (10,20) zone 23
+    expect(s2.player.floorProgress?.[2]?.secretPuzzleSolved).toBe(true);
+
+    // Now chest opens and drops wand_of_random_spirits
+    s2.player.x = c.x + 1;
+    s2.player.y = c.y;
     dispatch(s2, { type: 'INTERACT', x: c.x, y: c.y });
     expect(s2.player.inventory.some((it) => it?.itemId === 'wand_of_random_spirits')).toBe(true);
     expect(s2.player.inventory.some((it) => it?.itemId === 'staff_of_flame')).toBe(false);
+  });
+
+  it('keeps Floor 2 Dwarf shop stock depleted across repeated dialogues (no infinite bomb restock)', () => {
+    const s = createNewGame('true', 219, 1);
+    enterFloor(s, 2, []);
+    s.player.gold = 2000;
+    const bombsBefore = s.shopStock.find((e) => e.itemId === 'fire_bomb')!.count;
+    dispatch(s, { type: 'SHOP_BUY', itemId: 'fire_bomb', count: 2 });
+    expect(s.shopStock.find((e) => e.itemId === 'fire_bomb')!.count).toBe(bombsBefore - 2);
+
+    const dwarf = s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
+    s.player.x = dwarf.x + 1;
+    s.player.y = dwarf.y;
+    dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
+    expect(s.shopStock.find((e) => e.itemId === 'fire_bomb')!.count).toBe(bombsBefore - 2);
+  });
+
+  it('enforces per-floor boss retreat and scorch penalties on Floor 2 goblin_shaman', () => {
+    const killShaman = (s: ReturnType<typeof createNewGame>) => {
+      const shaman = s.monsters.find((m) => m.defId === 'goblin_shaman')!;
+      s.player.baseAgility = 35;
+      s.player.hp = 500;
+      for (let i = 0; i < 6 && shaman.alive; i++) {
+        shaman.hp = 1;
+        dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+      }
+      expect(shaman.alive).toBe(false);
+    };
+
+    // Fleeing Floor 1 boss must NOT penalize a clean Floor 2 shaman kill
+    const sClean = createNewGame('true', 220, 1);
+    sClean.player.bossArenaLeft = true;
+    enterFloor(sClean, 2, []);
+    const shamanC = sClean.monsters.find((m) => m.defId === 'goblin_shaman')!;
+    sClean.player.x = shamanC.x - 1;
+    sClean.player.y = shamanC.y;
+    killShaman(sClean);
+    expect(sClean.player.titles.includes('goblin_breaker')).toBe(true);
+    expect(sClean.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(true);
+
+    // Fleeing Floor 2 sanctum removes goblin_breaker title and stat potion
+    const sFled = createNewGame('true', 221, 1);
+    enterFloor(sFled, 2, []);
+    sFled.player.floorProgress![2]!.bossArenaLeft = true;
+    const shamanF = sFled.monsters.find((m) => m.defId === 'goblin_shaman')!;
+    sFled.player.x = shamanF.x - 1;
+    sFled.player.y = shamanF.y;
+    killShaman(sFled);
+    expect(sFled.player.titles.includes('goblin_breaker')).toBe(false);
+    expect(sFled.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(false);
+
+    // Attacking from outside f2_boss_sanctum doorway triggers Floor 2 retreat penalty
+    const sDoor = createNewGame('true', 223, 1);
+    enterFloor(sDoor, 2, []);
+    const shamanD = sDoor.monsters.find((m) => m.defId === 'goblin_shaman')!;
+    shamanD.x = 70;
+    shamanD.y = 17;
+    sDoor.player.x = 69; // doorway (buried_crypt, outside f2_boss_sanctum)
+    sDoor.player.y = 17;
+    killShaman(sDoor);
+    expect(sDoor.player.floorProgress?.[2]?.bossArenaLeft).toBe(true);
+    expect(sDoor.player.titles.includes('goblin_breaker')).toBe(false);
+    expect(sDoor.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(false);
+
+    // Charring Shaman with bombs removes goblin_breaker title and stat potion
+    const sChar = createNewGame('true', 222, 1);
+    enterFloor(sChar, 2, []);
+    const shamanB = sChar.monsters.find((m) => m.defId === 'goblin_shaman')!;
+    shamanB.bombHitsTaken = 2;
+    sChar.player.x = shamanB.x - 1;
+    sChar.player.y = shamanB.y;
+    sChar.currentSector = 'f2_boss_sanctum';
+    killShaman(sChar);
+    expect(sChar.player.titles.includes('goblin_breaker')).toBe(false);
+    expect(sChar.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(false);
   });
 
   it('deflection_ready blocks arrows completely and reduces arcane_bolt by 75%', () => {

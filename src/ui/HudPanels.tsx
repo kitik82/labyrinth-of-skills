@@ -156,9 +156,11 @@ export function BodyHud({ game }: { game: GameState }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 6 }}>
             <span
-              className="font-display"
+              className="font-ui"
               style={{
-                fontSize: 16.5,
+                fontSize: 15,
+                fontWeight: 700,
+                letterSpacing: '0.02em',
                 color: '#fff4d0',
                 textShadow: '0 1px 2px rgba(0,0,0,0.85)',
                 overflow: 'hidden',
@@ -409,7 +411,18 @@ export function MinimapPanel({
       style={{ position: 'absolute', top: 10, right: 10, width: 252, padding: 10, zIndex: 25 }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: mobileExpanded ? 6 : 0 }}>
-        <span className="font-display hud-minimap-title" style={{ fontSize: 15, color: '#8cf2e8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span
+          className="font-ui hud-minimap-title"
+          style={{
+            fontSize: 14,
+            fontWeight: 700,
+            letterSpacing: '0.03em',
+            color: '#8cf2e8',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
           {getPlayerSectorLabel(game)}
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
