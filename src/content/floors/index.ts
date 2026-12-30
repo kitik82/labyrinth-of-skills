@@ -8,6 +8,7 @@ import type {
 } from '../../core/types/index.ts';
 import { buildFloor1, FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from './floor01.ts';
 import { buildFloor2, FLOOR2_HEIGHT, FLOOR2_LANDMARKS, FLOOR2_WIDTH } from './floor02.ts';
+import { buildFloor3, FLOOR3_HEIGHT, FLOOR3_LANDMARKS, FLOOR3_WIDTH } from './floor03.ts';
 
 export interface BuiltFloor {
   tiles: FloorTile[][];
@@ -45,6 +46,8 @@ export interface FloorDef {
   entrySector: SectorId;
   spawnPos: { x: number; y: number };
   darkSectors: SectorId[];
+  bossArenaSector?: SectorId;
+  stairsSector?: SectorId;
   chestLoot: Record<string, ChestLootDef>;
   landmarks: FloorLandmarksCommon;
   build(difficulty: DifficultyId): BuiltFloor;
@@ -59,6 +62,8 @@ const FLOOR_REGISTRY: Record<number, FloorDef> = {
     entrySector: 'village',
     spawnPos: { ...FLOOR1_LANDMARKS.villageSpawn },
     darkSectors: ['deep_warrens', 'secret_corridor', 'boss_arena'],
+    bossArenaSector: 'boss_arena',
+    stairsSector: 'floor2_stairs',
     chestLoot: {
       [`${FLOOR1_LANDMARKS.secretChestPos.x},${FLOOR1_LANDMARKS.secretChestPos.y}`]: {
         items: [
@@ -89,6 +94,8 @@ const FLOOR_REGISTRY: Record<number, FloorDef> = {
     entrySector: 'f2_entry_camp',
     spawnPos: { ...FLOOR2_LANDMARKS.spawnPos },
     darkSectors: ['miasma_drift', 'buried_crypt', 'f2_secret_vault', 'f2_boss_sanctum'],
+    bossArenaSector: 'f2_boss_sanctum',
+    stairsSector: 'floor3_stairs',
     chestLoot: {
       [`${FLOOR2_LANDMARKS.secretChestPos.x},${FLOOR2_LANDMARKS.secretChestPos.y}`]: {
         items: [{ itemId: 'wand_of_random_spirits', count: 1 }],
@@ -119,6 +126,47 @@ const FLOOR_REGISTRY: Record<number, FloorDef> = {
       blacksmithCampPos: FLOOR2_LANDMARKS.blacksmithCampPos,
     },
     build: buildFloor2,
+  },
+  3: {
+    id: 3,
+    name: 'Бастион Хобгоблинов и Залы Знамени',
+    width: FLOOR3_WIDTH,
+    height: FLOOR3_HEIGHT,
+    entrySector: 'f3_entry_camp',
+    spawnPos: { ...FLOOR3_LANDMARKS.spawnPos },
+    darkSectors: ['f3_trap_gauntlet', 'f3_barracks', 'f3_secret_armory', 'f3_throne_hall'],
+    bossArenaSector: 'f3_throne_hall',
+    stairsSector: 'floor4_stairs',
+    chestLoot: {
+      [`${FLOOR3_LANDMARKS.secretChestPos.x},${FLOOR3_LANDMARKS.secretChestPos.y}`]: {
+        items: [
+          { itemId: 'citadel_plate_vest', count: 1 },
+          { itemId: 'warden_talisman', count: 1 },
+          { itemId: 'calming_tonic', count: 2 },
+        ],
+        logText:
+          '[ Сундук тайного арсенала открыт! Получено: Пластинчатый панцирь Бастиона, Талисман стойкого разума и Успокаивающий отвар ×2! ]',
+        toastText: '[ СНАРЯЖЕНИЕ БАСТИОНА ПОЛУЧЕНО! ]',
+      },
+      [`${FLOOR3_LANDMARKS.midCampChestPos.x},${FLOOR3_LANDMARKS.midCampChestPos.y}`]: {
+        items: [
+          { itemId: 'calming_tonic', count: 1 },
+          { itemId: 'hp_potion', count: 1 },
+          { itemId: 'bandage', count: 2 },
+        ],
+        logText:
+          '[ Сундук привала открыт! Получено: Успокаивающий отвар, Зелье здоровья и Бинт ×2! ]',
+        toastText: '[ ПРИПАСЫ ПРИВАЛА ПОЛУЧЕНЫ ]',
+      },
+    },
+    landmarks: {
+      bossDoorPos: FLOOR3_LANDMARKS.bossDoorPos,
+      secretBrickPos: FLOOR3_LANDMARKS.secretBrickPos,
+      stairsDownPos: FLOOR3_LANDMARKS.stairsDownPos,
+      bossArenaRect: FLOOR3_LANDMARKS.bossArenaRect,
+      floor2DwarfPos: FLOOR3_LANDMARKS.dwarfPos,
+    },
+    build: buildFloor3,
   },
 };
 

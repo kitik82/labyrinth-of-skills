@@ -74,6 +74,10 @@ export function getTitleHpBonus(player: PlayerState): number {
   return player.titles.reduce((sum, id) => sum + (TITLES[id]?.hpBonus ?? 0), 0);
 }
 
+export function getTitleBossDamageBonus(player: PlayerState): number {
+  return player.titles.reduce((sum, id) => sum + (TITLES[id]?.bossDamageBonus ?? 0), 0);
+}
+
 export function getTitleDispositionBonus(player: PlayerState): number {
   return player.titles.reduce((sum, id) => sum + (TITLES[id]?.npcDispositionBonus ?? 0), 0);
 }
@@ -342,5 +346,23 @@ export function getPlayerSectorLabel(state: GameState): string {
       return 'Святилище шамана';
     case 'floor3_stairs':
       return 'Спуск на 3-й этаж';
+    case 'f3_entry_camp':
+      return 'Стоянка Бастиона';
+    case 'f3_barbican':
+      return 'Внешний барбакан';
+    case 'f3_trap_gauntlet':
+      return 'Коридор капканов';
+    case 'f3_barracks':
+      return 'Казармы хобгоблинов';
+    case 'f3_mid_camp':
+      return 'Очаг бастиона';
+    case 'f3_slag_forge':
+      return 'Шлаковая кузня';
+    case 'f3_secret_armory':
+      return 'Тайник лазутчиков';
+    case 'f3_throne_hall':
+      return 'Тронный зал Знамени';
+    case 'floor4_stairs':
+      return 'Лестница на 4-й этаж';
   }
 }

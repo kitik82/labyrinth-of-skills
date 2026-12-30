@@ -136,7 +136,66 @@ function getSectorProfile(sector: string): SectorProfile {
     case 'f2_boss_sanctum':
       return { kind: 'boss', wetRatio: 0.54, arena: true };
     case 'floor3_stairs':
+    case 'floor4_stairs':
       return { kind: 'stairs', wetRatio: 0.72 };
+    case 'f3_entry_camp':
+    case 'f3_mid_camp':
+      return { kind: 'shop', wetRatio: 0.46 };
+    case 'f3_barbican':
+    case 'f3_barracks':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.58,
+        droneCutoff: 142,
+        droneLevel: 0.19,
+        windCutoff: 185,
+        windLevel: 0.14,
+        dripMinMs: 2600,
+        dripMaxMs: 6000,
+        chimeChance: 0.28,
+        subWeight: 0.2,
+      };
+    case 'f3_trap_gauntlet':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.64,
+        droneCutoff: 130,
+        droneLevel: 0.17,
+        windCutoff: 240,
+        windLevel: 0.16,
+        dripMinMs: 3000,
+        dripMaxMs: 6800,
+        chimeChance: 0.2,
+        subWeight: 0.22,
+      };
+    case 'f3_slag_forge':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.52,
+        droneCutoff: 175,
+        droneLevel: 0.21,
+        windCutoff: 260,
+        windLevel: 0.18,
+        dripMinMs: 4200,
+        dripMaxMs: 9000,
+        chimeChance: 0.15,
+        subWeight: 0.24,
+      };
+    case 'f3_secret_armory':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.7,
+        droneCutoff: 145,
+        droneLevel: 0.14,
+        windCutoff: 195,
+        windLevel: 0.11,
+        dripMinMs: 3800,
+        dripMaxMs: 8200,
+        chimeChance: 0.58,
+        subWeight: 0.1,
+      };
+    case 'f3_throne_hall':
+      return { kind: 'boss', wetRatio: 0.58, arena: true };
     case 'storerooms':
       return {
         kind: 'dungeon',

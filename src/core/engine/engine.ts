@@ -48,6 +48,7 @@ import {
   getActiveWeaponSkillId,
   getPlayerMagicResistPct,
   getPlayerSectorLabel,
+  getTitleBossDamageBonus,
   hasEquippedItem,
   isNearLitBrazier,
   isSkillUnlocked,
@@ -642,6 +643,45 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
       pushToast(state, '[ ШАМАН ОБУГЛЕН (МИН. НАГРАДА) ]', 'crimson');
     }
     events.push({ type: 'SFX', sfx: 'levelup' });
+  } else if (mon.isBoss && mon.defId === 'goblin_lord') {
+    const fp3 = getOrCreateFloorProgress(p, 3);
+    fp3.bossDefeated = true;
+    fp3.bossScorchTier = bossTier;
+    if (bossRewardTier === 'clean') {
+      addItemToInventory(state, 'random_stat_potion', 1);
+      addItemToInventory(state, 'designated_stat_potion', 1);
+      grantTitle(state, 'king_slayer', events);
+      appendLog(
+        state,
+        'system',
+        '[ ПОВЕЛИТЕЛЬ ГОБЛИНОВ ПОВЕРЖЕН! ] Чистая победа! Вы получили титул «Убийца королей», Глефу Повелителя и зелья характеристик. Путь к лестнице на 4-й этаж открыт.'
+      );
+      pushToast(state, '[ УБИЙЦА КОРОЛЕЙ! ]', 'gold');
+    } else if (bossRewardTier === 'reduced') {
+      if (!fledBossArena) {
+        addItemToInventory(state, 'random_stat_potion', 1);
+      }
+      const reason =
+        bossTier === 'singed' && fledBossArena
+          ? 'огонь опалил доспех и вы покинули тронный зал'
+          : bossTier === 'singed'
+            ? 'огонь бомб/масла опалил доспех'
+            : 'вы покинули тронный зал до победы';
+      appendLog(
+        state,
+        'system',
+        `[ ПОВЕЛИТЕЛЬ ГОБЛИНОВ ПОВЕРЖЕН ] Но ${reason} — награда и опыт снижены (без титула${fledBossArena ? ' и без зелья характеристик' : ''}). Путь на 4-й этаж открыт.`
+      );
+      pushToast(state, '[ ПОВЕЛИТЕЛЬ ПОВЕРЖЕН (НАГРАДА СНИЖЕНА) ]', 'gold');
+    } else {
+      appendLog(
+        state,
+        'system',
+        '[ ПОВЕЛИТЕЛЬ ГОБЛИНОВ ПОВЕРЖЕН ] Доспех обуглен взрывами — трофеи, золото и опыт резко снижены (без титула и зелья). Путь на 4-й этаж открыт.'
+      );
+      pushToast(state, '[ ПОВЕЛИТЕЛЬ ОБУГЛЕН (МИН. НАГРАДА) ]', 'crimson');
+    }
+    events.push({ type: 'SFX', sfx: 'levelup' });
   } else if (mon.isBoss) {
     p.bossDefeated = true;
     p.bossScorchTier = bossTier;
@@ -680,7 +720,12 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
       appendLog(state, 'danger', '[ Босс обуглен дотла: зелья статов не сохранились, золото и опыт резко урезаны. ]');
       pushToast(state, '[ БОСС ПОВЕРЖЕН (ОБУГЛЕНА) ]', 'crimson');
     }
-    // Surviving cave-in rats flee when the Giant Rat falls
+    // Keep merchant in the starting location (no awkward post-boss selective popup shop at stairs)
+    syncCommunityUnlocks(state);
+  }
+
+  // Surviving summoned adds flee when their boss falls
+  if (mon.isBoss) {
     let fled = 0;
     for (const add of state.monsters) {
       if (add.alive && add.id.startsWith('boss_add_')) {
@@ -690,10 +735,14 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
       }
     }
     if (fled > 0) {
-      appendLog(state, 'info', 'Оставшиеся крысы в ужасе скрываются в трещинах свода.');
+      appendLog(
+        state,
+        'info',
+        mon.defId === 'goblin_lord'
+          ? 'Оставшиеся убийцы в ужасе бросаются назад в решётки!'
+          : 'Оставшиеся крысы в ужасе скрываются в трещинах свода.'
+      );
     }
-    // Keep merchant in the starting location (no awkward post-boss selective popup shop at stairs)
-    syncCommunityUnlocks(state);
   }
 }
 
@@ -729,6 +778,19 @@ function applyDamageToMonster(
     appendLog(state, 'danger', `${mon.name}: магический барьер поглощает половину урона бомбы!`);
   }
   dmg = Math.max(1, dmg - (options.isFire ? 0 : effectiveDef));
+  const bossDmgBonus = getTitleBossDamageBonus(state.player);
+  if (
+    bossDmgBonus > 0 &&
+    (mon.isBoss || mon.role === 'lakiratas_servant' || mon.defId === 'alpha_rat' || mon.defId === 'goblin_guard')
+  ) {
+    dmg = Math.max(1, Math.round(dmg * (1 + bossDmgBonus)));
+  }
+
+  if (mon.stealthed) {
+    mon.stealthed = false;
+    mon.stealthRevealed = true;
+    appendLog(state, 'combat', `${mon.name} срывается с покрова тени!`);
+  }
 
   if (options.isFire) {
     mon.hitByFireOrBomb = true;
@@ -742,9 +804,11 @@ function applyDamageToMonster(
         appendLog(
           state,
           'danger',
-          state.floor === 2
-            ? 'Пламя опалило оберег Шамана — награда и ценность трофеев падают!'
-            : 'Пламя опалило шкуру Гигантской крысы — награда и ценность трофеев падают!'
+          state.floor === 3
+            ? 'Пламя опалило доспех Повелителя гоблинов — награда и ценность трофеев падают!'
+            : state.floor === 2
+              ? 'Пламя опалило оберег Шамана — награда и ценность трофеев падают!'
+              : 'Пламя опалило шкуру Гигантской крысы — награда и ценность трофеев падают!'
         );
       }
     } else if (options.fireSource === 'staff') {
@@ -757,7 +821,7 @@ function applyDamageToMonster(
   }
 
   mon.hp -= dmg;
-  const bossArenaSector = state.floor === 1 ? 'boss_arena' : state.floor === 2 ? 'f2_boss_sanctum' : null;
+  const bossArenaSector = getFloorDef(state.floor)?.bossArenaSector ?? null;
   if (mon.isBoss && bossArenaSector) {
     const fp = getOrCreateFloorProgress(state.player, state.floor);
     const attackerSector = getTile(state, state.player.x, state.player.y)?.sector ?? state.currentSector;
@@ -771,9 +835,11 @@ function applyDamageToMonster(
       appendLog(
         state,
         'danger',
-        state.floor === 2
-          ? 'Вы атакуете Гоблина с посохом из-за порога святилища — полная награда за бой потеряна!'
-          : 'Вы атакуете Гигантскую крысу из-за порога зала — полная награда за бой потеряна!'
+        state.floor === 3
+          ? 'Вы атакуете Повелителя гоблинов из-за порога тронного зала — полная награда за бой потеряна!'
+          : state.floor === 2
+            ? 'Вы атакуете Гоблина с посохом из-за порога святилища — полная награда за бой потеряна!'
+            : 'Вы атакуете Гигантскую крысу из-за порога зала — полная награда за бой потеряна!'
       );
     }
   }
@@ -864,7 +930,11 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
     }
   }
 
-  const isHeavyCrimson = tg.kind === 'crimson_cleave' || tg.kind === 'disarm_sweep';
+  const isHeavyCrimson =
+    tg.kind === 'crimson_cleave' ||
+    tg.kind === 'disarm_sweep' ||
+    tg.kind === 'lord_execution' ||
+    tg.kind === 'crusher_slam';
 
   // Active Block stance!
   let blockScale = 1.0;
@@ -953,7 +1023,7 @@ function resolveMonsterAttack(state: GameState, mon: MonsterEntity, events: Game
   const rawLoss = dmg > 0 ? Math.min(34, Math.round(dmg * (mon.isBoss ? 1.8 : 1.4))) : 0;
   const loss = dmg > 0 ? Math.max(1, Math.round(rawLoss * blockScale)) : 0;
   const bleedTurns =
-    !wasBlocked && mon.isBoss && dmg >= 8
+    !wasBlocked && (mon.isBoss || tg.kind === 'assassin_ambush') && dmg >= 8
       ? 4
       : !wasBlocked && dmg >= 6 && rngChance(state.rngState, 0.3)
         ? 3
@@ -1400,6 +1470,51 @@ function damageBarricade(
   return false;
 }
 
+function damageTacticalProp(
+  state: GameState,
+  x: number,
+  y: number,
+  dmg: number,
+  events: GameEvent[]
+): boolean {
+  const t = getTile(state, x, y);
+  if (!t || (t.kind !== 'war_banner' && t.kind !== 'dread_totem')) return false;
+  const isBanner = t.kind === 'war_banner';
+  const nextHp = (t.hp ?? 30) - dmg;
+  if (nextHp <= 0) {
+    t.kind = 'rubble';
+    t.hp = 0;
+    t.walkable = true;
+    t.transparent = true;
+    for (const m of state.monsters) {
+      if (!m.alive || m.isDummy || m.isNpcSpar) continue;
+      if (manhattan(m.x, m.y, x, y) <= 5) {
+        addOrRefreshStatus(m.statuses, 'off_balance', 2, 1);
+      }
+    }
+    state.player.mentalFatigue = Math.max(0, state.player.mentalFatigue - 10);
+    appendLog(
+      state,
+      'system',
+      isBanner
+        ? '[ БОЕВОЕ ЗНАМЯ СОРВАНО! ] Враги рядом теряют боевой дух и равновесие (-10% усталости разума).'
+        : '[ ТОТЕМ УЖАСА РАЗБИТ! ] Тёмный шёпот стихает — враги рядом ошеломлены (-10% усталости разума).'
+    );
+    pushToast(state, isBanner ? '[ ЗНАМЯ УНИЧТОЖЕНО! ]' : '[ ТОТЕМ РАЗБИТ! ]', 'gold');
+    events.push({ type: 'BARRICADE_BREAK', x, y, sfx: 'barricade_break' });
+    recomputeFov(state, state.player.x, state.player.y, getPlayerDerived(state).fovRadius);
+    return true;
+  }
+  t.hp = nextHp;
+  appendLog(
+    state,
+    'combat',
+    `Вы бьёте по ${isBanner ? 'боевому знамени' : 'тотему ужаса'} (прочность: ${nextHp}/30).`
+  );
+  events.push({ type: 'ATTACK', x: state.player.x, y: state.player.y, targetX: x, targetY: y, sfx: 'hit_enemy' });
+  return false;
+}
+
 function burstOilBarrel(
   state: GameState,
   x: number,
@@ -1493,6 +1608,8 @@ function detonateFire(
         if (!bt) continue;
         if (bt.kind === 'goblin_barricade') {
           damageBarricade(state, bx, by, 2, events);
+        } else if (bt.kind === 'war_banner' || bt.kind === 'dread_totem') {
+          damageTacticalProp(state, bx, by, dmg, events);
         } else if (bt.kind === 'oil_barrel') {
           burstOilBarrel(state, bx, by, true, events);
         }
@@ -1510,6 +1627,10 @@ function detonateFire(
     if (!t) continue;
     if (t.kind === 'goblin_barricade') {
       damageBarricade(state, cur.x, cur.y, 2, events);
+      continue;
+    }
+    if (t.kind === 'war_banner' || t.kind === 'dread_totem') {
+      damageTacticalProp(state, cur.x, cur.y, dmg, events);
       continue;
     }
     if (t.kind === 'oil_barrel') {
@@ -1702,6 +1823,61 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
     if (state.isDead) return;
   }
 
+  // Floor 3 dread_totem mental pulse (every 3 turns within 5 tiles outside safe zones)
+  const curTileBeforeMon = getTile(state, p.x, p.y);
+  if (state.floor >= 3 && state.turn % 3 === 0 && curTileBeforeMon && !isSafeZoneSector(curTileBeforeMon.sector)) {
+    let nearTotem = false;
+    for (let dy = -5; dy <= 5 && !nearTotem; dy++) {
+      for (let dx = -5; dx <= 5; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) > 5) continue;
+        const tt = getTile(state, p.x + dx, p.y + dy);
+        if (tt && tt.kind === 'dread_totem') {
+          nearTotem = true;
+          break;
+        }
+      }
+    }
+    if (nearTotem) {
+      p.mentalFatigue = Math.min(100, p.mentalFatigue + 8);
+      performMentalCheck(state, 56, 'Тотем ужаса', events);
+    }
+  }
+
+  // Stealth reveal checks for goblin_assassin
+  const detectRange = isSkillUnlocked(p, 'discernment') || isSkillUnlocked(p, 'enhanced_sensation') ? 4 : 2;
+  let heardHiddenAssassin = false;
+  for (const hm of state.monsters) {
+    if (!hm.alive || !hm.stealthed || hm.stealthRevealed) continue;
+    const dToP = manhattan(hm.x, hm.y, p.x, p.y);
+    let nearBrazier = false;
+    for (let dy = -3; dy <= 3 && !nearBrazier; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const bt = getTile(state, hm.x + dx, hm.y + dy);
+        if (bt && bt.kind === 'brazier_lit') {
+          nearBrazier = true;
+          break;
+        }
+      }
+    }
+    if (dToP <= detectRange || nearBrazier) {
+      hm.stealthed = false;
+      hm.stealthRevealed = true;
+      appendLog(
+        state,
+        'system',
+        nearBrazier
+          ? `[ Свет жаровни ] Пламя выхватывает из тени скрытого врага: ${hm.name}!`
+          : `[ Интуиция ] Вы замечаете движение в тени — раскрыт ${hm.name}!`
+      );
+      events.push({ type: 'OBSERVE', x: hm.x, y: hm.y });
+    } else if (dToP <= 5 && isSkillUnlocked(p, 'dungeon_hearing')) {
+      heardHiddenAssassin = true;
+    }
+  }
+  if (heardHiddenAssassin && state.turn % 3 === 0) {
+    appendLog(state, 'info', '[ Слух подземелья ] Поблизости едва слышно скользят лёгкие шаги…');
+  }
+
   // Monsters take turns via Energy/TU Scheduler
   for (const mon of state.monsters) {
     if (!mon.alive || mon.isDummy) continue;
@@ -1709,9 +1885,11 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
     const speedFactor =
       mon.defId === 'lakiratas_servant_awakened' && mon.hp <= mon.maxHp * 0.4
         ? 0.8
-        : mon.isBoss && mon.phase === 2
-          ? 0.78
-          : 1.0;
+        : mon.defId === 'goblin_lord' && mon.phase >= 3
+          ? 0.8
+          : mon.isBoss && mon.phase === 2
+            ? 0.78
+            : 1.0;
     mon.energy += tuSpent;
 
     // Burn / Poison DoTs
@@ -1844,10 +2022,37 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
         grantTitle(state, 'shadow_delver', events);
       }
 
-      // Floor 2 sealed exit stairs -> Victory!
+      // Floor 2 exit stairs -> Floor 3 transition (or victory if Floor 3 isn't registered)
       if (tile.sector === 'floor3_stairs' && tile.kind === 'stairs_down' && fp2.bossDefeated && !state.floorCleared) {
+        if (hasFloor(3)) {
+          enterFloor(state, 3, events);
+          return;
+        }
         state.floorCleared = true;
         appendLog(state, 'system', '[ ПОЗДРАВЛЯЕМ! 2-й этаж Лабиринта пройден! Лестница на 3-й этаж пока запечатана. ]');
+        events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
+      }
+    }
+
+    // Floor 3 Boss throne hall commitment check & sealed exit stairs
+    if (state.floor === 3) {
+      const fp3 = getOrCreateFloorProgress(p, 3);
+      if (!fp3.bossDefeated) {
+        if (tile.sector === 'f3_throne_hall' && !fp3.bossArenaEntered) {
+          fp3.bossArenaEntered = true;
+          appendLog(state, 'danger', 'Вы вошли в Тронный зал Повелителя гоблинов. Обратный путь лишит вас чистой награды.');
+        } else if (tile.sector !== 'f3_throne_hall' && fp3.bossArenaEntered && !fp3.bossArenaLeft) {
+          fp3.bossArenaLeft = true;
+          appendLog(state, 'danger', 'Вы отступили из тронного зала Повелителя гоблинов до победы.');
+        }
+      }
+      if (tile.sector === 'floor4_stairs' && tile.kind === 'stairs_down' && fp3.bossDefeated && !state.floorCleared) {
+        if (hasFloor(4)) {
+          enterFloor(state, 4, events);
+          return;
+        }
+        state.floorCleared = true;
+        appendLog(state, 'system', '[ ПОЗДРАВЛЯЕМ! 3-й этаж Лабиринта пройден! Лестница на 4-й этаж пока запечатана. ]');
         events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
       }
     }
@@ -2646,10 +2851,20 @@ function disarmTrapAt(state: GameState, tx: number, ty: number, events: GameEven
   t.trapTriggered = false;
   t.inspected = true;
   advanceSkillProgress(state, 'trap_disarm', 1, events, `trap:${t.kind}`);
+  let salvageNote = '';
+  if (state.floor >= 3) {
+    if (rngChance(state.rngState, 0.5)) {
+      addItemToInventory(state, 'arrow_regular', 2);
+      salvageNote = ' Трофей: стрелы ×2.';
+    } else {
+      p.gold += 15;
+      salvageNote = ' Трофей: +15G.';
+    }
+  }
   appendLog(
     state,
     'system',
-    `[ Ловушка обезврежена! ] Вы потратили ${turnsNeeded} ${turnsNeeded === 1 ? 'ход' : 'хода'} на разбор механизма.`
+    `[ Ловушка обезврежена! ] Вы потратили ${turnsNeeded} ${turnsNeeded === 1 ? 'ход' : 'хода'} на разбор механизма.${salvageNote}`
   );
   pushToast(state, `[ ЛОВУШКА СНЯТА (${turnsNeeded} х.) ]`, 'cyan');
   events.push({ type: 'TRAP_DISABLE', x: tx, y: ty, sfx: 'trap_disarm' });
@@ -2754,11 +2969,11 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
   advanceSkillProgress(state, 'discernment', 1, events);
 
   if (t.kind === 'secret_wall') {
-    t.kind = 'stone_floor';
+    t.kind = state.floor === 3 ? 'basalt_floor' : 'stone_floor';
     t.walkable = true;
     t.transparent = true;
     t.discovered = true;
-    if (!p.secretRoomDiscovered) {
+    if (state.floor === 1 && !p.secretRoomDiscovered) {
       p.secretRoomDiscovered = true;
       p.baseIntelligence += 3;
       grantTitle(state, 'adventurer', events);
@@ -2768,6 +2983,12 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
         '[ ТАЙНИК ОТКРЫТ! ] Кирпич уходит в стену, открывая секретный коридор! Бонус первооткрывателя: ИНТ +3 (+1 от титула Искатель приключений).'
       );
       pushToast(state, '[ СЕКРЕТНАЯ КОМНАТА ОТКРЫТА! ]', 'gold');
+    } else if (state.floor === 3) {
+      appendLog(state, 'system', '[ ТАЙНИК ОТКРЫТ! ] Плита отъезжает в сторону — за ней скрытый оружейный склеп Бастиона!');
+      pushToast(state, '[ ТАЙНЫЙ АРСЕНАЛ ОТКРЫТ! ]', 'gold');
+    } else {
+      appendLog(state, 'system', '[ ТАЙНИК ОТКРЫТ! ] Потайная стена сдвигается в сторону.');
+      pushToast(state, '[ ПОТАЙНОЙ ПРОХОД ]', 'gold');
     }
     events.push({ type: 'SECRET_OPEN', x: tx, y: ty, sfx: 'secret_open' });
     recomputeFov(state, p.x, p.y, computeDerivedStats(p).fovRadius);
@@ -2932,8 +3153,27 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
         appendLog(state, 'danger', 'Лестница на 3-й этаж запечатана — сначала повергните Гоблина с посохом!');
         return;
       }
+      if (hasFloor(3)) {
+        enterFloor(state, 3, events);
+        return;
+      }
       state.floorCleared = true;
       appendLog(state, 'system', '[ ПОЗДРАВЛЯЕМ! 2-й этаж Лабиринта пройден! Лестница на 3-й этаж пока запечатана. ]');
+      events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
+      return;
+    }
+    if (state.floor === 3) {
+      const fp3 = getOrCreateFloorProgress(p, 3);
+      if (!fp3.bossDefeated) {
+        appendLog(state, 'danger', 'Лестница на 4-й этаж запечатана — сначала повергните Повелителя гоблинов!');
+        return;
+      }
+      if (hasFloor(4)) {
+        enterFloor(state, 4, events);
+        return;
+      }
+      state.floorCleared = true;
+      appendLog(state, 'system', '[ ПОЗДРАВЛЯЕМ! 3-й этаж Лабиринта пройден! Лестница на 4-й этаж пока запечатана. ]');
       events.push({ type: 'FLOOR_CLEAR', sfx: 'levelup' });
       return;
     }
@@ -3419,6 +3659,10 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         if (def.healZone) zs.integrity = Math.min(100, zs.integrity + def.healZone);
         if (def.curesSevere) zs.splinted = true;
         if (def.painRelief) p.pain = Math.max(0, p.pain - def.painRelief);
+        if (def.mentalRelief) {
+          p.mentalFatigue = Math.max(0, p.mentalFatigue - def.mentalRelief);
+          removeStatus(p.statuses, 'confusion');
+        }
         consumeItemFromInventory(p, cmd.slotIndex, 1);
         appendLog(state, 'info', `Применён ${def.name} (${BODY_ZONE_LABELS[targetZone]}: ${zs.integrity}%).`);
         events.push({ type: 'HEAL', x: p.x, y: p.y, text: def.name, sfx: 'heal' });
@@ -3740,7 +3984,16 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         advanceSkillProgress(state, 'dungeon_hearing', 1, events);
       }
 
-      // Reveal patterns of visible enemies!
+      // Reveal patterns of visible enemies & hidden assassins within radius 5!
+      let revealedHidden = 0;
+      for (const hm of state.monsters) {
+        if (hm.alive && hm.stealthed && !hm.stealthRevealed && manhattan(p.x, p.y, hm.x, hm.y) <= 5) {
+          hm.stealthed = false;
+          hm.stealthRevealed = true;
+          revealedHidden++;
+          appendLog(state, 'system', `[ Наблюдение ] В тени обнаружен ${hm.name}!`);
+        }
+      }
       const seen = state.monsters.filter((m) => m.alive && state.tiles[m.y]?.[m.x]?.fog === 2);
       for (const m of seen) {
         m.patternRead = Math.min(100, m.patternRead + 35);
@@ -3752,12 +4005,13 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         isSkillUnlocked(p, 'dungeon_hearing') && heardCount > 0
           ? ` За стенами слышны шаги (${heardCount}).`
           : '';
+      const revNote = revealedHidden > 0 ? ` Раскрыто затаившихся врагов: ${revealedHidden}.` : '';
       appendLog(
         state,
         'info',
         (seen.length > 0
           ? `[ Наблюдение ] Вы читаете движения врагов (${seen[0]!.name}: ${seen[0]!.patternRead}%).`
-          : '[ Наблюдение ] Вы внимательно вслушиваетесь в коридоры.') + hearNote
+          : '[ Наблюдение ] Вы внимательно вслушиваетесь в коридоры.') + hearNote + revNote
       );
       events.push({ type: 'OBSERVE', x: p.x, y: p.y });
       advanceWorldTurn(state, 100, events);
@@ -3905,6 +4159,12 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         advanceWorldTurn(state, derived.moveCostTu, events);
         return { state, events };
       }
+      if (t.kind === 'war_banner' || t.kind === 'dread_totem') {
+        const hitDmg = Math.max(8, derived.attackPower);
+        damageTacticalProp(state, nx, ny, hitDmg, events);
+        advanceWorldTurn(state, derived.moveCostTu, events);
+        return { state, events };
+      }
       if (t.kind === 'oil_barrel') {
         burstOilBarrel(state, nx, ny, false, events);
         advanceWorldTurn(state, derived.moveCostTu, events);
@@ -3935,6 +4195,11 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
 
       if (t.sector === 'floor3_stairs' && state.floor === 2 && !getOrCreateFloorProgress(p, 2).bossDefeated) {
         appendLog(state, 'danger', 'Путь к лестнице на 3-й этаж запечатан — сначала повергните Гоблина с посохом!');
+        return { state, events };
+      }
+
+      if (t.sector === 'floor4_stairs' && state.floor === 3 && !getOrCreateFloorProgress(p, 3).bossDefeated) {
+        appendLog(state, 'danger', 'Путь к лестнице на 4-й этаж запечатан — сначала повергните Повелителя гоблинов!');
         return { state, events };
       }
 

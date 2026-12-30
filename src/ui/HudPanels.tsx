@@ -375,7 +375,13 @@ export function MinimapPanel({
         else if (t.sector === 'lakiratas_altar') ctx.fillStyle = '#6b1420';
         else if (t.sector === 'buried_crypt') ctx.fillStyle = '#3e3d4a';
         else if (t.sector === 'f2_secret_vault') ctx.fillStyle = '#5e4b8a';
-        else if (t.sector === 'floor3_stairs') ctx.fillStyle = '#d4932a';
+        else if (t.sector === 'floor3_stairs' || t.sector === 'floor4_stairs') ctx.fillStyle = '#d4932a';
+        else if (t.sector === 'f3_entry_camp' || t.sector === 'f3_mid_camp') ctx.fillStyle = '#63513b';
+        else if (t.sector === 'f3_barbican' || t.sector === 'f3_barracks') ctx.fillStyle = '#4f5161';
+        else if (t.sector === 'f3_trap_gauntlet') ctx.fillStyle = '#5c403c';
+        else if (t.sector === 'f3_slag_forge') ctx.fillStyle = '#80412b';
+        else if (t.sector === 'f3_secret_armory') ctx.fillStyle = '#566482';
+        else if (t.sector === 'f3_throne_hall') ctx.fillStyle = '#731424';
         else ctx.fillStyle = t.fog === 2 ? '#747b82' : '#474954';
         ctx.fillRect(x * 2, y * 2, 2, 2);
       }

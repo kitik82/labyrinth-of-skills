@@ -322,3 +322,131 @@ for (const diff of ['normal', 'true'] as DifficultyId[]) {
     );
   }
 }
+
+function runFloor3EncounterSim(
+  difficulty: DifficultyId,
+  encounter: 'hobgoblin_squad' | 'goblin_lord' | 'goblin_lord_relic',
+  trials = 25
+) {
+  let wins = 0;
+  let deaths = 0;
+  let timeouts = 0;
+  let totalTurns = 0;
+  let totalHp = 0;
+  let avgDef = 0;
+  const isRelic = encounter === 'goblin_lord_relic';
+  const isLord = encounter === 'goblin_lord' || isRelic;
+  for (let t = 0; t < trials; t++) {
+    const s = createNewGame(difficulty, 9000 + t * 47, 1);
+    enterFloor(s, 3, []);
+    s.player.level = difficulty === 'true' ? 8 : 7;
+    s.player.baseStrength = difficulty === 'true' ? 19 : 16;
+    s.player.baseAgility = difficulty === 'true' ? 18 : 16;
+    s.player.baseIntelligence = difficulty === 'true' ? 15 : 14;
+    s.player.equipment.mainHand = {
+      uid: 'f3w',
+      itemId: isRelic ? 'lakiratas_relic_sword' : 'lakiratas_sword',
+      count: 1,
+    };
+    s.player.equipment.offHand = { uid: 'f3s', itemId: 'mine_shield', count: 1 };
+    s.player.equipment.armor = { uid: 'f3a', itemId: 'rat_hide_brigandine', count: 1 };
+    s.player.equipment.gloves = { uid: 'f3g', itemId: 'claw_gauntlets', count: 1 };
+    s.player.equipment.ring1 = { uid: 'f3r1', itemId: 'alpha_fang', count: 1 };
+    s.player.equipment.ring2 = { uid: 'f3r2', itemId: 'shaman_amulet', count: 1 };
+    addItemToInventory(s, 'hp_potion', isLord ? 3 : 2);
+    addItemToInventory(s, 'calming_tonic', 1);
+    unlockSkill(s, 'block', []);
+    unlockSkill(s, 'shieldmanship', []);
+    unlockSkill(s, 'deflection', []);
+    unlockSkill(s, 'magic_resistance', []);
+    unlockSkill(s, 'mental_resistance', []);
+    unlockSkill(s, 'pain_reduction', []);
+    if (difficulty === 'true') {
+      unlockSkill(s, 'endurance', []);
+    }
+    const d = computeDerivedStats(s.player);
+    avgDef = d.defense;
+    s.player.hp = d.maxHp;
+    s.player.mp = d.maxMp;
+    s.player.stamina = d.maxStamina;
+
+    if (isLord) {
+      const lord = s.monsters.find((m) => m.defId === 'goblin_lord')!;
+      s.player.x = lord.x - 2;
+      s.player.y = lord.y;
+      s.currentSector = 'f3_throne_hall';
+    } else {
+      const cr = s.monsters.find((m) => m.id === 'f3_barb_crusher_1')!;
+      s.player.x = cr.x - 1;
+      s.player.y = cr.y;
+      s.currentSector = 'f3_barbican';
+    }
+
+    const squadIds =
+      encounter === 'hobgoblin_squad'
+        ? new Set(
+            s.monsters
+              .filter(
+                (m) =>
+                  m.alive &&
+                  m.sector === 'f3_barbican' &&
+                  Math.abs(m.x - s.player.x) + Math.abs(m.y - s.player.y) <= 8
+              )
+              .map((m) => m.id)
+          )
+        : null;
+
+    const targets = isLord
+      ? () => s.monsters.filter((m) => m.alive && (m.defId === 'goblin_lord' || m.id.startsWith('boss_add_f3_')))
+      : () => s.monsters.filter((m) => m.alive && squadIds!.has(m.id));
+
+    let finished = false;
+    const maxSteps = isLord ? 140 : 100;
+    for (let step = 0; step < maxSteps && !s.isDead; step++) {
+      const rem = targets();
+      if (rem.length === 0) {
+        wins++;
+        totalTurns += s.turn;
+        totalHp += s.player.hp;
+        finished = true;
+        break;
+      }
+      const hpSlot = s.player.inventory.findIndex((it) => it?.itemId === 'hp_potion');
+      if (s.player.hp < d.maxHp * 0.45 && hpSlot >= 0) {
+        dispatch(s, { type: 'USE_ITEM', slotIndex: hpSlot });
+        continue;
+      }
+      const closest = rem.sort(
+        (a, b) => Math.abs(a.x - s.player.x) + Math.abs(a.y - s.player.y) - (Math.abs(b.x - s.player.x) + Math.abs(b.y - s.player.y))
+      )[0]!;
+      const dist = Math.abs(closest.x - s.player.x) + Math.abs(closest.y - s.player.y);
+      if (closest.telegraph && s.player.stamina >= 10 && (closest.telegraph.kind === 'lord_execution' || closest.telegraph.kind === 'crusher_slam' || step % 2 === 0)) {
+        dispatch(s, { type: 'BLOCK' });
+      } else if (dist === 1) {
+        dispatch(s, { type: 'MOVE_OR_ATTACK', dx: closest.x - s.player.x, dy: closest.y - s.player.y });
+      } else {
+        const path = findPath(s, s.player.x, s.player.y, closest.x, closest.y, { maxSteps: 40, allowSafeZone: true });
+        if (path.length > 0) {
+          const nxt = path[0]!;
+          dispatch(s, { type: 'MOVE_OR_ATTACK', dx: nxt.x - s.player.x, dy: nxt.y - s.player.y });
+        } else {
+          dispatch(s, { type: 'WAIT' });
+        }
+      }
+    }
+    if (s.isDead) deaths++;
+    else if (!finished) timeouts++;
+  }
+  return { wins, deaths, timeouts, trials, avgDef, avgHp: wins ? Math.round(totalHp / wins) : 0, avgTurns: wins ? Math.round(totalTurns / wins) : 0 };
+}
+
+console.log('\n=== FLOOR 3 ENCOUNTER BALANCE SIMULATIONS ===');
+for (const diff of ['normal', 'true'] as DifficultyId[]) {
+  console.log(`\n--- Floor 3 (${diff.toUpperCase()}) ---`);
+  for (const enc of ['hobgoblin_squad', 'goblin_lord', 'goblin_lord_relic'] as const) {
+    const r = runFloor3EncounterSim(diff, enc, 25);
+    console.log(
+      `${enc.padEnd(18)} | Wins: ${String(r.wins).padStart(2)}/${r.trials} (${Math.round((r.wins / r.trials) * 100)}%) | Deaths: ${r.deaths} | TO: ${r.timeouts} | AvgTurns: ${r.avgTurns} | AvgHP: ${r.avgHp} | DEF: ${r.avgDef}`
+    );
+  }
+}

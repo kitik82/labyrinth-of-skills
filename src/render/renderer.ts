@@ -154,6 +154,7 @@ function resolveWeaponVisual(itemId: string): WeaponVisualKind {
 function resolveWeaponAssetKey(itemId: string, vKind: WeaponVisualKind): string {
   if (itemId === 'wand_of_random_spirits') return 'weapon_wand_spirits';
   if (itemId === 'lakiratas_sword') return 'weapon_lakiratas_sword';
+  if (itemId === 'goblin_lord_glaive') return 'weapon_lord_glaive';
   return WEAPON_SPECS[vKind].assetKey;
 }
 
@@ -171,6 +172,9 @@ function getFloor2BaseTileKey(sector: GameState['currentSector'], variant: numbe
     sector === 'miasma_drift'
   ) {
     return `mine_floor_${variant % 4}`;
+  }
+  if (sector.startsWith('f3_') || sector === 'floor4_stairs') {
+    return `basalt_floor_${variant % 4}`;
   }
   return null;
 }
@@ -865,7 +869,11 @@ export class GameRenderer {
         if (isDungeonWall(t.kind)) {
           const southOpen = !south || !isDungeonWall(south.kind);
           if (southOpen) {
-            const key = t.kind === 'wall' ? `wall_face_${t.variant % 4}` : `${t.kind}_face`;
+            const hideSecretWall = state.floor === 3 && t.kind === 'secret_wall' && !t.inspected;
+            const key =
+              t.kind === 'wall' || hideSecretWall
+                ? `wall_face_${t.variant % 4}`
+                : `${t.kind}_face`;
             const img = assets.get(key) ?? assets.get('wall_face');
             if (img) ctx.drawImage(img, px, py, step, step);
             // Crisp stone cornice strip cleanly linking adjacent south-facing walls
@@ -955,6 +963,9 @@ export class GameRenderer {
         else if (t.kind === 'ash_floor') key = `ash_floor_${t.variant % 4}`;
         else if (t.kind === 'crypt_floor') key = `crypt_floor_${t.variant % 4}`;
         else if (t.kind === 'obsidian_floor') key = `obsidian_floor_${t.variant % 2}`;
+        else if (t.kind === 'basalt_floor') key = `basalt_floor_${t.variant % 4}`;
+        else if (t.kind === 'iron_grate_floor') key = `iron_grate_floor_${t.variant % 2}`;
+        else if (t.kind === 'carpet_crimson') key = 'carpet_crimson';
         else if (t.kind === 'miasma_tile') {
           key = `mine_floor_${t.variant % 4}`;
           propKey = 'miasma_tile';
@@ -1180,8 +1191,8 @@ export class GameRenderer {
           if (bImg) ctx.drawImage(bImg, px, py, step, step);
         }
 
-        // Subtle secret wall hint highlight
-        if (t.kind === 'secret_wall' && t.fog === 2) {
+        // Subtle secret wall hint highlight (disabled on Floor 3 secret armory!)
+        if (t.kind === 'secret_wall' && t.fog === 2 && (state.floor !== 3 || t.inspected)) {
           const pulse = 0.2 + Math.sin(this.animTime * 4) * 0.12;
           ctx.strokeStyle = `rgba(245, 204, 83, ${pulse})`;
           ctx.lineWidth = this.scale;
@@ -1502,6 +1513,8 @@ export class GameRenderer {
     // Monsters
     for (const mon of state.monsters) {
       if (!mon.alive || state.tiles[mon.y]?.[mon.x]?.fog !== 2) continue;
+      if (mon.stealthed && !mon.stealthRevealed && mon.telegraph?.kind !== 'assassin_ambush') continue;
+      const isAmbushShimmer = Boolean(mon.stealthed && !mon.stealthRevealed);
       const mVis = this.updateEntityVisual(mon.id, mon.x, mon.y, dt, 0.17);
       items.push({
         sortY: mVis.y + 0.52,
@@ -1583,7 +1596,14 @@ export class GameRenderer {
           const drawX = px - (dw - step) / 2;
           const drawY = py + step - dh + crouch - hopPx - (mon.telegraph ? 0 : idleBob);
           if (img) {
-            ctx.drawImage(img, drawX, drawY, dw, dh);
+            if (isAmbushShimmer) {
+              ctx.save();
+              ctx.globalAlpha = 0.28 + Math.sin(this.animTime * 14) * 0.1;
+              ctx.drawImage(img, drawX, drawY, dw, dh);
+              ctx.restore();
+            } else {
+              ctx.drawImage(img, drawX, drawY, dw, dh);
+            }
           }
 
           // Animated visual tells distinguishing rat archetypes by ability & tier
@@ -1878,6 +1898,13 @@ export class GameRenderer {
       else if (state.currentSector === 'lakiratas_altar' || state.currentSector === 'f2_boss_sanctum') ambient = 'rgb(100, 74, 84)';
       else if (state.currentSector === 'buried_crypt' || state.currentSector === 'f2_secret_vault') ambient = 'rgb(90, 88, 118)';
       else if (state.currentSector === 'floor3_stairs') ambient = 'rgb(88, 90, 108)';
+      else if (state.currentSector === 'f3_entry_camp' || state.currentSector === 'f3_mid_camp') ambient = 'rgb(122, 110, 96)';
+      else if (state.currentSector === 'f3_barbican' || state.currentSector === 'f3_barracks') ambient = 'rgb(98, 92, 102)';
+      else if (state.currentSector === 'f3_trap_gauntlet') ambient = 'rgb(86, 86, 98)';
+      else if (state.currentSector === 'f3_slag_forge') ambient = 'rgb(124, 86, 70)';
+      else if (state.currentSector === 'f3_secret_armory') ambient = 'rgb(94, 96, 118)';
+      else if (state.currentSector === 'f3_throne_hall') ambient = 'rgb(112, 74, 80)';
+      else if (state.currentSector === 'floor4_stairs') ambient = 'rgb(86, 88, 108)';
 
       lctx.globalCompositeOperation = 'source-over';
       lctx.fillStyle = ambient;
@@ -1938,6 +1965,10 @@ export class GameRenderer {
           drawPool(cx, cy, rad, 'rgba(109, 143, 52, 0.78)', 'rgba(109, 143, 52, 0.34)');
         } else if (l.color === 'brazier') {
           drawPool(cx, cy, rad, 'rgba(245, 180, 68, 0.95)', 'rgba(245, 180, 68, 0.46)');
+        } else if (l.color === 'forge') {
+          drawPool(cx, cy, rad, 'rgba(255, 132, 48, 0.94)', 'rgba(184, 62, 24, 0.44)');
+        } else if (l.color === 'banner') {
+          drawPool(cx, cy, rad, 'rgba(220, 68, 76, 0.8)', 'rgba(120, 26, 36, 0.36)');
         } else {
           drawPool(cx, cy, rad, 'rgba(235, 162, 74, 0.92)', 'rgba(118, 68, 28, 0.46)');
         }

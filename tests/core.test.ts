@@ -12,10 +12,11 @@ import {
   getOrCreateFloorProgress,
 } from '../src/core/engine/engine.ts';
 import { addItemToInventory } from '../src/core/combat/inventory.ts';
-import { computeDerivedStats, getActiveWeaponSkillId, isSkillUnlocked } from '../src/core/combat/stats.ts';
+import { computeDerivedStats, getActiveWeaponSkillId, getTitleBossDamageBonus, isSkillUnlocked } from '../src/core/combat/stats.ts';
 import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/combat/anatomy.ts';
 import { FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from '../src/content/floors/floor01.ts';
 import { FLOOR2_LANDMARKS } from '../src/content/floors/floor02.ts';
+import { FLOOR3_LANDMARKS } from '../src/content/floors/floor03.ts';
 import { ITEMS } from '../src/content/items.ts';
 import { MONSTERS } from '../src/content/monsters.ts';
 import { SKILLS } from '../src/content/skills.ts';
@@ -1504,7 +1505,8 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     s.player.x = st.x - 1;
     s.player.y = st.y;
     dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
-    expect(s.floorCleared).toBe(true);
+    expect(s.floor).toBe(3);
+    expect(s.currentSector).toBe('f3_entry_camp');
     expect(computeReachedFloor(s)).toBe(3);
   });
 });
@@ -1805,5 +1807,153 @@ describe('Map Interactivity, Micro-Hints & Anti-Grind Transparency', () => {
       addMastery(s, 'swordsmanship', 5, [], 'enemy:big_rat');
     }
     expect(s.log.filter((l) => l.text.includes('больше не даёт опыта для')).length).toBe(1);
+  });
+});
+
+describe('Floor 3 — Bastion of Hobgoblins', () => {
+  it('transitions seamlessly from Floor 2 to Floor 3 preserving progression and Dwarf F3 shop stock', () => {
+    const s = createNewGame('true', 501, 1);
+    enterFloor(s, 2, []);
+    s.player.gold = 900;
+    s.player.level = 7;
+    s.player.titles.push('goblin_breaker');
+    addItemToInventory(s, 'lakiratas_sword', 1);
+    unlockSkill(s, 'magic_resistance', []);
+
+    const ok = enterFloor(s, 3, []);
+    expect(ok).toBe(true);
+    expect(s.floor).toBe(3);
+    expect(s.currentSector).toBe('f3_entry_camp');
+    expect(s.player.x).toBe(FLOOR3_LANDMARKS.spawnPos.x);
+    expect(s.player.y).toBe(FLOOR3_LANDMARKS.spawnPos.y);
+    expect(s.player.gold).toBe(900);
+    expect(s.player.level).toBe(7);
+    expect(s.player.titles).toContain('goblin_breaker');
+    expect(isSkillUnlocked(s.player, 'magic_resistance')).toBe(true);
+    expect(s.player.inventory.some((it) => it?.itemId === 'lakiratas_sword')).toBe(true);
+    expect(s.shopStock.some((e) => e.itemId === 'calming_tonic' && e.count > 0)).toBe(true);
+    expect(s.shopStock.some((e) => e.itemId === 'assassin_dirk' && e.count > 0)).toBe(true);
+  });
+
+  it('computes leaderboard floor accurately on Floor 3 death (3) and clear (4)', () => {
+    const s = createNewGame('true', 502, 1);
+    enterFloor(s, 3, []);
+    s.isDead = true;
+    expect(computeReachedFloor(s)).toBe(3);
+    s.isDead = false;
+    s.floorCleared = true;
+    expect(computeReachedFloor(s)).toBe(4);
+  });
+
+  it('destroys war_banner and dread_totem on bump, turning them to rubble and staggering nearby enemies', () => {
+    const s = createNewGame('true', 503, 1);
+    enterFloor(s, 3, []);
+    let bannerPos: { x: number; y: number } | null = null;
+    for (let y = 0; y < s.height && !bannerPos; y++) {
+      for (let x = 0; x < s.width && !bannerPos; x++) {
+        if (s.tiles[y]![x]!.kind === 'war_banner') bannerPos = { x, y };
+      }
+    }
+    expect(bannerPos).not.toBeNull();
+    // Place an enemy within radius 5 and reduce banner HP so one bump breaks it
+    const mon = s.monsters.find((m) => m.alive && m.sector === 'f3_barbican')!;
+    mon.x = bannerPos!.x + 2;
+    mon.y = bannerPos!.y;
+    s.tiles[bannerPos!.y]![bannerPos!.x]!.hp = 1;
+    s.player.mentalFatigue = 30;
+    s.player.x = bannerPos!.x - 1;
+    s.player.y = bannerPos!.y;
+
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.tiles[bannerPos!.y]![bannerPos!.x]!.kind).toBe('rubble');
+    expect(s.player.mentalFatigue).toBe(20);
+    expect(mon.statuses.some((st) => st.id === 'off_balance')).toBe(true);
+  });
+
+  it('starts goblin_assassin stealthed and reveals it via OBSERVE', () => {
+    const s = createNewGame('true', 504, 1);
+    enterFloor(s, 3, []);
+    const assassin = s.monsters.find((m) => m.defId === 'goblin_assassin')!;
+    expect(assassin.stealthed).toBe(true);
+    s.player.x = assassin.x - 3;
+    s.player.y = assassin.y;
+    dispatch(s, { type: 'OBSERVE' });
+    expect(assassin.stealthed).toBe(false);
+    expect(assassin.stealthRevealed).toBe(true);
+  });
+
+  it('runs 3-phase goblin_lord duel (1v1 start -> Phase 2 adds -> king_slayer title + 15% boss bonus)', () => {
+    const s = createNewGame('true', 505, 1);
+    enterFloor(s, 3, []);
+    const throneAtStart = s.monsters.filter((m) => m.sector === 'f3_throne_hall');
+    expect(throneAtStart.length).toBe(1);
+    const lord = throneAtStart[0]!;
+    expect(lord.defId).toBe('goblin_lord');
+
+    // Move player into throne hall and drop Lord below 65% HP to trigger Phase 2 warcry + adds
+    s.player.x = lord.x - 2;
+    s.player.y = lord.y;
+    s.currentSector = 'f3_throne_hall';
+    s.player.hp = 500;
+    s.player.baseAgility = 35;
+    lord.hp = Math.floor(lord.maxHp * 0.6);
+
+    dispatch(s, { type: 'WAIT' }); // queues lord_warcry
+    expect(lord.phase).toBe(2);
+    expect(lord.telegraph?.kind).toBe('lord_warcry');
+
+    dispatch(s, { type: 'WAIT' }); // executes lord_warcry & summons 2 assassins from grates
+    const adds = s.monsters.filter((m) => m.id.startsWith('boss_add_f3_') && m.alive);
+    expect(adds.length).toBe(2);
+
+    // Cleanly kill Lord inside f3_throne_hall
+    s.player.x = lord.x - 1;
+    s.player.y = lord.y;
+    lord.hp = 1;
+    addOrRefreshStatus(lord.statuses, 'paralysis', 2, 1);
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(lord.alive).toBe(false);
+    expect(getOrCreateFloorProgress(s.player, 3).bossDefeated).toBe(true);
+    expect(s.player.titles).toContain('king_slayer');
+    expect(getTitleBossDamageBonus(s.player)).toBeCloseTo(0.15, 5);
+    expect(s.player.inventory.some((it) => it?.itemId === 'goblin_lord_glaive')).toBe(true);
+    expect(s.player.inventory.some((it) => it?.itemId === 'random_stat_potion')).toBe(true);
+    expect(s.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(true);
+    // Summoned adds flee when Goblin Lord falls
+    expect(s.monsters.some((m) => m.id.startsWith('boss_add_f3_') && m.alive)).toBe(false);
+  });
+
+  it('opens Floor 3 hidden armory without F1 bonus and drops citadel gear', () => {
+    const s = createNewGame('true', 506, 1);
+    enterFloor(s, 3, []);
+    const intBefore = s.player.baseIntelligence;
+    const sb = FLOOR3_LANDMARKS.secretBrickPos;
+    s.player.x = sb.x - 1;
+    s.player.y = sb.y;
+    dispatch(s, { type: 'INTERACT', x: sb.x, y: sb.y });
+    expect(s.tiles[sb.y]![sb.x]!.walkable).toBe(true);
+    expect(s.player.secretRoomDiscovered).toBe(false);
+    expect(s.player.baseIntelligence).toBe(intBefore);
+    expect(s.player.titles).not.toContain('adventurer');
+
+    const sc = FLOOR3_LANDMARKS.secretChestPos;
+    s.player.x = sc.x - 1;
+    s.player.y = sc.y;
+    dispatch(s, { type: 'INTERACT', x: sc.x, y: sc.y });
+    expect(s.player.inventory.some((it) => it?.itemId === 'citadel_plate_vest')).toBe(true);
+    expect(s.player.inventory.some((it) => it?.itemId === 'warden_talisman')).toBe(true);
+    expect(s.player.inventory.find((it) => it?.itemId === 'calming_tonic')?.count).toBe(2);
+  });
+
+  it('calming_tonic reduces mentalFatigue by 40 and removes confusion', () => {
+    const s = createNewGame('true', 507, 1);
+    addItemToInventory(s, 'calming_tonic', 1);
+    const slotIdx = s.player.inventory.findIndex((it) => it?.itemId === 'calming_tonic');
+    expect(slotIdx).toBeGreaterThanOrEqual(0);
+    s.player.mentalFatigue = 65;
+    addOrRefreshStatus(s.player.statuses, 'confusion', 4, 1);
+    dispatch(s, { type: 'USE_ITEM', slotIndex: slotIdx });
+    expect(s.player.mentalFatigue).toBeLessThanOrEqual(26);
+    expect(s.player.statuses.some((st) => st.id === 'confusion')).toBe(false);
   });
 });

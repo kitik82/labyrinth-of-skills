@@ -17,7 +17,7 @@ export default defineConfig({
     },
     env: {
       ALLOWED_ORIGINS: bindings.text('https://kitik82.github.io,http://localhost:5173,http://127.0.0.1:5173'),
-      MAX_ALLOWED_FLOOR: bindings.text('3'),
+      MAX_ALLOWED_FLOOR: bindings.text('4'),
       DB: bindings.d1({
         name: 'labyrinth-of-skills-db',
         id: 'aa7cd19c-490d-4883-b8de-b09eda14dfa3',

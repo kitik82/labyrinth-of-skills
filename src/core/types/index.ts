@@ -20,7 +20,16 @@ export type SectorId =
   | 'buried_crypt'
   | 'f2_secret_vault'
   | 'f2_boss_sanctum'
-  | 'floor3_stairs';
+  | 'floor3_stairs'
+  | 'f3_entry_camp'
+  | 'f3_barbican'
+  | 'f3_trap_gauntlet'
+  | 'f3_barracks'
+  | 'f3_mid_camp'
+  | 'f3_slag_forge'
+  | 'f3_secret_armory'
+  | 'f3_throne_hall'
+  | 'floor4_stairs';
 
 export type BodyZone = 'head' | 'torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
 
@@ -89,6 +98,7 @@ export interface ItemDef {
   stopsBleed?: boolean;
   curesSevere?: boolean;
   curesDisease?: boolean;
+  mentalRelief?: number;
   painRelief?: number;
   hungerRestore?: number;
   spoilsAfterTurns?: number;
@@ -171,6 +181,7 @@ export interface TitleDef {
   intBonus: number;
   atkBonus?: number;
   hpBonus?: number;
+  bossDamageBonus?: number;
   masteryGainMult: number;
 }
 
@@ -227,7 +238,12 @@ export type TileKind =
   | 'arcane_rune_floor'
   | 'anvil'
   | 'cage_bars'
-  | 'oil_barrel';
+  | 'oil_barrel'
+  | 'basalt_floor'
+  | 'iron_grate_floor'
+  | 'carpet_crimson'
+  | 'war_banner'
+  | 'dread_totem';
 
 export type FogState = 0 | 1 | 2; // 0 unexplored, 1 explored, 2 visible
 
@@ -235,7 +251,7 @@ export interface MapLight {
   x: number;
   y: number;
   radius: number;
-  color: 'torch' | 'spring' | 'boss' | 'village' | 'mural' | 'crimson_altar' | 'arcane' | 'miasma' | 'brazier';
+  color: 'torch' | 'spring' | 'boss' | 'village' | 'mural' | 'crimson_altar' | 'arcane' | 'miasma' | 'brazier' | 'forge' | 'banner';
 }
 
 export type TileDecorKind =
@@ -355,7 +371,11 @@ export interface MonsterTelegraph {
     | 'disarm_sweep'
     | 'crimson_cleave'
     | 'shield_brace'
-    | 'bow_aim';
+    | 'bow_aim'
+    | 'crusher_slam'
+    | 'assassin_ambush'
+    | 'lord_execution'
+    | 'lord_warcry';
   targetX: number;
   targetY: number;
   bounceX?: number;
@@ -373,7 +393,11 @@ export type MonsterRole =
   | 'drummer'
   | 'shaman'
   | 'guard'
-  | 'lakiratas_servant';
+  | 'lakiratas_servant'
+  | 'hobgoblin_crusher'
+  | 'goblin_assassin'
+  | 'goblin_mage'
+  | 'goblin_lord';
 
 export interface MonsterDef {
   id: string;
@@ -422,7 +446,7 @@ export interface MonsterEntity {
   staffFireDamageTaken?: number;
   cleanHitsTaken: number;
   sloppyHitsTaken: number;
-  phase: 1 | 2;
+  phase: 1 | 2 | 3;
   statuses: ActiveStatus[];
   telegraph: MonsterTelegraph | null;
   lastKnownPlayerX: number | null;
@@ -439,6 +463,9 @@ export interface MonsterEntity {
   disarmCooldown?: number;
   hornUsed?: boolean;
   hopCooldown?: number;
+  stealthed?: boolean;
+  stealthRevealed?: boolean;
+  summonedPhase2?: boolean;
 }
 
 export interface NpcEntity {

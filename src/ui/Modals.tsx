@@ -2025,7 +2025,7 @@ export function VictoryFloor1Modal({ game }: { game: GameState }) {
   const foundSkills = Object.entries(game.player.skills)
     .filter(([, s]) => s.status === 'unlocked' || s.status === 'absorbed')
     .map(([id]) => SKILLS[id]?.name ?? id);
-  const floorLabel = game.floor >= 2 ? '2-й этаж пройден!' : '1-й этаж пройден!';
+  const floorLabel = `${game.floor}-й этаж пройден!`;
 
   return (
     <ModalBackdrop>
@@ -2035,7 +2035,7 @@ export function VictoryFloor1Modal({ game }: { game: GameState }) {
         </div>
         {game.floor >= 2 && (
           <p style={{ color: '#cbbba0', fontSize: 13.5, marginTop: 0 }}>
-            Путь на 3-й этаж пока запечатан. Ваши подвиги вписаны в Хроники.
+            Путь на {game.floor + 1}-й этаж пока запечатан. Ваши подвиги вписаны в Хроники.
           </p>
         )}
         <p style={{ color: '#f2e7d2', fontSize: 15 }}>

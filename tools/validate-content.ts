@@ -1,6 +1,7 @@
 import { DIFFICULTIES } from '../src/content/difficulty.ts';
 import { FLOOR1_LANDMARKS } from '../src/content/floors/floor01.ts';
 import { FLOOR2_LANDMARKS } from '../src/content/floors/floor02.ts';
+import { FLOOR3_LANDMARKS } from '../src/content/floors/floor03.ts';
 import { ITEMS } from '../src/content/items.ts';
 import { MONSTERS } from '../src/content/monsters.ts';
 import { SKILLS } from '../src/content/skills.ts';
@@ -373,6 +374,133 @@ console.log(
 );
 console.log(
   `Validated Floor 2: ${f2.monsters.length} monsters, ${f2Targets.length} landmarks, ${f2DoorCount} framed doors (${f2SingleDoorCount} single closed iron/wood), ${f2DecorCount} decorated tiles.`
+);
+
+// --- Floor 3 Validation ---
+const f3 = createNewGame('true', 42, 1);
+enterFloor(f3, 3, []);
+const f3Start = FLOOR3_LANDMARKS.spawnPos;
+const f3Targets: Array<[string, { x: number; y: number }]> = [
+  ['F3 Barbican center', { x: 42, y: 72 }],
+  ['F3 Trap Gauntlet', { x: 75, y: 72 }],
+  ['F3 Secret Brick (adjacent)', { x: FLOOR3_LANDMARKS.secretBrickPos.x - 1, y: FLOOR3_LANDMARKS.secretBrickPos.y }],
+  ['F3 Barracks', { x: 50, y: 45 }],
+  ['F3 Mid-Camp Chest (adjacent)', { x: FLOOR3_LANDMARKS.midCampChestPos.x + 1, y: FLOOR3_LANDMARKS.midCampChestPos.y }],
+  ['F3 Slag Forge', { x: 40, y: 17 }],
+  ['F3 Boss Door', FLOOR3_LANDMARKS.bossDoorPos[0]!],
+  ['F3 Throne Hall Boss Spawn', FLOOR3_LANDMARKS.bossSpawnPos],
+  ['F3 Floor 4 Stairs', FLOOR3_LANDMARKS.stairsDownPos],
+];
+for (const [label, pt] of f3Targets) {
+  if (!isReachable(f3, f3Start.x, f3Start.y, pt.x, pt.y)) {
+    console.error(`UNREACHABLE F3 landmark: ${label} (${pt.x}, ${pt.y})`);
+    errors++;
+  } else {
+    console.log(`OK reachable: ${label} (${pt.x}, ${pt.y})`);
+  }
+}
+
+let f3DoorCount = 0;
+let f3SingleDoorCount = 0;
+let f3DecorCount = 0;
+let f3BannerCount = 0;
+let f3TotemCount = 0;
+let f3BarrelCount = 0;
+let f3BarricadeCount = 0;
+let f3LeverOffCount = 0;
+const isF3DoorFrameSolid = (tile: (typeof f3.tiles)[number][number] | undefined): boolean =>
+  !tile || !tile.walkable || tile.kind.startsWith('door_');
+for (let y = 0; y < f3.height; y++) {
+  for (let x = 0; x < f3.width; x++) {
+    const t = f3.tiles[y]![x]!;
+    if (t.decor) f3DecorCount++;
+    if (t.kind === 'war_banner') f3BannerCount++;
+    if (t.kind === 'dread_totem') f3TotemCount++;
+    if (t.kind === 'oil_barrel') f3BarrelCount++;
+    if (t.kind === 'goblin_barricade') f3BarricadeCount++;
+    if (t.kind === 'lever_off') {
+      f3LeverOffCount++;
+      const tgt = t.leverTarget;
+      const tgtTile = tgt ? f3.tiles[tgt.y]?.[tgt.x] : undefined;
+      if (!tgt || !tgtTile || !tgtTile.kind.startsWith('door_')) {
+        console.error(
+          `INVALID Floor 3 lever_off at (${x}, ${y}): leverTarget=${tgt ? `${tgt.x},${tgt.y}` : 'none'} -> ${tgtTile?.kind ?? 'OOB'} (expected door_*)`
+        );
+        errors++;
+      } else {
+        console.log(`OK Floor 3 lever_off (${x}, ${y}) -> ${tgtTile.kind} (${tgt.x}, ${tgt.y})`);
+      }
+    }
+    if (!t.kind.startsWith('door_')) continue;
+    f3DoorCount++;
+    const nsFramed = isF3DoorFrameSolid(f3.tiles[y - 1]?.[x]) && isF3DoorFrameSolid(f3.tiles[y + 1]?.[x]);
+    const weFramed = isF3DoorFrameSolid(f3.tiles[y]?.[x - 1]) && isF3DoorFrameSolid(f3.tiles[y]?.[x + 1]);
+    if (!nsFramed && !weFramed) {
+      console.error(`FLOATING/BYPASSABLE F3 door: ${t.kind} at (${x}, ${y})`);
+      errors++;
+    }
+    if (t.kind === 'door_iron' || t.kind === 'door_wood') {
+      f3SingleDoorCount++;
+      if (t.walkable) {
+        console.error(`OPEN F3 door by default: ${t.kind} at (${x}, ${y}) (expected closed)`);
+        errors++;
+      }
+      const adjDoors = [
+        f3.tiles[y - 1]?.[x],
+        f3.tiles[y + 1]?.[x],
+        f3.tiles[y]?.[x - 1],
+        f3.tiles[y]?.[x + 1],
+      ].filter((nb) => nb && (nb.kind === 'door_iron' || nb.kind === 'door_wood'));
+      if (adjDoors.length > 0) {
+        console.error(`DOUBLED F3 door: ${t.kind} at (${x}, ${y}) has adjacent door_iron/door_wood`);
+        errors++;
+      }
+    }
+  }
+}
+
+const f3Merchant = f3.npcs.find((n) => n.id === 'lost_king_dwarf');
+if (!f3Merchant) {
+  console.error('MISSING lost_king_dwarf NPC on Floor 3.');
+  errors++;
+} else {
+  const mTile = f3.tiles[f3Merchant.y]?.[f3Merchant.x];
+  if (!mTile || !mTile.walkable || mTile.sector !== 'f3_entry_camp') {
+    console.error(
+      `INVALID Floor 3 lost_king_dwarf placement at (${f3Merchant.x}, ${f3Merchant.y}) — sector=${mTile?.sector ?? 'OOB'}, walkable=${mTile?.walkable ?? false}`
+    );
+    errors++;
+  } else {
+    console.log(`OK Floor 3 merchant lost_king_dwarf in f3_entry_camp at (${f3Merchant.x}, ${f3Merchant.y}).`);
+  }
+}
+
+const f3ThroneMonsters = f3.monsters.filter((m) => m.sector === 'f3_throne_hall');
+if (f3ThroneMonsters.length !== 1 || f3ThroneMonsters[0]!.defId !== 'goblin_lord') {
+  console.error(
+    `INVALID Floor 3 throne hall start: expected ONLY goblin_lord (1v1), got [${f3ThroneMonsters.map((m) => m.defId).join(', ')}]`
+  );
+  errors++;
+} else {
+  console.log('OK Floor 3 throne hall starts as 1v1 duel (goblin_lord only).');
+}
+
+for (const m of f3.monsters) {
+  const mt = f3.tiles[m.y]?.[m.x];
+  if (!mt || !mt.walkable) {
+    console.error(`INVALID F3 monster spawn: ${m.defId} at (${m.x}, ${m.y})`);
+    errors++;
+  }
+}
+if (f3BannerCount <= 0 || f3TotemCount <= 0) {
+  console.error(`MISSING Floor 3 tactical props: war_banner=${f3BannerCount}, dread_totem=${f3TotemCount}`);
+  errors++;
+}
+console.log(
+  `OK Floor 3 interactives: ${f3BannerCount} war_banner, ${f3TotemCount} dread_totem, ${f3BarrelCount} oil_barrel, ${f3BarricadeCount} goblin_barricade, ${f3LeverOffCount} lever_off.`
+);
+console.log(
+  `Validated Floor 3: ${f3.monsters.length} monsters, ${f3Targets.length} landmarks, ${f3DoorCount} framed doors (${f3SingleDoorCount} single closed iron/wood), ${f3DecorCount} decorated tiles.`
 );
 
 if (errors > 0) {

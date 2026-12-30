@@ -30,6 +30,7 @@ export class AssetBank {
       entries.push([`mine_floor_${i}`, `${ASSETS_BASE}assets/tiles/mine_floor_${i}.png`]);
       entries.push([`ash_floor_${i}`, `${ASSETS_BASE}assets/tiles/ash_floor_${i}.png`]);
       entries.push([`crypt_floor_${i}`, `${ASSETS_BASE}assets/tiles/crypt_floor_${i}.png`]);
+      entries.push([`basalt_floor_${i}`, `${ASSETS_BASE}assets/tiles/basalt_floor_${i}.png`]);
     }
     entries.push(['wall_top_solid', `${ASSETS_BASE}assets/tiles/wall_top_solid.png`]);
     for (const w of ['wall', 'secret_wall', 'mural_wall', 'arrow_slit_wall', 'house_wall']) {
@@ -46,6 +47,7 @@ export class AssetBank {
       entries.push([`sand_${v}`, `${ASSETS_BASE}assets/tiles/sand_${v}.png`]);
       entries.push([`bush_${v}`, `${ASSETS_BASE}assets/tiles/bush_${v}.png`]);
       entries.push([`obsidian_floor_${v}`, `${ASSETS_BASE}assets/tiles/obsidian_floor_${v}.png`]);
+      entries.push([`iron_grate_floor_${v}`, `${ASSETS_BASE}assets/tiles/iron_grate_floor_${v}.png`]);
     }
     for (let f = 0; f < 3; f++) {
       entries.push([`water_shallow_${f}`, `${ASSETS_BASE}assets/tiles/water_shallow_${f}.png`]);
@@ -84,6 +86,9 @@ export class AssetBank {
       'brazier_lit',
       'altar_lakiratas',
       'arcane_rune_floor',
+      'carpet_crimson',
+      'war_banner',
+      'dread_totem',
       'anvil',
       'cage_bars',
       'decor_bones',
@@ -139,6 +144,14 @@ export class AssetBank {
       'goblin_shaman_flash',
       'lakiratas_servant',
       'lakiratas_servant_flash',
+      'goblin_assassin',
+      'goblin_assassin_flash',
+      'hobgoblin_crusher',
+      'hobgoblin_crusher_flash',
+      'goblin_mage',
+      'goblin_mage_flash',
+      'goblin_lord',
+      'goblin_lord_flash',
       'captive_blacksmith',
       'dwarf_king',
       'ainshar',
@@ -163,6 +176,7 @@ export class AssetBank {
       'weapon_staff',
       'weapon_wand_spirits',
       'weapon_lakiratas_sword',
+      'weapon_lord_glaive',
       'proj_arrow_reg',
       'proj_arrow_poison',
       'proj_arrow_para',

@@ -538,6 +538,17 @@ export const TITLES: Record<string, TitleDef> = {
     intBonus: 1,
     masteryGainMult: 1.0,
   },
+  king_slayer: {
+    id: 'king_slayer',
+    name: 'Убийца королей',
+    description: 'Вы сразили Повелителя гоблинов — правителя расы. АТК +1, макс. HP +10, +15% урона по боссам и вожакам.',
+    npcDispositionBonus: 15,
+    intBonus: 0,
+    atkBonus: 1,
+    hpBonus: 10,
+    bossDamageBonus: 0.15,
+    masteryGainMult: 1.0,
+  },
 };
 
 export const DORMANT_FLOOR1_SKILL_IDS = Object.values(SKILLS)

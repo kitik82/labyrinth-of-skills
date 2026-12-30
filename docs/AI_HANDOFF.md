@@ -3,13 +3,13 @@
 Документ для любого ИИ-ассистента на любом компьютере: прочитав его вместе с `AGENTS.md`, можно продолжать работу без дополнительных объяснений от пользователя.
 
 ## 1. Статус
-Актуальная `main` включает 2-й этаж (`caba39c`), настройку деплоя Cloudflare Worker (`5bd430a`), 13 правок по плейтесту (`3fd9fe9`) и текущую пачку улучшений (интерактив карт, 7 новых портретов героя, VFX/SFX, полировка UI, мобильное управление, разбиение бандла и возврат торговца на 1-м этаже в лавку).
+Актуальная `main` включает 1-й, 2-й и **3-й этажи** («Бастион Хобгоблинов и Залы Знамени», `116×88`), настройку деплоя Cloudflare Worker (`MAX_ALLOWED_FLOOR=4` в коде; деплой на прод — см. ниже), Алтарь Лакиратаса (`trial_normal` / `trial_awakened` ~1% прохождения) и все полировочные патчи.
 
-Проверки: `typecheck` — 0 ошибок; `validate` — **Этаж 1 + Этаж 2** (48 предметов, **27 навыков** вкл. `trap_disarm`, 16 монстров, 20 ориентиров, **23 обрамлённые двери**, 8 крыльев F1, 22 спавна F2, `377`/`493` декоративных тайлов, F1 `3 oil_barrel / 3 lever_off`, F2 `4 oil_barrel / 19 goblin_barricade / 2 lever_off`); `test` — **56/56**; `build` — успешно **без предупреждений** (5 JS-чанков, крупнейший `ui-modals`: `346 kB`). GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ — автодеплой работает с `VITE_API_URL`.
+Проверки: `typecheck` — 0 ошибок; `validate` — **Этажи 1 + 2 + 3** (54 предмета, **28 навыков**, 21 монстр; F3: 27 спавнов, 9 ориентиров, 9 обрамлённых дверей, `123` декоративных тайла, `4 war_banner / 2 dread_totem / 10 oil_barrel / 8 goblin_barricade / 1 lever_off`); `test` — **65/65**; `build` — успешно **без предупреждений**. GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ — автодеплой работает с `VITE_API_URL`.
 
 **Живой Cloudflare-бэкенд (Вариант В — только облако):**
 - URL: `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev` (поддомен `labyrinth-of-skills`, `accountId`: `5c7dce8b0976911fb5e593773b7efa12`).
-- Worker: `labyrinth-of-skills-api` (`compatibility_date: 2026-12-29`, `observability.logs` + `observability.traces` включены, live deploy `Version ID: a0d60123-aaa6-45fc-8e08-84035ca5da33`, **`MAX_ALLOWED_FLOOR=3`** уже активен на проде).
+- Worker: `labyrinth-of-skills-api` (`compatibility_date: 2026-12-29`, `observability.logs` + `observability.traces` включены, в коде `MAX_ALLOWED_FLOOR=4` — если деплой воркера ещё не обновлён, выполнить `cf deploy` в `worker/`).
 - D1: `labyrinth-of-skills-db` (`aa7cd19c-490d-4883-b8de-b09eda14dfa3`, `eeur`, таблицы `leaderboard`, `rate_limits`; проверен live smoke-тестами, очищен до `0` строк).
 - Durable Object (SQLite): `ChatRoomDO` (`CHAT_ROOM`, WebSocket Hibernation API, хранит до 200 сообщений, антиспам 5 msg / 10s).
 - CORS: `https://kitik82.github.io`, `http://localhost:5173`, `http://127.0.0.1:5173`.
@@ -44,7 +44,18 @@
 - `src/core/narrative/onlineApi.ts`, обновлённые `gameStore.ts`, `Modals.tsx` (`LeaderboardModal` со статусом/кнопкой «Обновить», `CommunityModal` с живым WebSocket, переподключением, закрытием сокета при закрытии модалки, выравниванием своих/чужих сообщений) и `deploy-pages.yml` (`VITE_API_URL`). Без `VITE_API_URL` и в офлайне работает локальный fallback.
 
 ## 3. На чём остановились
-**1-й и 2-й этажи полностью готовы, Cloudflare Worker обновлён (`MAX_ALLOWED_FLOOR=3`), обе пачки полировки (`3fd9fe9` и текущая) проверены и отправлены в `main`:**
+**Этажи 1, 2 и 3 полностью готовы, протестированы и отправлены в `main`:**
+- **Этаж 3 «Бастион Хобгоблинов и Залы Знамени» (`116×88`, `src/content/floors/floor03.ts`):** 9 секторов (`f3_entry_camp` с торговцем-гномом, `f3_barbican`, опциональный коридор ловушек `f3_trap_gauntlet`, скрытый арсенал `f3_secret_armory` **БЕЗ визуальных подсказок на стене**, казармы `f3_barracks`, безопасный привал `f3_mid_camp`, шлаковые кузни `f3_slag_forge` с предбанником жаровен, тронный зал `f3_throne_hall` и запечатанная лестница `floor4_stairs`).
+- **Новые враги и тактические объекты 3-го этажа:**
+  - `goblin_assassin` (скрытность `stealthed`, удар из тени `assassin_ambush`, раскрывается вблизи/у жаровни/через `[F]` `OBSERVE`/уроном), `hobgoblin_crusher` (`crusher_slam` с травмой конечности), `goblin_mage` (`arcane_cast`/`rune_blast`), **3-фазный `goblin_lord`** (`460 HP / 38 ATK / 8 DEF / speedTu: 78`, `bombWardActive: true`, старт строго **1v1 дуэлью**, на `≤65% HP` `lord_warcry` + призыв 2 убийц из боковых решёток `iron_grate_floor`, на `≤30% HP` ярость `speedFactor: 0.80` + `lord_execution`).
+  - Разрушаемые `war_banner` (`+3` урона врагам в радиусе 5) и `dread_totem` (ментальная проверка DC 56 / `+8% mentalFatigue` раз в 3 хода); при уничтожении (`30 HP`, удар или огонь) → `rubble`, враги в радиусе 5 получают `off_balance`, игрок `-10% mentalFatigue`.
+  - Награда за чистую победу над `goblin_lord`: `goblin_lord_glaive`, титул **`king_slayer`** («Убийца королей», `+1 АТК`, `+10 HP`, `+15%` урона по боссам/суверенам), зелья характеристик. Штрафы за обгар и побег из зала действуют и на 3-м этаже.
+  - Тайный арсенал `f3_secret_armory`: `citadel_plate_vest`, `warden_talisman`, `calming_tonic ×2` (без повторного бонуса 1-го этажа).
+  - Новые ассеты: `basalt_floor_0..3`, `iron_grate_floor_0..1`, `carpet_crimson`, `war_banner`, `dread_totem` (`tools/generate-tileset.ts`) и спрайты `tools/generate-floor3-sprites.ts` (`goblin_assassin`, `hobgoblin_crusher`, `goblin_mage`, `goblin_lord` 64×64, `weapon_lord_glaive`).
+  - `VictoryFloor1Modal` обобщён для любого пройденного этажа; `floor3_stairs` переводит бесшовно на 3-й этаж, `floor4_stairs` запечатан и засчитывает `4` этаж в лидерборде.
+  - Баланс (`npm run sim`): `hobgoblin_squad` 100%, `goblin_lord` — `NORMAL 25/25 (44 х.)`, `TRUE 23/25 (92%, 42 х.)`, `TRUE` с `lakiratas_relic_sword` — `25/25 (31 х.)` (без искусственного нерфа реликвии).
+
+**2-й этаж и Алтарь Лакиратаса:**
 - **Реестр этажей `src/content/floors/index.ts`** и бесшовный переход `enterFloor()` с сохранением всего прогресса игрока.
 - **Исправлены все 4 бага перехода:** `computeReachedFloor` (смерть F2 = `2`, победа F2 = `3`), снятие блокировки защитных/сопротивленческих навыков при `mentalFatigue > 85`, лут сундуков по `(floor, x, y)`, перехват стрел и `arcane_bolt` через `deflection_ready`.
 - **2-й этаж «Рудники Охры и Осквернённый склеп» (`116×88`, `src/content/floors/floor02.ts`):** 8 секторов, 22 спавна, **14 обрамлённых дверей (12 одиночных закрытых обычных + двойная `door_boss`)**, **без призрака Погребённого**.
@@ -78,8 +89,8 @@
 - **Разбиение бандла (`vite.config.ts`):** `vendor-react` (`223.80 kB`), `floors-data` (`55.25 kB`), `ui-modals` (`346.13 kB`), `audio-engine` (`33.24 kB`), `index` (`111.18 kB`) — 0 предупреждений Vite.
 
 ## 4. Следующие шаги (по согласованию с пользователем)
-1. **Живая проверка на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`): проверить прохождение F1→F2, торговца в лавке F1 и лагере F2, обезвреживание ловушек, бочки с маслом/рычаги, инвентарь с 2-клик защитой, мобильный режим, лидерборд (этажи 1–3) и чат `• Онлайн`.
-2. **Планирование 3-го этажа** (пока отложено по решению пользователя; на 2-м этаже финальная лестница `floor3_stairs` запечатана и показывает экран победы).
+1. **Обновить Cloudflare Worker** (`cf deploy` в `worker/`, чтобы на проде применился `MAX_ALLOWED_FLOOR=4` для рейтинга после прохождения 3-го этажа) и проверить живую сборку на GitHub Pages (`https://kitik82.github.io/labyrinth-of-skills/`).
+2. **Планирование 4-го этажа** (по согласованию с пользователем; лестница `floor4_stairs` на 3-м этаже пока запечатана и открывает экран победы).
 
 ## 5. Ключевые файлы
 - Типы/схемы: `src/core/types/index.ts`, `src/core/schemas.ts`, `vite.config.ts`.

@@ -51,6 +51,8 @@ export function tileDefaults(kind: TileKind): { walkable: boolean; transparent: 
     case 'anvil':
     case 'cage_bars':
     case 'oil_barrel':
+    case 'war_banner':
+    case 'dread_totem':
       return { walkable: false, transparent: true };
     case 'pressure_plate':
     case 'spike_trap':
@@ -63,6 +65,9 @@ export function tileDefaults(kind: TileKind): { walkable: boolean; transparent: 
     case 'obsidian_floor':
     case 'miasma_tile':
     case 'arcane_rune_floor':
+    case 'basalt_floor':
+    case 'iron_grate_floor':
+    case 'carpet_crimson':
       return { walkable: true, transparent: true };
     default:
       return { walkable: true, transparent: true };
@@ -76,7 +81,10 @@ export function isSafeZoneSector(sector: FloorTile['sector']): boolean {
     sector === 'life_spring' ||
     sector === 'floor2_stairs' ||
     sector === 'f2_entry_camp' ||
-    sector === 'floor3_stairs'
+    sector === 'floor3_stairs' ||
+    sector === 'f3_entry_camp' ||
+    sector === 'f3_mid_camp' ||
+    sector === 'floor4_stairs'
   );
 }
 

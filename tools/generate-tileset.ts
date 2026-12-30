@@ -2529,4 +2529,168 @@ function drawBrazierBase(p: PNG) {
   save(ob, OUT_TILES, 'oil_barrel');
 }
 
+// =========================================================================
+// Floor 3 Bastion Tiles: basalt_floor, iron_grate_floor, carpet_crimson, war_banner, dread_totem
+// =========================================================================
+
+// 4 dark volcanic basalt flagstone variants
+for (let v = 0; v < 4; v++) {
+  const bf = createPng(32, 32);
+  const rand = makeHash(3100 + v * 97);
+  rect(bf, 0, 0, 32, 32, '#1b1b24');
+  // Staggered slate slabs
+  const splitY = 16;
+  const splitX1 = 12 + (v % 3) * 4;
+  const splitX2 = 6 + ((v + 1) % 3) * 6;
+  const slabs: Array<[number, number, number, number]> = [
+    [1, 1, splitX1 - 2, splitY - 2],
+    [splitX1 + 1, 1, 30 - splitX1, splitY - 2],
+    [1, splitY + 1, splitX2 - 2, 30 - splitY],
+    [splitX2 + 1, splitY + 1, 30 - splitX2, 30 - splitY],
+  ];
+  const tones = ['#2a2c38', '#303341', '#252732', '#353848'];
+  for (let i = 0; i < slabs.length; i++) {
+    const [sx, sy, sw, sh] = slabs[i]!;
+    const base = tones[(i + v) % tones.length]!;
+    rect(bf, sx, sy, sw, sh, base);
+    // Crisp top-left stone bevel highlight & bottom-right recess
+    rect(bf, sx, sy, sw, 1, '#44485a');
+    rect(bf, sx, sy, 1, sh, '#3d4050');
+    rect(bf, sx, sy + sh - 1, sw, 1, '#191a22');
+    for (let y = sy + 1; y < sy + sh - 1; y++) {
+      for (let x = sx + 1; x < sx + sw - 1; x++) {
+        const r = rand();
+        if (r < 0.08) setPx(bf, x, y, '#21222c');
+        else if (r > 0.94) setPx(bf, x, y, '#474b5e');
+        else if (r > 0.91 && v === 2) setPx(bf, x, y, '#3d2824'); // faint ember dust
+      }
+    }
+  }
+  save(bf, OUT_TILES, `basalt_floor_${v}`);
+}
+
+// 2 iron pit grate variants (Throne Hall reinforcement hatches)
+for (let v = 0; v < 2; v++) {
+  const gr = createPng(32, 32);
+  rect(gr, 0, 0, 32, 32, '#0a090d');
+  // Outer basalt rim
+  rect(gr, 0, 0, 32, 2, '#2d303d');
+  rect(gr, 0, 30, 32, 2, '#22242e');
+  rect(gr, 0, 0, 2, 32, '#2d303d');
+  rect(gr, 30, 0, 2, 32, '#22242e');
+  // Faint abyssal crimson ember reflection underneath
+  if (v === 1) {
+    disc(gr, 16, 17, 7, 5, '#2a0f14', 180);
+    setPx(gr, 14, 17, '#5c1a24');
+    setPx(gr, 19, 15, '#47151d');
+  }
+  // Wrought iron bars
+  for (let x = 4; x < 28; x += 4) {
+    rect(gr, x, 2, 2, 28, '#363945');
+    rect(gr, x, 2, 1, 28, '#585d70');
+  }
+  for (const y of [8, 16, 24]) {
+    rect(gr, 2, y, 28, 2, '#2c2e38');
+    rect(gr, 2, y, 28, 1, '#4f5466');
+  }
+  // Corner iron rivets
+  for (const [rx, ry] of [[3, 3], [28, 3], [3, 28], [28, 28]] as const) {
+    setPx(gr, rx, ry, '#8d93a1');
+  }
+  save(gr, OUT_TILES, `iron_grate_floor_${v}`);
+}
+
+// Royal worn crimson carpet with frayed brass border
+{
+  const cp = createPng(32, 32);
+  const rand = makeHash(3205);
+  rect(cp, 0, 0, 32, 32, '#5c1522');
+  // Woven burgundy grain
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const r = rand();
+      if ((x + y) % 2 === 0 && r < 0.25) setPx(cp, x, y, '#6d1a29');
+      else if (r > 0.88) setPx(cp, x, y, '#47101b');
+    }
+  }
+  // Gold embroidered borders
+  rect(cp, 2, 0, 2, 32, '#b8862b');
+  rect(cp, 28, 0, 2, 32, '#b8862b');
+  rect(cp, 5, 0, 1, 32, '#f5cc53');
+  rect(cp, 26, 0, 1, 32, '#f5cc53');
+  // Subtle central diamond motif
+  for (let d = -5; d <= 5; d++) {
+    setPx(cp, 16 + d, 16 - (5 - Math.abs(d)), '#8f6221');
+    setPx(cp, 16 + d, 16 + (5 - Math.abs(d)), '#8f6221');
+  }
+  disc(cp, 16, 16, 2, 2, '#d4932a');
+  save(cp, OUT_TILES, 'carpet_crimson');
+}
+
+// War Banner (destructible hobgoblin tactical standard on iron pike)
+{
+  const wb = createPng(32, 32);
+  disc(wb, 16, 28, 8, 3, '#14121a', 170);
+  // Heavy iron base & vertical pike
+  rect(wb, 11, 25, 10, 4, '#2f323d');
+  rect(wb, 12, 25, 8, 2, '#585d70');
+  rect(wb, 15, 2, 2, 24, '#6d7280');
+  setPx(wb, 15, 2, '#dce2ea');
+  setPx(wb, 16, 3, '#a8b0bd');
+  // Crossbar bone rod
+  rect(wb, 7, 7, 18, 2, '#cbbba0');
+  rect(wb, 6, 6, 2, 4, '#efe4cc');
+  rect(wb, 24, 6, 2, 4, '#efe4cc');
+  // Tattered crimson war cloth
+  rect(wb, 8, 9, 16, 12, '#7c1a27');
+  rect(wb, 9, 9, 14, 10, '#a32334');
+  // Notched bottom tatters
+  rect(wb, 8, 21, 3, 2, '#681420');
+  rect(wb, 13, 21, 5, 3, '#7c1a27');
+  rect(wb, 21, 21, 3, 2, '#681420');
+  // Gold crown-and-fang emblem
+  rect(wb, 12, 12, 8, 2, '#f5cc53');
+  rect(wb, 14, 14, 4, 4, '#d4932a');
+  setPx(wb, 12, 11, '#fff2b2');
+  setPx(wb, 16, 10, '#fff2b2');
+  setPx(wb, 20, 11, '#fff2b2');
+  setPx(wb, 15, 15, '#14121a');
+  setPx(wb, 17, 15, '#14121a');
+  applyOutline(wb, '#14121a');
+  save(wb, OUT_TILES, 'war_banner');
+}
+
+// Dread Totem (destructible obsidian skull spire emitting mental dread)
+{
+  const dt = createPng(32, 32);
+  disc(dt, 16, 28, 9, 3.2, '#14121a', 180);
+  // Stone plinth
+  rect(dt, 9, 23, 14, 6, '#2b2d38');
+  rect(dt, 10, 23, 12, 2, '#4c5061');
+  // Carved obsidian pillar
+  rect(dt, 12, 8, 8, 16, '#1f1b29');
+  rect(dt, 13, 9, 2, 14, '#38304a');
+  // Glowing violet rune veins
+  setPx(dt, 16, 19, '#b07cf0');
+  setPx(dt, 15, 20, '#8e5cd1');
+  setPx(dt, 17, 20, '#8e5cd1');
+  setPx(dt, 16, 21, '#683aa3');
+  // Bone horns & carved skull top
+  rect(dt, 11, 5, 10, 7, '#d4c9b4');
+  rect(dt, 12, 4, 8, 2, '#efe4cc');
+  rect(dt, 13, 11, 6, 2, '#a89d87');
+  // Side tusks/horns
+  rect(dt, 7, 6, 4, 2, '#cbbba0');
+  rect(dt, 6, 4, 2, 3, '#efe4cc');
+  rect(dt, 21, 6, 4, 2, '#cbbba0');
+  rect(dt, 24, 4, 2, 3, '#efe4cc');
+  // Glowing dread eyes
+  rect(dt, 13, 7, 2, 2, '#d478ff');
+  rect(dt, 17, 7, 2, 2, '#d478ff');
+  setPx(dt, 13, 7, '#fff2ff');
+  setPx(dt, 17, 7, '#fff2ff');
+  applyOutline(dt, '#14121a');
+  save(dt, OUT_TILES, 'dread_totem');
+}
+
 console.log('Cohesive dark-medieval tileset & sprites generated in public/assets/');
