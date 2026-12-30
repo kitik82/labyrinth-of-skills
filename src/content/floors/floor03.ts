@@ -205,7 +205,8 @@ export function buildFloor3(difficulty: DifficultyId): {
   placeBrazier(18, 80, 'f3_entry_camp', true, 6);
   setTile(6, 74, 'crate', 'f3_entry_camp');
   setTile(6, 76, 'crate', 'f3_entry_camp');
-  setTile(15, 72, 'crate', 'f3_entry_camp', {
+  setTile(15, 72, 'crate', 'f3_entry_camp');
+  setTile(15, 73, 'basalt_floor', 'f3_entry_camp', {
     noteTitle: 'Обгоревший указ гарнизона',
     noteText:
       '«Стяг держит строй, тотем ломает разум. Ломай их прежде, чем войдёшь в круг. В Тронный зал Повелителя не ходи без холодной головы.»',
@@ -337,13 +338,17 @@ export function buildFloor3(difficulty: DifficultyId): {
   placeBrazier(82, 52, 'f3_barracks', true, 6);
   placeBrazier(24, 52, 'f3_barracks', false);
 
-  // Lever in east barracks opens a shortcut straight toward the forge/antechamber
-  setTile(74, 35, 'door_shortcut', 'f3_barracks');
+  // Lever in east barracks opens a shortcut straight toward the slag forge (never bypassing boss doors!)
+  setTile(74, 35, 'door_shortcut', 'f3_barracks', { walkable: false, transparent: false });
   setTile(73, 35, 'wall', 'f3_barracks');
   setTile(75, 35, 'wall', 'f3_barracks');
-  carveRect(74, 28, 74, 34, 'basalt_floor', 'f3_slag_forge');
-  carveRect(65, 29, 74, 30, 'basalt_floor', 'f3_slag_forge');
-  carveRect(64, 26, 64, 30, 'basalt_floor', 'f3_slag_forge');
+  carveRect(74, 30, 74, 34, 'basalt_floor', 'f3_slag_forge');
+  carveRect(64, 30, 74, 31, 'basalt_floor', 'f3_slag_forge');
+  carveRect(64, 27, 64, 30, 'basalt_floor', 'f3_slag_forge');
+  // Keep solid stone wall between shortcut corridor (y>=30) and Throne Hall (y<=28)
+  for (let x = 65; x <= 74; x++) {
+    setTile(x, 29, 'wall', 'f3_throne_hall');
+  }
   setTile(78, 39, 'lever_off', 'f3_barracks', {
     leverTarget: { x: 74, y: 35 },
     label: 'Рычаг обходных ворот',
@@ -370,7 +375,8 @@ export function buildFloor3(difficulty: DifficultyId): {
   placeBrazier(6, 50, 'f3_mid_camp', true, 6);
   placeBrazier(15, 50, 'f3_mid_camp', true, 6);
   setTile(FLOOR3_LANDMARKS.midCampChestPos.x, FLOOR3_LANDMARKS.midCampChestPos.y, 'chest_closed', 'f3_mid_camp');
-  setTile(10, 41, 'crate', 'f3_mid_camp', {
+  setTile(10, 41, 'crate', 'f3_mid_camp');
+  setTile(11, 41, 'basalt_floor', 'f3_mid_camp', {
     noteTitle: 'Пометка у костра',
     noteText:
       '«Здесь тихо — патрули не решаются заходить к старому очагу. Переведи дух перед кузнями шлака.»',
@@ -405,7 +411,7 @@ export function buildFloor3(difficulty: DifficultyId): {
     setTile(65, y, 'wall', 'f3_throne_hall');
   }
   for (const bd of FLOOR3_LANDMARKS.bossDoorPos) {
-    setTile(bd.x, bd.y, 'door_boss', 'f3_throne_hall');
+    setTile(bd.x, bd.y, 'door_boss', 'f3_slag_forge');
     addLight(bd.x, bd.y, 4, 'boss');
   }
 

@@ -4,6 +4,7 @@ import type { GameEvent, GameState, TileKind } from '../core/types/index.ts';
 import type { Point } from '../core/world/pathfinding.ts';
 import { getActiveWeapon, isSkillUnlocked } from '../core/combat/stats.ts';
 import { hasStatus } from '../core/combat/statuses.ts';
+import { isMonsterHiddenFromPlayer } from '../core/world/grid.ts';
 import { assets } from './assets.ts';
 import { drawHeroMapSprite } from './heroSprite.ts';
 
@@ -153,7 +154,7 @@ function resolveWeaponVisual(itemId: string): WeaponVisualKind {
 
 function resolveWeaponAssetKey(itemId: string, vKind: WeaponVisualKind): string {
   if (itemId === 'wand_of_random_spirits') return 'weapon_wand_spirits';
-  if (itemId === 'lakiratas_sword') return 'weapon_lakiratas_sword';
+  if (itemId === 'lakiratas_sword' || itemId === 'lakiratas_relic_sword') return 'weapon_lakiratas_sword';
   if (itemId === 'goblin_lord_glaive') return 'weapon_lord_glaive';
   return WEAPON_SPECS[vKind].assetKey;
 }
@@ -888,17 +889,17 @@ export class GameRenderer {
               ctx.fillStyle = '#13121a';
               ctx.fillRect(px, py, step, step);
             }
-            // Crisp beveled rims ONLY along edges facing non-wall tiles
+            // Crisp beveled rims ONLY along edges facing discovered non-wall tiles (no fog-peeking secret rooms!)
             const rim = 2 * this.scale;
-            if (north && !isDungeonWall(north.kind)) {
+            if (north && north.fog > 0 && !isDungeonWall(north.kind)) {
               ctx.fillStyle = '#484c5a';
               ctx.fillRect(px, py, step, rim);
             }
-            if (west && !isDungeonWall(west.kind)) {
+            if (west && west.fog > 0 && !isDungeonWall(west.kind)) {
               ctx.fillStyle = '#3c404e';
               ctx.fillRect(px, py, rim, step);
             }
-            if (east && !isDungeonWall(east.kind)) {
+            if (east && east.fog > 0 && !isDungeonWall(east.kind)) {
               ctx.fillStyle = '#2a2d36';
               ctx.fillRect(px + step - rim, py, rim, step);
             }
@@ -1168,6 +1169,25 @@ export class GameRenderer {
           grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = grad;
           ctx.fillRect(px - step * 0.35, py - step * 0.35, step * 1.7, step * 1.7);
+        } else if (t.kind === 'war_banner' || t.kind === 'dread_totem') {
+          const isBanner = t.kind === 'war_banner';
+          const pAlpha = 0.28 + Math.sin(this.animTime * 4.2 + x + y) * 0.14;
+          ctx.strokeStyle = isBanner
+            ? `rgba(218, 56, 72, ${pAlpha.toFixed(2)})`
+            : `rgba(164, 118, 232, ${pAlpha.toFixed(2)})`;
+          ctx.lineWidth = Math.max(1.5, this.scale * 0.7);
+          ctx.beginPath();
+          ctx.ellipse(px + step * 0.5, py + step * 0.86, step * 0.42, step * 0.18, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          if (t.hp !== undefined && t.hp < 30) {
+            const bw = step - 6 * this.scale;
+            const bx = px + 3 * this.scale;
+            const by = py - 5 * this.scale;
+            ctx.fillStyle = '#14121a';
+            ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
+            ctx.fillStyle = isBanner ? '#eb3b49' : '#9c6de0';
+            ctx.fillRect(bx, by, bw * Math.max(0, t.hp / 30), 3);
+          }
         }
 
         // Oil slick overlay
@@ -1191,14 +1211,6 @@ export class GameRenderer {
           if (bImg) ctx.drawImage(bImg, px, py, step, step);
         }
 
-        // Subtle secret wall hint highlight (disabled on Floor 3 secret armory!)
-        if (t.kind === 'secret_wall' && t.fog === 2 && (state.floor !== 3 || t.inspected)) {
-          const pulse = 0.2 + Math.sin(this.animTime * 4) * 0.12;
-          ctx.strokeStyle = `rgba(245, 204, 83, ${pulse})`;
-          ctx.lineWidth = this.scale;
-          ctx.strokeRect(px + this.scale, py + this.scale, step - 2 * this.scale, step - 2 * this.scale);
-        }
-
         // Trap line-of-fire when pressure plate inspected
         if (t.kind === 'pressure_plate' && t.inspected && t.fog === 2 && !state.trapCorridor.disabled) {
           ctx.strokeStyle = 'rgba(235, 59, 73, 0.5)';
@@ -1217,6 +1229,7 @@ export class GameRenderer {
       if (!mon.alive || !mon.telegraph) continue;
       if (state.tiles[mon.y]?.[mon.x]?.fog !== 2) continue;
       const tg = mon.telegraph;
+      if (isMonsterHiddenFromPlayer(mon) && tg.kind !== 'assassin_ambush') continue;
       const mx = mon.x * step + offX + step * 0.5;
       const my = mon.y * step + offY + step * 0.5;
       const tx = tg.targetX * step + offX;
@@ -1312,11 +1325,31 @@ export class GameRenderer {
         ctx.arc(tcx, tcy, step * 0.3, ang - 0.9, ang + 0.9);
         ctx.stroke();
         ctx.restore();
-      } else if (tg.kind === 'crimson_cleave') {
+      } else if (tg.kind === 'crimson_cleave' || tg.kind === 'lord_execution') {
+        const isExec = tg.kind === 'lord_execution';
         ctx.save();
-        ctx.fillStyle = `rgba(184, 29, 49, ${pulse * 0.55})`;
-        ctx.fillRect(tx + 2, ty + 2, step - 4, step - 4);
-        ctx.strokeStyle = `rgba(255, 92, 92, ${0.8 + pulse * 0.2})`;
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const gx = mon.x + dx;
+            const gy = mon.y + dy;
+            if (gx === mon.x && gy === mon.y) continue;
+            const cheb = Math.max(Math.abs(dx), Math.abs(dy));
+            const dist = Math.abs(dx) + Math.abs(dy);
+            const tDist = Math.abs(gx - tg.targetX) + Math.abs(gy - tg.targetY);
+            const inHit = (gx === tg.targetX && gy === tg.targetY) || cheb <= 1 || (dist <= 2 && tDist <= 1);
+            if (!inHit) continue;
+            const hx = gx * step + offX;
+            const hy = gy * step + offY;
+            ctx.fillStyle = isExec
+              ? `rgba(210, 26, 48, ${(pulse * 0.45).toFixed(2)})`
+              : `rgba(184, 29, 49, ${(pulse * 0.42).toFixed(2)})`;
+            ctx.fillRect(hx + 2, hy + 2, step - 4, step - 4);
+            ctx.strokeStyle = isExec ? `rgba(255, 198, 92, ${(0.55 + pulse * 0.35).toFixed(2)})` : `rgba(255, 92, 92, ${(0.6 + pulse * 0.3).toFixed(2)})`;
+            ctx.lineWidth = gx === tg.targetX && gy === tg.targetY ? 3 : 1.5;
+            ctx.strokeRect(hx + 2, hy + 2, step - 4, step - 4);
+          }
+        }
+        ctx.strokeStyle = isExec ? '#ffd066' : `rgba(255, 92, 92, ${0.8 + pulse * 0.2})`;
         ctx.lineWidth = 4;
         const pad = step * 0.16;
         ctx.beginPath();
@@ -1324,6 +1357,61 @@ export class GameRenderer {
         ctx.lineTo(tx + step - pad, ty + step - pad);
         ctx.moveTo(tx + step - pad, ty + pad);
         ctx.lineTo(tx + pad, ty + step - pad);
+        ctx.stroke();
+        ctx.restore();
+      } else if (tg.kind === 'lord_warcry') {
+        const ringT = (this.animTime * 1.25) % 1;
+        const r = step * (0.65 + ringT * 2.15);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 198, 86, ${(1 - ringT) * 0.9})`;
+        ctx.lineWidth = 4 * (1 - ringT * 0.45);
+        ctx.beginPath();
+        ctx.arc(mx, my, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(220, 42, 62, ${(1 - ringT) * 0.8})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(mx, my, r * 0.68, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (tg.kind === 'crusher_slam') {
+        ctx.save();
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const gx = mon.x + dx;
+            const gy = mon.y + dy;
+            if (gx === mon.x && gy === mon.y) continue;
+            const hx = gx * step + offX;
+            const hy = gy * step + offY;
+            ctx.fillStyle = `rgba(235, 122, 42, ${(pulse * 0.36).toFixed(2)})`;
+            ctx.fillRect(hx + 2, hy + 2, step - 4, step - 4);
+            ctx.strokeStyle = `rgba(255, 180, 72, ${(0.65 + pulse * 0.3).toFixed(2)})`;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(hx + 2, hy + 2, step - 4, step - 4);
+          }
+        }
+        ctx.fillStyle = `rgba(235, 59, 73, ${(pulse * 0.48).toFixed(2)})`;
+        ctx.fillRect(tx + 2, ty + 2, step - 4, step - 4);
+        ctx.restore();
+      } else if (tg.kind === 'assassin_ambush') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(176, 112, 240, ${(0.65 + pulse * 0.3).toFixed(2)})`;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(tcx, tcy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = `rgba(255, 86, 112, ${(0.75 + pulse * 0.25).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        const dr = step * 0.36;
+        ctx.beginPath();
+        ctx.moveTo(tcx, tcy - dr);
+        ctx.lineTo(tcx + dr, tcy);
+        ctx.lineTo(tcx, tcy + dr);
+        ctx.lineTo(tcx - dr, tcy);
+        ctx.closePath();
         ctx.stroke();
         ctx.restore();
       } else if (tg.kind === 'bow_aim') {
@@ -1493,7 +1581,7 @@ export class GameRenderer {
           if (
             npc.id === 'ainshar' ||
             (npc.id === 'broken_man' && !npc.flags.gaveGear && !npc.flags.beatPlayer) ||
-            (npc.id === 'lost_king_dwarf' && (!state.player.shopUnlocked || state.player.bossDefeated)) ||
+            (npc.id === 'lost_king_dwarf' && state.floor === 1 && (!state.player.shopUnlocked || state.player.bossDefeated)) ||
             (npc.id === 'captive_blacksmith' && !npc.flags.rescued)
           ) {
             const bob = Math.sin(this.animTime * 4) * 3;
@@ -1542,9 +1630,13 @@ export class GameRenderer {
                     ? 0.96
                     : 1;
 
-          if (mon.isBoss && mon.phase === 2) {
-            ctx.strokeStyle = `rgba(235, 59, 73, ${0.55 + Math.sin(this.animTime * 10) * 0.3})`;
-            ctx.lineWidth = 3;
+          if (mon.isBoss && mon.phase >= 2) {
+            const pSpeed = mon.phase >= 3 ? 13 : 9;
+            ctx.strokeStyle =
+              mon.phase >= 3
+                ? `rgba(255, 198, 86, ${0.65 + Math.sin(this.animTime * pSpeed) * 0.3})`
+                : `rgba(235, 59, 73, ${0.55 + Math.sin(this.animTime * pSpeed) * 0.3})`;
+            ctx.lineWidth = mon.phase >= 3 ? 4 : 3;
             ctx.beginPath();
             ctx.ellipse(px + step / 2, py + step - 2 * this.scale, 24 * this.scale, 10 * this.scale, 0, 0, Math.PI * 2);
             ctx.stroke();
@@ -1648,13 +1740,13 @@ export class GameRenderer {
             }
           }
 
-          if (!mon.isDummy && (mon.hp < mon.maxHp || mon.alerted || mon.isBoss)) {
+          if (!mon.isDummy && !isAmbushShimmer && (mon.hp < mon.maxHp || mon.alerted || mon.isBoss)) {
             const bw = mon.isBoss ? step * 1.6 : step - 4;
             const bx = px + step / 2 - bw / 2;
             const by = py - (mon.isBoss ? 34 * this.scale : 8 * this.scale);
             ctx.fillStyle = '#14121a';
             ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
-            ctx.fillStyle = mon.isBoss && mon.phase === 2 ? '#ff8578' : '#b81d31';
+            ctx.fillStyle = mon.isBoss && mon.phase >= 2 ? '#ff8578' : '#b81d31';
             ctx.fillRect(bx, by, bw * Math.max(0, mon.hp / mon.maxHp), 3);
           }
 
@@ -2026,6 +2118,8 @@ export class GameRenderer {
       else if (l.color === 'crimson_altar') drawHalo(cx, cy, 2.6 * step, 'rgba(184, 29, 49, 0.18)');
       else if (l.color === 'arcane') drawHalo(cx, cy, 2.2 * step, 'rgba(142, 130, 217, 0.16)');
       else if (l.color === 'miasma') drawHalo(cx, cy, 2.0 * step, 'rgba(109, 143, 52, 0.13)');
+      else if (l.color === 'forge') drawHalo(cx, cy, 2.8 * step, 'rgba(255, 132, 48, 0.2)');
+      else if (l.color === 'banner') drawHalo(cx, cy, 1.9 * step, 'rgba(220, 68, 76, 0.14)');
     }
     for (const win of glowingWindows) {
       drawHalo(win.px, win.py, 1.15 * step, 'rgba(245, 190, 92, 0.12)');
@@ -2732,8 +2826,12 @@ export class GameRenderer {
 
     // Off-hand shield anchored to near forearm (local -6.5, 26.5) with smooth block raise & impact recoil
     const offItem = state.player.equipment.offHand?.itemId;
-    if (offItem === 'heavy_tower_shield' || offItem === 'wooden_shield') {
-      const shKey = offItem === 'heavy_tower_shield' ? 'weapon_shield_tower' : 'weapon_shield_wood';
+    const offDef = offItem ? ITEMS[offItem] : null;
+    if (offItem && offDef?.category === 'shield') {
+      const shKey =
+        offItem === 'heavy_tower_shield' || offItem === 'mine_shield'
+          ? 'weapon_shield_tower'
+          : 'weapon_shield_wood';
       const sh = assets.get(shKey) ?? assets.get('weapon_shield');
       if (sh) {
         let recoil = 0;

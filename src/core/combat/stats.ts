@@ -169,9 +169,9 @@ export function computeDerivedStats(player: PlayerState, options?: { inDarkness?
   const disarmed = hasStatus(player.statuses, 'disarmed');
   let equipAtk = 0;
   if (iyrakActive && !disarmed) {
-    // Iyrak sums attack bonuses from ALL worn equipment slots (NEVER backpack items!)
-    for (const slot of ['mainHand', 'offHand', 'gloves', 'ring1', 'ring2', 'beltQuick'] as EquipmentSlot[]) {
-      if (slot === 'beltQuick') continue;
+    // Iyrak sums attack bonuses from ALL worn equipment slots (use active weapon set, NEVER backpack items!)
+    const activeSetSlot: EquipmentSlot = player.activeWeaponSet === 'belt' && player.equipment.beltQuick ? 'beltQuick' : 'mainHand';
+    for (const slot of [activeSetSlot, 'offHand', 'gloves', 'ring1', 'ring2'] as EquipmentSlot[]) {
       const inst = player.equipment[slot];
       if (!inst) continue;
       const def = ITEMS[inst.itemId];
@@ -225,6 +225,11 @@ export function computeDerivedStats(player: PlayerState, options?: { inDarkness?
   if (titleAtk > 0) {
     equipAtk += titleAtk;
     attackBreakdown.push({ source: 'Титулы', bonus: titleAtk });
+  }
+
+  if (hasStatus(player.statuses, 'rage')) {
+    equipAtk += 4;
+    attackBreakdown.push({ source: 'Зелье ярости', bonus: 4 });
   }
 
   // Status & Pain adjustments

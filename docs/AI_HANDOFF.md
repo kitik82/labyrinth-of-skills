@@ -5,7 +5,9 @@
 ## 1. Статус
 Актуальная `main` включает 1-й, 2-й и **3-й этажи** («Бастион Хобгоблинов и Залы Знамени», `116×88`), настройку деплоя Cloudflare Worker (`MAX_ALLOWED_FLOOR=4` в коде; деплой на прод — см. ниже), Алтарь Лакиратаса (`trial_normal` / `trial_awakened` ~1% прохождения) и все полировочные патчи.
 
-Проверки: `typecheck` — 0 ошибок; `validate` — **Этажи 1 + 2 + 3** (54 предмета, **28 навыков**, 21 монстр; F3: 27 спавнов, 9 ориентиров, 9 обрамлённых дверей, `123` декоративных тайла, `4 war_banner / 2 dread_totem / 10 oil_barrel / 8 goblin_barricade / 1 lever_off`); `test` — **65/65**; `build` — успешно **без предупреждений**. GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ — автодеплой работает с `VITE_API_URL`.
+Проверки: `typecheck` — 0 ошибок; `validate` — **Этажи 1 + 2 + 3** (54 предмета, **28 навыков**, 21 монстр; F3: 27 спавнов, 9 ориентиров, 9 обрамлённых дверей, **без обхода в тронный зал**, `125` декоративных тайлов, `4 war_banner / 2 dread_totem / 10 oil_barrel / 8 goblin_barricade / 1 lever_off`); `test` — **73/73**; `build` — успешно **без предупреждений**. GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ — автодеплой работает с `VITE_API_URL`.
+
+**Временный режим отката при смерти:** в `src/core/engine/engine.ts` активен флаг **`TEMP_REWIND_ON_DEATH = true`** (кнопка «Откатить время к входу на N-й этаж» на экране смерти, снимок хранится в IndexedDB `floor_entry_snapshot`). Чтобы вернуть строгий permadeath — переключить флаг в `false`.
 
 **Живой Cloudflare-бэкенд (Вариант В — только облако):**
 - URL: `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev` (поддомен `labyrinth-of-skills`, `accountId`: `5c7dce8b0976911fb5e593773b7efa12`).
@@ -88,8 +90,17 @@
 - **UI и адаптация (`Modals.tsx`, `TitleScreen.tsx`, `HudPanels.tsx`, `App.tsx`, `styles.css`):** закреплённый подвал в `HelpModal` (кнопка больше не обрезается на `1280×800`), 2-клик подтверждение удаления ценных/экипируемых/реликтовых предметов, счётчик `Источников освоено: N` в `SkillsModal`, усиленный контраст меню на `TitleScreen`, компонент `MobileTouchControls` (крестовина + `E` + быстрые кнопки + переключатель `📱`) и компактный HUD при `≤ 900px`.
 - **Разбиение бандла (`vite.config.ts`):** `vendor-react` (`223.80 kB`), `floors-data` (`55.25 kB`), `ui-modals` (`346.13 kB`), `audio-engine` (`33.24 kB`), `index` (`111.18 kB`) — 0 предупреждений Vite.
 
+- **Полировка и QA-проход (этажи 1–3):**
+  - Закрыт 9-тайловый обход мимо `door_boss` в `f3_throne_hall` (`floor03.ts`), заперта решётка `door_shortcut` `(74, 35)` до рычага, `door_boss` перенесена в `f3_slag_forge`, обе записки 3-го этажа вынесены с ящиков на `basalt_floor`.
+  - Исправлены плиты ловушек 1-го этажа (`96..99`, раньше их перехватывала загадка 2-го этажа), локализован `trapCorridor.disabled` на `secret_corridor`.
+  - `gameStore`: общий `finalizeStoreTurn` для `sendCommand` и `shootBow`, очистка `game`/`floorEntrySnapshot` в `returnToTitle`, защита `TEMP_REWIND_ON_DEATH` и кастомного ника в `startNewRun`.
+  - Повелитель гоблинов: `summonedPhase2` гарантирует `lord_warcry` и призыв убийц даже при резком пробитии ниже `30% HP`; убрано смешение с Берсерком крысы-босса; масштаб HP при пробуждении Слуги Лакиратаса (`495 HP / 50 ATK / 10 DEF` — `TRUE 1/100 (1%)` после реального включения `rage_potion`!).
+  - Включены ранее «немые» механики: `rage_potion` (`+4 АТК`, `+35%` боли), кровотечение монстров, `shield_brace` (`+4 ЗАЩ`), горение игрока, пропуск хода при `paralysis`, штраф обзора в темноте, 3×3 AoE у `fire_bomb` без масла + проверка дальности/LOS/FOV, `giveItemOrDrop` (без потери реликвий при полном рюкзаке), совпадение цены продажи `ShopModal` и `SHOP_SELL`.
+  - Скрытность и тактические объекты 3-го этажа: `isMonsterHiddenFromPlayer` закрывает утечки на hover/A\*/авто-ход/Pass 2/HP-бар/наблюдение; `war_banner`/`dread_totem` теряют свет при разрушении, получают урон от стрел и масла, не получают двойной урон от бомбы, имеют ауру/HP-бар/подсказку при наведении/цвета миникарты; убрана утечка фаски стены для тайного арсенала и подсказка осмотра на 3-м этаже.
+  - Рендер/звук/UI/мобилка: Pass 2 телеграфы для `lord_warcry`, `crusher_slam` (3×3), `lord_execution`/`crimson_cleave`, `assassin_ambush`; `lakiratas_relic_sword`/`mine_shield`/`goblin_buckler` и оружие 2–3 этажей в превью; `ainshar_flash`; звуки `deflect`/`eat`; SVG-иконки 4 спящих навыков; глобальный `Escape`, защиты оверлеев, сдвиг hover-карточки под HP босса, адаптивные одноколоночные модалки на мобилке (`390×844`) и новые тач-кнопки (`[R]`, лук, `Отдых`, `[Q]`, `Ждать`). Проверено в живом браузере (`1440×900` + `390×844`, 0 ошибок консоли, 0 `404`).
+
 ## 4. Следующие шаги (по согласованию с пользователем)
-1. **Обновить Cloudflare Worker** (`cf deploy` в `worker/`, чтобы на проде применился `MAX_ALLOWED_FLOOR=4` для рейтинга после прохождения 3-го этажа) и проверить живую сборку на GitHub Pages (`https://kitik82.github.io/labyrinth-of-skills/`).
+1. **Живая проверка на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`): Cloudflare Worker с `MAX_ALLOWED_FLOOR=4` уже задеплоен и проверен.
 2. **Планирование 4-го этажа** (по согласованию с пользователем; лестница `floor4_stairs` на 3-м этаже пока запечатана и открывает экран победы).
 
 ## 5. Ключевые файлы

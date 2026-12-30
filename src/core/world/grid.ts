@@ -88,6 +88,10 @@ export function isSafeZoneSector(sector: FloorTile['sector']): boolean {
   );
 }
 
+export function isMonsterHiddenFromPlayer(m: Pick<GameState['monsters'][number], 'stealthed' | 'stealthRevealed'>): boolean {
+  return Boolean(m.stealthed && !m.stealthRevealed);
+}
+
 export function getMonsterAt(state: GameState, x: number, y: number) {
   return state.monsters.find((m) => m.alive && m.x === x && m.y === y) ?? null;
 }

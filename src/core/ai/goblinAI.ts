@@ -14,6 +14,7 @@ import {
   getMonsterAt,
   getNpcAt,
   inBounds,
+  isMonsterHiddenFromPlayer,
   isSafeZoneSector,
   isWalkable,
   manhattan,
@@ -384,8 +385,9 @@ export function pickNextGoblinTarget(
       mon.awakened = true;
       mon.phase = 2;
       mon.name = 'Слуга Лакиратаса [Пробуждённый]';
-      mon.maxHp = 210;
-      mon.hp = 210;
+      const awkHp = Math.max(1, Math.round(210 * diff.bossHpMult));
+      mon.maxHp = awkHp;
+      mon.hp = awkHp;
       removeStatus(mon.statuses, 'paralysis');
       if (!p.floorProgress) p.floorProgress = {};
       if (!p.floorProgress[2]) {
@@ -439,8 +441,8 @@ export function pickNextGoblinTarget(
     mon.lastKnownPlayerX = p.x;
     mon.lastKnownPlayerY = p.y;
 
-    if (mon.phase < 2 && mon.hp <= mon.maxHp * 0.65) {
-      mon.phase = 2;
+    if (!mon.summonedPhase2 && mon.hp <= mon.maxHp * 0.65 && mon.telegraph?.kind !== 'lord_warcry') {
+      if (mon.phase < 2) mon.phase = 2;
       mon.telegraph = {
         kind: 'lord_warcry',
         targetX: mon.x,
@@ -456,7 +458,7 @@ export function pickNextGoblinTarget(
       events.push({ type: 'BOSS_PHASE', x: mon.x, y: mon.y, text: 'ФАЗА II', sfx: 'war_horn' });
       return;
     }
-    if (mon.phase < 3 && mon.hp <= mon.maxHp * 0.3) {
+    if (mon.summonedPhase2 && mon.phase < 3 && mon.hp <= mon.maxHp * 0.3 && mon.telegraph?.kind !== 'lord_warcry') {
       mon.phase = 3;
       mon.telegraph = null;
       appendLog(
@@ -536,7 +538,7 @@ export function pickNextGoblinTarget(
     }
 
     if (tg.kind === 'arcane_cast') {
-      const boltDmg = Math.round((mon.defId === 'goblin_shaman' ? 22 : 16) * diff.ratDmgMult);
+      const boltDmg = tg.expectedDamage > 0 ? tg.expectedDamage : Math.round((mon.defId === 'goblin_shaman' ? 22 : 16) * diff.ratDmgMult);
       const fired = fireProjectile(state, mon, 'arcane_bolt', tg.targetX, tg.targetY, boltDmg, 2, 8);
       mon.telegraph = null;
       if (fired) {
@@ -549,10 +551,10 @@ export function pickNextGoblinTarget(
     if (tg.kind === 'rune_blast') {
       mon.telegraph = null;
       if (!playerInSafe && p.x === tg.targetX && p.y === tg.targetY) {
-        const blastDmg = Math.round(24 * diff.ratDmgMult);
-        cb.applyMagicDamage(blastDmg, 'Рунный взрыв шамана', true);
+        const blastDmg = tg.expectedDamage > 0 ? tg.expectedDamage : Math.round(24 * diff.ratDmgMult);
+        cb.applyMagicDamage(blastDmg, `Рунный взрыв (${mon.name})`, true);
         if (!state.isDead) {
-          cb.applyConfusion(58, 'Шёпот рун шамана', true);
+          cb.applyConfusion(58, `Шёпот рун (${mon.name})`, true);
         }
       } else {
         appendLog(state, 'combat', 'Вы успеваете сойти с рунного круга — взрыв бьёт по пустому камню!');
@@ -627,6 +629,7 @@ export function pickNextGoblinTarget(
 
     if (tg.kind === 'lord_warcry') {
       mon.telegraph = null;
+      mon.summonedPhase2 = true;
       const spawned = spawnGoblinLordAdds(state, mon, events);
       if (!playerInSafe) {
         cb.applyConfusion(60, 'Боевой клич Повелителя гоблинов', true);
@@ -736,7 +739,9 @@ export function pickNextGoblinTarget(
     if (!mon.alerted) {
       mon.alerted = true;
       mon.inCombat = true;
-      events.push({ type: 'SFX', x: mon.x, y: mon.y, sfx: 'rat_squeak' });
+      if (!isMonsterHiddenFromPlayer(mon)) {
+        events.push({ type: 'SFX', x: mon.x, y: mon.y, sfx: 'rat_squeak' });
+      }
     }
     mon.lastKnownPlayerX = p.x;
     mon.lastKnownPlayerY = p.y;
@@ -764,7 +769,7 @@ export function pickNextGoblinTarget(
       return;
     }
     if (dist === 1) {
-      const dmg = Math.round(def.attack * diff.ratDmgMult);
+      const dmg = Math.round((def.attack + bannerBonus) * diff.ratDmgMult);
       queueMeleeTelegraph(state, mon, dmg, `${mon.name} отмахивается колотушкой!`);
       return;
     }
@@ -785,7 +790,7 @@ export function pickNextGoblinTarget(
         kind: 'bow_aim',
         targetX: p.x,
         targetY: p.y,
-        expectedDamage: Math.round(def.attack * diff.ratDmgMult),
+        expectedDamage: Math.round((def.attack + bannerBonus) * diff.ratDmgMult),
       };
       appendLog(
         state,
@@ -798,7 +803,7 @@ export function pickNextGoblinTarget(
     }
     if (dist === 1) {
       if (stepAwayFrom(state, mon, p.x, p.y, { allowedSector })) return;
-      const pokeDmg = Math.round(def.attack * 0.75 * diff.ratDmgMult);
+      const pokeDmg = Math.round((def.attack * 0.75 + bannerBonus) * diff.ratDmgMult);
       queueMeleeTelegraph(state, mon, pokeDmg, `${mon.name} в панике тычет древком лука!`);
       return;
     }
@@ -808,7 +813,7 @@ export function pickNextGoblinTarget(
 
   if (role === 'shield') {
     if (dist === 1) {
-      const dmg = Math.round(def.attack * diff.ratDmgMult);
+      const dmg = Math.round((def.attack + bannerBonus) * diff.ratDmgMult);
       queueMeleeTelegraph(state, mon, dmg, `${mon.name} замахивается из-за щита!`);
       return;
     }
@@ -824,13 +829,13 @@ export function pickNextGoblinTarget(
 
   if (role === 'spear') {
     if (dist === 1) {
-      const dmg = Math.round(def.attack * diff.ratDmgMult);
+      const dmg = Math.round((def.attack + bannerBonus) * diff.ratDmgMult);
       queueMeleeTelegraph(state, mon, dmg, `${mon.name} готовит короткий укол копьём!`);
       return;
     }
     const aligned = mon.x === p.x || mon.y === p.y || (Math.abs(mon.x - p.x) === 1 && Math.abs(mon.y - p.y) === 1);
     if (dist === 2 && aligned && canSee) {
-      const dmg = Math.round(def.attack * 1.15 * diff.ratDmgMult);
+      const dmg = Math.round((def.attack * 1.15 + bannerBonus) * diff.ratDmgMult);
       mon.facingX = Math.sign(p.x - mon.x);
       mon.facingY = Math.sign(p.y - mon.y);
       mon.telegraph = {
@@ -849,7 +854,7 @@ export function pickNextGoblinTarget(
 
   if (role === 'skirmisher') {
     if (dist === 1) {
-      const dmg = Math.round(def.attack * diff.ratDmgMult);
+      const dmg = Math.round((def.attack + bannerBonus) * diff.ratDmgMult);
       queueMeleeTelegraph(state, mon, dmg, `${mon.name} метит кинжалом в незащищённое место!`);
       return;
     }
@@ -859,7 +864,7 @@ export function pickNextGoblinTarget(
 
   if (role === 'guard') {
     if (dist === 1) {
-      const dmg = Math.round(def.attack * diff.bossDmgMult);
+      const dmg = Math.round((def.attack + bannerBonus) * diff.bossDmgMult);
       queueMeleeTelegraph(state, mon, dmg, `${mon.name} обрушивает тяжёлый удар охраны!`, true);
       return;
     }

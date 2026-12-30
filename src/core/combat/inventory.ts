@@ -110,3 +110,19 @@ export function tickSpoilage(player: PlayerState, turnsDelta = 1): number {
   }
   return newlySpoiled;
 }
+
+export function computeItemSellPrice(item: ItemInstance, count = item.count): number {
+  const def = ITEMS[item.itemId];
+  if (!def) return 0;
+  let unit = def.sellPrice;
+  if (item.quality !== undefined) {
+    const qMult =
+      item.quality < 20
+        ? 0.15
+        : item.quality <= 50
+          ? 0.25 + (item.quality / 100) * 0.55
+          : 0.5 + (item.quality / 100) * 0.8;
+    unit = Math.max(1, Math.round(unit * qMult));
+  }
+  return unit * count;
+}

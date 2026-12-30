@@ -803,8 +803,18 @@ button, input {
     display: inline;
   }
 
-  .help-modal-grid {
+  .help-modal-grid,
+  .modal-grid-inv,
+  .modal-grid-2,
+  .modal-grid-3,
+  .modal-grid-shop,
+  .modal-grid-char {
     grid-template-columns: 1fr !important;
+  }
+
+  .hud-body-panel .hud-bar-bevel span {
+    line-height: 14px !important;
+    font-size: 11px !important;
   }
 
   .mobile-touch-dpad {

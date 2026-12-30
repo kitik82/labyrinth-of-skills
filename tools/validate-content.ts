@@ -485,6 +485,32 @@ if (f3ThroneMonsters.length !== 1 || f3ThroneMonsters[0]!.defId !== 'goblin_lord
   console.log('OK Floor 3 throne hall starts as 1v1 duel (goblin_lord only).');
 }
 
+// Verify Floor 3 throne hall has NO backdoor bypassing door_boss (65,17..18)
+const savedBossDoors = FLOOR3_LANDMARKS.bossDoorPos.map((p) => ({
+  x: p.x,
+  y: p.y,
+  kind: f3.tiles[p.y]![p.x]!.kind,
+  walkable: f3.tiles[p.y]![p.x]!.walkable,
+  transparent: f3.tiles[p.y]![p.x]!.transparent,
+}));
+for (const bd of FLOOR3_LANDMARKS.bossDoorPos) {
+  f3.tiles[bd.y]![bd.x]!.kind = 'wall';
+  f3.tiles[bd.y]![bd.x]!.walkable = false;
+  f3.tiles[bd.y]![bd.x]!.transparent = false;
+}
+const backdoorReachable = isReachable(f3, f3Start.x, f3Start.y, FLOOR3_LANDMARKS.bossSpawnPos.x, FLOOR3_LANDMARKS.bossSpawnPos.y, true);
+for (const bd of savedBossDoors) {
+  f3.tiles[bd.y]![bd.x]!.kind = bd.kind;
+  f3.tiles[bd.y]![bd.x]!.walkable = bd.walkable;
+  f3.tiles[bd.y]![bd.x]!.transparent = bd.transparent;
+}
+if (backdoorReachable) {
+  console.error('BACKDOOR DETECTED: f3_throne_hall is reachable without passing through door_boss!');
+  errors++;
+} else {
+  console.log('OK Floor 3 throne hall has zero backdoor bypassing door_boss.');
+}
+
 for (const m of f3.monsters) {
   const mt = f3.tiles[m.y]?.[m.x];
   if (!mt || !mt.walkable) {

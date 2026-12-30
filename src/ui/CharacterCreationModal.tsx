@@ -241,7 +241,7 @@ export function CharacterCreationModal() {
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 20, alignItems: 'start' }}>
+        <div className="modal-grid-char" style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 20, alignItems: 'start' }}>
           {/* Left: Gallery Preview Stage */}
           <div
             style={{

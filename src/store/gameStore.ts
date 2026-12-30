@@ -117,6 +117,80 @@ interface GameStore {
   clearEvents: () => void;
 }
 
+function finalizeStoreTurn(
+  g: GameState,
+  prevSector: GameState['currentSector'],
+  prevFloor: number,
+  res: { state: GameState; events: GameEvent[] },
+  get: () => GameStore,
+  set: (partial: Partial<GameStore> | ((s: GameStore) => Partial<GameStore>)) => void
+): void {
+  for (const ev of res.events) {
+    if (ev.sfx) soundEngine.play(ev.sfx);
+  }
+  if (g.currentSector !== prevSector) {
+    soundEngine.setSector?.(g.currentSector);
+  }
+  if (g.floor !== prevFloor && !g.isDead) {
+    const nextSnap = cloneGameState(g);
+    void saveFloorEntrySnapshot(nextSnap);
+    set({ floorEntrySnapshot: nextSnap });
+  }
+  const curDerived = computeDerivedStats(g.player);
+  soundEngine.setDangerHeartbeat(
+    !g.isDead && (g.player.hp / Math.max(1, curDerived.maxHp) < 0.28 || g.player.pain >= 70)
+  );
+
+  // Update persistent Chronicles & Permadeath / temporary floor-rewind storage
+  if ((g.isDead || g.floorCleared) && !g.runFinishedRecorded) {
+    const updated = mergeRunIntoChronicles(get().chronicles, g);
+    g.runFinishedRecorded = true;
+    void saveChronicles(updated);
+    let nextLb = get().leaderboard;
+    const shouldRecordLb =
+      (!g.isDead || !TEMP_REWIND_ON_DEATH) && !isDefaultNickname(g.player.name) && !g.leaderboardRecorded;
+    if (shouldRecordLb) {
+      const reached = computeReachedFloor(g);
+      nextLb = upsertLeaderboardEntry(nextLb, g.player.name, reached);
+      g.leaderboardRecorded = true;
+      void saveLeaderboard(nextLb);
+      if (isOnlineApiConfigured()) {
+        void submitRemoteLeaderboardEntry(g.player.name, reached, g.difficulty)
+          .then((remote) => {
+            void saveLeaderboard(remote);
+            set({ leaderboard: remote, leaderboardStatus: 'online' });
+          })
+          .catch(() => {
+            set({ leaderboardStatus: 'offline' });
+          });
+      }
+    }
+    set({ chronicles: updated, leaderboard: nextLb });
+    if (g.isDead) {
+      const snap = get().floorEntrySnapshot;
+      if (TEMP_REWIND_ON_DEATH && snap) {
+        void saveActiveRun(prepareRewoundFloorState(snap, g.deathCause));
+        set({ hasSavedRun: true });
+      } else {
+        void eraseActiveRun();
+        void eraseFloorEntrySnapshot();
+        set({ hasSavedRun: false });
+      }
+    } else {
+      void saveActiveRun(g);
+    }
+  } else {
+    void saveActiveRun(g);
+  }
+
+  set((s) => ({
+    game: g,
+    lastEvents: [...s.lastEvents, ...res.events],
+    versionTick: s.versionTick + 1,
+    targetingMode: null,
+  }));
+}
+
 export const useGameStore = create<GameStore>((set, get) => ({
   screen: 'title',
   game: null,
@@ -283,8 +357,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   startNewRun: async (difficulty) => {
     const cur = get().game;
-    if (cur && (cur.isDead || cur.floorCleared) && !cur.leaderboardRecorded) {
-      await get().submitRunToLeaderboard(null, false);
+    if (cur && (cur.floorCleared || (cur.isDead && !TEMP_REWIND_ON_DEATH)) && !cur.leaderboardRecorded) {
+      const submitName = isDefaultNickname(cur.player.name) ? null : cur.player.name;
+      await get().submitRunToLeaderboard(submitName, false);
     }
     const chron = { ...get().chronicles, totalAttempts: get().chronicles.totalAttempts + 1 };
     const seed = 20200101 + chron.totalAttempts * 97;
@@ -388,6 +463,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const [chron, active, lb] = await Promise.all([loadChronicles(), loadActiveRun(), loadLeaderboard()]);
     set({
       screen: 'title',
+      game: null,
+      floorEntrySnapshot: null,
+      targetingMode: null,
+      lastEvents: [],
       modal: 'none',
       chronicles: chron,
       leaderboard: lb,
@@ -403,83 +482,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const prevSector = g.currentSector;
     const prevFloor = g.floor;
     const res = dispatch(g, cmd);
-    for (const ev of res.events) {
-      if (ev.sfx) soundEngine.play(ev.sfx);
-    }
-    if (g.currentSector !== prevSector) {
-      soundEngine.setSector?.(g.currentSector);
-    }
-    if (g.floor !== prevFloor && !g.isDead) {
-      const nextSnap = cloneGameState(g);
-      void saveFloorEntrySnapshot(nextSnap);
-      set({ floorEntrySnapshot: nextSnap });
-    }
-    const curDerived = computeDerivedStats(g.player);
-    soundEngine.setDangerHeartbeat(!g.isDead && (g.player.hp / Math.max(1, curDerived.maxHp) < 0.28 || g.player.pain >= 70));
-
-    // Update persistent Chronicles & Permadeath / temporary floor-rewind storage
-    if ((g.isDead || g.floorCleared) && !g.runFinishedRecorded) {
-      const updated = mergeRunIntoChronicles(get().chronicles, g);
-      g.runFinishedRecorded = true;
-      void saveChronicles(updated);
-      let nextLb = get().leaderboard;
-      const shouldRecordLb = (!g.isDead || !TEMP_REWIND_ON_DEATH) && !isDefaultNickname(g.player.name) && !g.leaderboardRecorded;
-      if (shouldRecordLb) {
-        const reached = computeReachedFloor(g);
-        nextLb = upsertLeaderboardEntry(nextLb, g.player.name, reached);
-        g.leaderboardRecorded = true;
-        void saveLeaderboard(nextLb);
-        if (isOnlineApiConfigured()) {
-          void submitRemoteLeaderboardEntry(g.player.name, reached, g.difficulty)
-            .then((remote) => {
-              void saveLeaderboard(remote);
-              set({ leaderboard: remote, leaderboardStatus: 'online' });
-            })
-            .catch(() => {
-              set({ leaderboardStatus: 'offline' });
-            });
-        }
-      }
-      set({ chronicles: updated, leaderboard: nextLb });
-      if (g.isDead) {
-        const snap = get().floorEntrySnapshot;
-        if (TEMP_REWIND_ON_DEATH && snap) {
-          void saveActiveRun(prepareRewoundFloorState(snap, g.deathCause));
-          set({ hasSavedRun: true });
-        } else {
-          void eraseActiveRun();
-          void eraseFloorEntrySnapshot();
-          set({ hasSavedRun: false });
-        }
-      } else {
-        void saveActiveRun(g);
-      }
-    } else if (g.turn % 1 === 0) {
-      void saveActiveRun(g);
-    }
-
-    set((s) => ({
-      game: g,
-      lastEvents: [...s.lastEvents, ...res.events],
-      versionTick: s.versionTick + 1,
-      targetingMode: null,
-    }));
+    finalizeStoreTurn(g, prevSector, prevFloor, res, get, set);
   },
 
   shootBow: (tx, ty) => {
     const g = get().game;
     if (!g) return;
+    const prevSector = g.currentSector;
+    const prevFloor = g.floor;
     const res = fireBowAt(g, tx, ty);
-    for (const ev of res.events) {
-      if (ev.sfx) soundEngine.play(ev.sfx);
-    }
-    void saveActiveRun(g);
-    set((s) => ({
-      game: g,
-      lastEvents: [...s.lastEvents, ...res.events],
-      versionTick: s.versionTick + 1,
-      targetingMode: null,
-    }));
+    finalizeStoreTurn(g, prevSector, prevFloor, res, get, set);
   },
 
   setModal: (m) => {

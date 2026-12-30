@@ -1,5 +1,5 @@
 import type { GameState } from '../types/index.ts';
-import { getMonsterAt, getNpcAt, inBounds, isSafeZoneSector, isWalkable } from './grid.ts';
+import { getMonsterAt, getNpcAt, inBounds, isMonsterHiddenFromPlayer, isSafeZoneSector, isWalkable } from './grid.ts';
 
 export interface Point {
   x: number;
@@ -154,7 +154,8 @@ export function findPlayerPath(state: GameState, goalX: number, goalY: number, m
       if (t.fog === 0 || !t.walkable) continue;
       const isGoal = nx === goalX && ny === goalY;
       if (!isGoal) {
-        if (getMonsterAt(state, nx, ny) || getNpcAt(state, nx, ny)) continue;
+        const mon = getMonsterAt(state, nx, ny);
+        if ((mon && !isMonsterHiddenFromPlayer(mon)) || getNpcAt(state, nx, ny)) continue;
         if (HAZARD_TILES.has(t.kind)) continue;
       }
       const ng = cur.g + (HAZARD_TILES.has(t.kind) ? 4 : 1);

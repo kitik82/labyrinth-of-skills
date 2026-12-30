@@ -135,6 +135,10 @@ export function pickNextRatTarget(
 
   // Special Ainshar sparring AI
   if (mon.isNpcSpar) {
+    if (p.sparring.betweenPhases) {
+      mon.telegraph = null;
+      return;
+    }
     if (mon.telegraph && mon.telegraph.kind === 'ainshar_strike') {
       resolveMonsterAttack(mon);
       mon.telegraph = null;

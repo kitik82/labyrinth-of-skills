@@ -3,6 +3,7 @@ import { addItemToInventory } from '../src/core/combat/inventory.ts';
 import { computeDerivedStats } from '../src/core/combat/stats.ts';
 import { unlockSkill } from '../src/core/progression/skillEngine.ts';
 import { findPath } from '../src/core/world/pathfinding.ts';
+import { recomputeFov } from '../src/core/world/fov.ts';
 import type { DifficultyId } from '../src/core/types/index.ts';
 
 interface SimResult {
@@ -76,6 +77,7 @@ function runBossSim(
     }
 
     const d = computeDerivedStats(s.player);
+    recomputeFov(s, s.player.x, s.player.y, d.fovRadius);
     s.player.hp = d.maxHp;
     s.player.mp = d.maxMp;
     s.player.stamina = d.maxStamina;

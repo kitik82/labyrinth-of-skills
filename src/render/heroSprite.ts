@@ -1,4 +1,5 @@
 import type { CharacterAppearance, OutfitId } from '../core/types/index.ts';
+import { ITEMS } from '../content/items.ts';
 import { assets } from './assets.ts';
 
 export interface HeroGearVisual {
@@ -372,10 +373,20 @@ export function drawHeroMapSprite(
 }
 
 function previewWeaponKey(itemId: string): { key: string; gripX: number; gripY: number; angle: number; isStaff: boolean } {
-  if (itemId === 'iron_spear') return { key: 'weapon_spear', gripX: 14, gripY: 22, angle: 0.42, isStaff: false };
-  if (itemId === 'old_dagger') return { key: 'weapon_dagger', gripX: 6.5, gripY: 17.5, angle: 0.34, isStaff: false };
-  if (itemId === 'crude_bow') return { key: 'weapon_bow', gripX: 15, gripY: 14, angle: 0, isStaff: false };
-  if (itemId === 'staff_of_flame') return { key: 'weapon_staff', gripX: 12, gripY: 21, angle: 0.1, isStaff: true };
+  const def = ITEMS[itemId];
+  if (itemId === 'goblin_lord_glaive') return { key: 'weapon_lord_glaive', gripX: 14, gripY: 22, angle: 0.35, isStaff: false };
+  if (itemId === 'lakiratas_sword' || itemId === 'lakiratas_relic_sword') {
+    return { key: 'weapon_lakiratas_sword', gripX: 6.5, gripY: 21.5, angle: 0.22, isStaff: false };
+  }
+  if (itemId === 'wand_of_random_spirits') return { key: 'weapon_wand_spirits', gripX: 12, gripY: 21, angle: 0.1, isStaff: true };
+  if (itemId === 'iron_spear' || itemId === 'goblin_spear' || itemId === 'clawed_spear' || def?.weaponKind === 'spear') {
+    return { key: 'weapon_spear', gripX: 14, gripY: 22, angle: 0.42, isStaff: false };
+  }
+  if (itemId === 'old_dagger' || itemId === 'goblin_dagger' || itemId === 'assassin_dirk' || itemId === 'rat_bone_dagger' || def?.weaponKind === 'dagger') {
+    return { key: 'weapon_dagger', gripX: 6.5, gripY: 17.5, angle: 0.34, isStaff: false };
+  }
+  if (itemId === 'crude_bow' || def?.weaponKind === 'bow') return { key: 'weapon_bow', gripX: 15, gripY: 14, angle: 0, isStaff: false };
+  if (itemId === 'staff_of_flame' || def?.weaponKind === 'staff') return { key: 'weapon_staff', gripX: 12, gripY: 21, angle: 0.1, isStaff: true };
   return { key: 'weapon_sword', gripX: 6.5, gripY: 21.5, angle: 0.22, isStaff: false };
 }
 
@@ -447,8 +458,12 @@ export function drawHeroPreviewWithGear(
     }
   }
 
-  if (gear.offHandId === 'heavy_tower_shield' || gear.offHandId === 'wooden_shield') {
-    const shKey = gear.offHandId === 'heavy_tower_shield' ? 'weapon_shield_tower' : 'weapon_shield_wood';
+  const offDef = gear.offHandId ? ITEMS[gear.offHandId] : null;
+  if (gear.offHandId && offDef?.category === 'shield') {
+    const shKey =
+      gear.offHandId === 'heavy_tower_shield' || gear.offHandId === 'mine_shield'
+        ? 'weapon_shield_tower'
+        : 'weapon_shield_wood';
     const sh = assets.get(shKey) ?? assets.get('weapon_shield');
     if (sh) {
       ctx.save();

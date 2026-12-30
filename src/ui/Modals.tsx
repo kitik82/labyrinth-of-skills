@@ -5,6 +5,7 @@ import { BLACKSMITH_RECIPES } from '../content/recipes.ts';
 import { SKILLS, TITLES } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
 import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL, getActiveWeapon } from '../core/combat/stats.ts';
+import { computeItemSellPrice } from '../core/combat/inventory.ts';
 import { getDialogueNodeFiltered, TEMP_REWIND_ON_DEATH } from '../core/engine/engine.ts';
 import {
   computeReachedFloor,
@@ -241,7 +242,7 @@ export function InventoryModal({ game }: { game: GameState }) {
         </div>
 
         {/* 38% / 62% split */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(265px, 38fr) minmax(0, 62fr)', gap: 14, alignItems: 'start' }}>
+        <div className="modal-grid-inv" style={{ display: 'grid', gridTemplateColumns: 'minmax(265px, 38fr) minmax(0, 62fr)', gap: 14, alignItems: 'start' }}>
           {/* LEFT PANEL (~38%): Hero Preview + 8-Slot Equipment + Attack Breakdown */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
             {/* Hero Preview Card */}
@@ -782,7 +783,7 @@ export function SkillsModal({ game }: { game: GameState }) {
           >
             АКТИВНАЯ ПАНЕЛЬ (макс. 3 слота)
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+          <div className="modal-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
             {([0, 1, 2] as const).map((slotIndex) => {
               const slotSkillId = equippedSlots[slotIndex];
               const slotDef = slotSkillId ? SKILLS[slotSkillId] : null;
@@ -867,12 +868,13 @@ export function SkillsModal({ game }: { game: GameState }) {
           </p>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
+        <div className="modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
           {unlocked.map(([id, prog]) => {
             const def = SKILLS[id];
             if (!def) return null;
             const modeMeta = getModeMeta(def.skillMode);
-            const isSlottable = def.skillMode === 'active' || def.skillMode === 'hybrid';
+            const isWeaponBound = id === 'random_spirit_attack' || id === 'crimson_cleave';
+            const isSlottable = !isWeaponBound && (def.skillMode === 'active' || def.skillMode === 'hybrid');
             const sourceCount =
               prog.status === 'unlocked'
                 ? Object.keys(prog.masterySources ?? {}).filter((k) => !k.startsWith('__')).length
@@ -1071,7 +1073,7 @@ export function StatusModal({ game }: { game: GameState }) {
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13.5, lineHeight: 1.65 }}>
+        <div className="modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13.5, lineHeight: 1.65 }}>
           <div style={{ background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2, padding: 12 }}>
             <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#f7d469', marginBottom: 6 }}>ХАРАКТЕРИСТИКИ</div>
             <div>Уровень: {p.level} (Опыт {p.exp}/{p.expToNext})</div>
@@ -1418,7 +1420,7 @@ export function DialogueModal({ game }: { game: GameState }) {
 
   return (
     <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_DIALOGUE' })}>
-      <div className="panel-stone" style={{ padding: 18 }}>
+      <div className="panel-stone scroll-dark" style={{ padding: 18, overflowY: 'auto' }}>
         <div style={{ display: 'flex', gap: 16 }}>
           {data.npc.id !== 'ancient_stele' && (
             <img
@@ -1475,7 +1477,7 @@ export function ShopModal({ game }: { game: GameState }) {
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 16 }}>
+        <div className="modal-grid-shop" style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 16 }}>
           <div>
             <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>КУПИТЬ</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -1510,8 +1512,7 @@ export function ShopModal({ game }: { game: GameState }) {
                 if (!it) return null;
                 const def = ITEMS[it.itemId];
                 if (!def || def.sellPrice <= 0) return null;
-                const qMult = it.quality !== undefined ? 0.5 + (it.quality / 100) * 0.8 : 1.0;
-                const price = Math.round(def.sellPrice * qMult);
+                const price = computeItemSellPrice(it, 1);
                 return (
                   <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', background: '#14121a', border: '1px solid #2f2c36', borderRadius: 2, fontSize: 13 }}>
                     <span style={{ color: '#efe4cc' }}>{def.name} ×{it.count} {it.quality ? `(${it.quality}%)` : ''}</span>
@@ -1893,7 +1894,7 @@ export function DeathModal({ game }: { game: GameState }) {
   const { returnToTitle, startNewRun, rewindToFloorStart } = useGameStore();
   return (
     <ModalBackdrop>
-      <div className="panel-stone" style={{ padding: 28, textAlign: 'center', borderColor: '#eb3b49' }}>
+      <div className="panel-stone scroll-dark" style={{ padding: 28, textAlign: 'center', borderColor: '#eb3b49', overflowY: 'auto' }}>
         <div className="font-display" style={{ fontSize: 36, color: '#ff6b6b', marginBottom: 10 }}>
           Вы погибли
         </div>
@@ -2176,7 +2177,7 @@ export function HelpModal() {
               <div><span style={keyStyle}>Ближний бой:</span> шагните прямо в клетку с врагом.</div>
               <div style={{ marginTop: 4 }}><span style={{ color: '#ff8a82', fontWeight: 700 }}>Красные клетки [!] / пунктирные линии</span> — предупреждения о замахе врага или линии выстрела (<strong style={{ color: '#fff4d0' }}>уйдите в сторону</strong> или нажмите <span style={keyStyle}>[B]</span> Блок).</div>
               <div style={{ marginTop: 4 }}><span style={keyStyle}>F</span> — наблюдать • <span style={keyStyle}>Q</span> — сменить оружие • <span style={keyStyle}>1–3</span> — активные навыки (<span style={keyStyle}>[K]</span>).</div>
-              <div style={{ marginTop: 4 }}><span style={keyStyle}>Навык оружия:</span> кнопка <span style={keyStyle}>[R]</span> (когда экипирован посох или жезл).</div>
+              <div style={{ marginTop: 4 }}><span style={keyStyle}>Навык оружия:</span> кнопка <span style={keyStyle}>[R]</span> (когда экипировано оружие с особым навыком).</div>
               <div style={{ marginTop: 4 }}><span style={keyStyle}>Лук / магия / бросок:</span> выберите действие внизу (или в рюкзаке) и кликните по цели.</div>
             </div>
 

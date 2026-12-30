@@ -155,6 +155,7 @@ export class AssetBank {
       'captive_blacksmith',
       'dwarf_king',
       'ainshar',
+      'ainshar_flash',
       'broken_man',
       'dummy',
       'tree_0',

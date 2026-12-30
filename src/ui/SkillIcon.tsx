@@ -925,6 +925,72 @@ export function SkillIcon({ skillId, size = 32, dim = false }: SkillIconProps) {
           </>
         );
 
+      case 'trap_disarm':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#2e2a20" />
+                <stop offset="100%" stopColor="#121117" />
+              </radialGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#e0b050" />
+            <circle cx="18" cy="18" r="9.5" fill="none" stroke="#9aa3b0" strokeWidth="2" strokeDasharray="3 2" />
+            <path d="M12 24 L24 12" stroke="#f5cc53" strokeWidth="2.4" strokeLinecap="round" />
+            <path d="M21 10 L26 15" stroke="#dce2ea" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="13" cy="23" r="2.2" fill="#e07b47" stroke={OUTLINE} strokeWidth="0.9" />
+          </>
+        );
+
+      case 'dungeon_hearing':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#1f2d38" />
+                <stop offset="100%" stopColor="#121117" />
+              </radialGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#7cf0e4" />
+            <path d="M14 25 C10 21, 10 14, 15 11 C19 8.5, 22 11.5, 21 15 C20 18, 17 18, 17 21" fill="none" stroke="#d8f7f5" strokeWidth="2.1" strokeLinecap="round" />
+            <path d="M24 12 C27 15, 27 21, 24 24" fill="none" stroke="#7cf0e4" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M27.5 9.5 C31.5 14, 31.5 22, 27.5 26.5" fill="none" stroke="#32b5b8" strokeWidth="1.3" strokeLinecap="round" opacity="0.85" />
+          </>
+        );
+
+      case 'dark_adaptation':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#261f38" />
+                <stop offset="100%" stopColor="#0f0e14" />
+              </radialGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#9b7de0" />
+            <path d="M6 18 Q18 9 30 18 Q18 27 6 18 Z" fill="#1e1a2e" stroke="#b594f0" strokeWidth="1.7" />
+            <circle cx="18" cy="18" r="4.8" fill="#8f63d6" stroke={OUTLINE} strokeWidth="0.9" />
+            <circle cx="18" cy="18" r="2.2" fill="#e6d4ff" />
+            <circle cx="16.5" cy="16.5" r="0.9" fill="#ffffff" />
+          </>
+        );
+
+      case 'unarmed_grit':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#3a201c" />
+                <stop offset="100%" stopColor="#121117" />
+              </radialGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#e07b47" />
+            <path d="M11 22 L11 14 Q11 11 14 11 L22 11 Q25 11 25 15 L25 22 Q25 26 20 26 L15 26 Q11 26 11 22 Z" fill="#d9a57e" stroke={OUTLINE} strokeWidth="1.5" />
+            <path d="M14 11 L14 18 M17.5 11 L17.5 18 M21 11 L21 18" stroke="#6b3c28" strokeWidth="1.3" />
+            <path d="M10 21 Q18 19 25 22" stroke="#f5cc53" strokeWidth="1.8" fill="none" />
+          </>
+        );
+
       default:
         return (
           <>

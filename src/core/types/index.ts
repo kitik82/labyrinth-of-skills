@@ -347,7 +347,8 @@ export type StatusEffectId =
   | 'miasma_choke'
   | 'frost_slow'
   | 'armor_sunder'
-  | 'shield_brace';
+  | 'shield_brace'
+  | 'rage';
 
 export interface ActiveStatus {
   id: StatusEffectId;

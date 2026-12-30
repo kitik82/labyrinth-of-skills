@@ -13,7 +13,7 @@ import {
   getOrCreateFloorProgress,
   prepareRewoundFloorState,
 } from '../src/core/engine/engine.ts';
-import { addItemToInventory } from '../src/core/combat/inventory.ts';
+import { addItemToInventory, computeItemSellPrice } from '../src/core/combat/inventory.ts';
 import { computeDerivedStats, getActiveWeaponSkillId, getTitleBossDamageBonus, isSkillUnlocked } from '../src/core/combat/stats.ts';
 import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/combat/anatomy.ts';
 import { FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from '../src/content/floors/floor01.ts';
@@ -1397,7 +1397,7 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     expect(getOrCreateFloorProgress(s3.player, 2).altarState).toBe('awakened');
     const awkServ = s3.monsters.find((m) => m.defId === 'lakiratas_servant_awakened' && m.alive)!;
     expect(awkServ).toBeDefined();
-    expect(awkServ.maxHp).toBe(440);
+    expect(awkServ.maxHp).toBe(495);
     expect(awkServ.awakened).toBe(true);
     expect(awkServ.bombWardActive).toBe(true);
     expect(awkServ.phase).toBe(2);
@@ -1987,5 +1987,127 @@ describe('Floor 3 — Bastion of Hobgoblins', () => {
     expect(isSkillUnlocked(rewound.player, 'block')).toBe(true);
     expect(rewound.player.inventory.find((it) => it?.itemId === 'hp_potion')?.count).toBe(2);
     expect(rewound.log[rewound.log.length - 1]?.text).toContain('ВРЕМЯ ОТКАЧЕНО');
+  });
+});
+
+describe('Polish & Regression Fixes', () => {
+  it('keeps Floor 3 shortcut door locked until lever pulled and prevents Throne Hall backdoor', () => {
+    const s = createNewGame('true', 601, 1);
+    enterFloor(s, 3, []);
+    const door = s.tiles[35]![74]!;
+    expect(door.kind).toBe('door_shortcut');
+    expect(door.walkable).toBe(false);
+
+    // Wall between shortcut corridor (y>=30) and Throne Hall (y<=28) must be solid
+    for (let x = 65; x <= 74; x++) {
+      expect(s.tiles[29]![x]!.walkable).toBe(false);
+    }
+
+    // Bumping locked door_shortcut must NOT bypass the lever
+    s.player.x = 74;
+    s.player.y = 36;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 0, dy: -1 });
+    expect(s.tiles[35]![74]!.walkable).toBe(false);
+
+    // Pulling lever opens shortcut door
+    s.player.x = 77;
+    s.player.y = 39;
+    dispatch(s, { type: 'INTERACT', x: 78, y: 39 });
+    expect(s.tiles[35]![74]!.walkable).toBe(true);
+  });
+
+  it('fires Floor 1 pressure plates (zones 96-99) instead of triggering Floor 2 rune errors', () => {
+    const s = createNewGame('true', 602, 1);
+    let p98: { x: number; y: number } | null = null;
+    for (let y = 0; y < s.height && !p98; y++) {
+      for (let x = 0; x < s.width && !p98; x++) {
+        const t = s.tiles[y]![x]!;
+        if (t.kind === 'pressure_plate' && t.trapZone && t.trapZone >= 96) p98 = { x, y };
+      }
+    }
+    expect(p98).not.toBeNull();
+    s.player.x = p98!.x - 1;
+    s.player.y = p98!.y;
+    s.tiles[p98!.y]![p98!.x - 1]!.walkable = true;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.log.some((l) => l.text.includes('порядок нарушен'))).toBe(false);
+  });
+
+  it('preserves Goblin Lord Phase 2 lord_warcry even when bursted below 30% HP', () => {
+    const s = createNewGame('true', 603, 1);
+    enterFloor(s, 3, []);
+    const lord = s.monsters.find((m) => m.defId === 'goblin_lord')!;
+    s.player.x = lord.x - 2;
+    s.player.y = lord.y;
+    s.currentSector = 'f3_throne_hall';
+    s.player.hp = 500;
+    lord.hp = Math.floor(lord.maxHp * 0.25);
+
+    dispatch(s, { type: 'WAIT' }); // queues lord_warcry first before Phase 3!
+    expect(lord.telegraph?.kind).toBe('lord_warcry');
+    dispatch(s, { type: 'WAIT' }); // executes warcry and summons 2 assassins
+    expect(lord.summonedPhase2).toBe(true);
+    expect(s.monsters.filter((m) => m.id.startsWith('boss_add_f3_') && m.alive).length).toBe(2);
+  });
+
+  it('applies rage status (+4 ATK) when drinking rage_potion', () => {
+    const s = createNewGame('true', 604, 1);
+    const atkBefore = computeDerivedStats(s.player).attackPower;
+    addItemToInventory(s, 'rage_potion', 1);
+    const idx = s.player.inventory.findIndex((it) => it?.itemId === 'rage_potion');
+    dispatch(s, { type: 'USE_ITEM', slotIndex: idx });
+    expect(s.player.statuses.some((st) => st.id === 'rage')).toBe(true);
+    expect(computeDerivedStats(s.player).attackPower).toBe(atkBefore + 4);
+  });
+
+  it('removes war_banner light on destruction, avoids fire_bomb double-hit, and validates throw range', () => {
+    const s = createNewGame('true', 605, 1);
+    enterFloor(s, 3, []);
+    const banner = s.lights.find((l) => l.color === 'banner')!;
+    expect(s.tiles[banner.y]![banner.x]!.kind).toBe('war_banner');
+    addItemToInventory(s, 'fire_bomb', 2);
+    const idx = s.player.inventory.findIndex((it) => it?.itemId === 'fire_bomb');
+
+    // Out-of-range throw is rejected without consuming bomb
+    s.player.x = banner.x - 10;
+    s.player.y = banner.y;
+    dispatch(s, { type: 'USE_ITEM', slotIndex: idx, targetX: banner.x, targetY: banner.y });
+    expect(s.player.inventory[idx]?.count).toBe(2);
+
+    // Valid throw directly on banner deals 18 (NOT 36 double-hit!), leaving 12/30 HP
+    s.player.x = banner.x - 2;
+    s.player.y = banner.y;
+    s.tiles[banner.y]![banner.x]!.fog = 2;
+    dispatch(s, { type: 'USE_ITEM', slotIndex: idx, targetX: banner.x, targetY: banner.y });
+    expect(s.tiles[banner.y]![banner.x]!.kind).toBe('war_banner');
+    expect(s.tiles[banner.y]![banner.x]!.hp).toBe(12);
+
+    // Second throw destroys banner AND removes its phantom MapLight
+    dispatch(s, { type: 'USE_ITEM', slotIndex: idx, targetX: banner.x, targetY: banner.y });
+    expect(s.tiles[banner.y]![banner.x]!.kind).toBe('rubble');
+    expect(s.lights.some((l) => l.x === banner.x && l.y === banner.y)).toBe(false);
+  });
+
+  it('matches ShopModal computeItemSellPrice to actual SHOP_SELL gold on damaged loot', () => {
+    const s = createNewGame('true', 606, 1);
+    s.player.inventory = s.player.inventory.map(() => null);
+    addItemToInventory(s, 'giant_rat_hide', 1, 10);
+    const slot = s.player.inventory[0]!;
+    const expected = computeItemSellPrice(slot, 1);
+    const goldBefore = s.player.gold;
+    dispatch(s, { type: 'SHOP_SELL', slotIndex: 0, count: 1 });
+    expect(s.player.gold - goldBefore).toBe(expected);
+  });
+
+  it('preserves active enemy telegraphs when player steps away (no opportunity attack clobber)', () => {
+    const s = createNewGame('true', 607, 1);
+    enterFloor(s, 3, []);
+    const crusher = s.monsters.find((m) => m.defId === 'hobgoblin_crusher')!;
+    s.player.x = crusher.x - 1;
+    s.player.y = crusher.y;
+    crusher.alerted = true;
+    crusher.telegraph = { kind: 'crusher_slam', targetX: s.player.x, targetY: s.player.y, expectedDamage: 25 };
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: -1, dy: 0 });
+    expect(crusher.telegraph?.kind).toBe('crusher_slam');
   });
 });

@@ -362,6 +362,8 @@ export function MinimapPanel({
         if (t.kind === 'house_wall') ctx.fillStyle = '#6e3d2d';
         else if (t.kind === 'tree') ctx.fillStyle = '#1d3622';
         else if (t.kind === 'lantern') ctx.fillStyle = '#f5cc53';
+        else if (t.kind === 'war_banner') ctx.fillStyle = '#c43844';
+        else if (t.kind === 'dread_totem') ctx.fillStyle = '#8e6cd9';
         else if (t.kind === 'dirt_path') ctx.fillStyle = '#6b5642';
         else if (!t.walkable) ctx.fillStyle = '#262730';
         else if (t.sector === 'village') ctx.fillStyle = t.kind === 'cobble' ? '#59565e' : '#3a5735';
@@ -689,40 +691,52 @@ export function HotbarDock({ game }: { game: GameState }) {
   return (
     <>
       {/* Boss HP bar at top center */}
-      {isBossVisible && (
-        <div
-          className="panel-stone"
-          style={{
-            position: 'absolute',
-            top: 56,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            width: 380,
-            padding: '8px 14px',
-            borderColor: isBossVisible.phase === 2 ? '#ff8578' : '#b81d31',
-            zIndex: 22,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
-            <span className="font-display" style={{ fontSize: 16, color: '#fff4d0' }}>
-              {isBossVisible.name} {isBossVisible.phase === 2 ? '[ БЕРСЕРК! ]' : ''}
-            </span>
-            <span className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, color: '#ff948b' }}>
-              {isBossVisible.hp} / {isBossVisible.maxHp}
-            </span>
+      {isBossVisible && (() => {
+        const bossPhaseTag =
+          isBossVisible.defId === 'goblin_lord'
+            ? isBossVisible.phase >= 3
+              ? '[ ЯРОСТЬ! ]'
+              : isBossVisible.phase === 2
+                ? '[ ФАЗА II ]'
+                : ''
+            : isBossVisible.phase >= 2
+              ? '[ БЕРСЕРК! ]'
+              : '';
+        return (
+          <div
+            className="panel-stone"
+            style={{
+              position: 'absolute',
+              top: 56,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              width: 'min(380px, calc(100vw - 24px))',
+              padding: '8px 14px',
+              borderColor: isBossVisible.phase >= 3 ? '#f5cc53' : isBossVisible.phase === 2 ? '#ff8578' : '#b81d31',
+              zIndex: 22,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 4 }}>
+              <span className="font-display" style={{ fontSize: 16, color: '#fff4d0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {isBossVisible.name} {bossPhaseTag}
+              </span>
+              <span className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, color: '#ff948b', flexShrink: 0 }}>
+                {isBossVisible.hp} / {isBossVisible.maxHp}
+              </span>
+            </div>
+            <div style={{ height: 12, background: '#0b0a0e', border: '1px solid #4a121f', borderRadius: 2, overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${Math.max(0, (isBossVisible.hp / isBossVisible.maxHp) * 100)}%`,
+                  height: '100%',
+                  background: isBossVisible.phase >= 3 ? '#ff9f43' : isBossVisible.phase === 2 ? '#ff8578' : '#c42b3c',
+                  boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.2)',
+                }}
+              />
+            </div>
           </div>
-          <div style={{ height: 12, background: '#0b0a0e', border: '1px solid #4a121f', borderRadius: 2, overflow: 'hidden' }}>
-            <div
-              style={{
-                width: `${Math.max(0, (isBossVisible.hp / isBossVisible.maxHp) * 100)}%`,
-                height: '100%',
-                background: isBossVisible.phase === 2 ? '#ff8578' : '#c42b3c',
-                boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.2)',
-              }}
-            />
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Special Ainshar Trial Prompt */}
       {p.ainsharTrialActive && (
@@ -832,9 +846,21 @@ export function HotbarDock({ game }: { game: GameState }) {
           className="btn-stone font-ui"
           onClick={() => sendCommand({ type: 'SWAP_WEAPON' })}
           title="Смена оружия с пояса [Q] (0 TU с Техникой Айрак)"
-          style={{ padding: '7px 11px', fontSize: 13, fontWeight: 500, cursor: 'pointer', borderColor: '#d4932a' }}
+          style={{
+            padding: '7px 11px',
+            fontSize: 13,
+            fontWeight: 500,
+            cursor: 'pointer',
+            borderColor: '#d4932a',
+            display: 'inline-flex',
+            alignItems: 'center',
+            maxWidth: 168,
+          }}
         >
-          <span className="kbd-key">[Q]</span>{activeDef ? activeDef.name.slice(0, 12) : 'Кулаки'}
+          <span className="kbd-key">[Q]</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {activeDef ? activeDef.name : 'Кулаки'}
+          </span>
         </button>
 
         {/* Bow fire toggle */}
@@ -1266,6 +1292,12 @@ export function MobileTouchControls({ game }: { game: GameState }) {
   const { sendCommand, setModal, setTargetingMode, targetingMode } = useGameStore();
   const p = game.player;
   const rawSlots = p.equippedActiveSkills ?? [null, null, null];
+  const activeWep = getActiveWeapon(p);
+  const activeDef = activeWep ? ITEMS[activeWep.itemId] : null;
+  const wSkillId = getActiveWeaponSkillId(p);
+  const wSkillDef = wSkillId ? SKILLS[wSkillId] : null;
+  const wSkillCd = wSkillId ? (p.skills[wSkillId]?.cooldown ?? 0) : 0;
+  const inSafe = isSafeZoneSector(game.currentSector);
 
   const activeSkills = ([0, 1, 2] as const)
     .map((idx) => {
@@ -1332,8 +1364,56 @@ export function MobileTouchControls({ game }: { game: GameState }) {
 
       {/* Bottom-right Quick Action Cluster */}
       <div className="mobile-touch-actions">
-        {activeSkills.length > 0 && (
+        {(activeSkills.length > 0 || wSkillId || activeDef?.weaponKind === 'bow' || inSafe) && (
           <div className="mobile-touch-row">
+            {wSkillId && wSkillDef && (
+              <button
+                type="button"
+                disabled={wSkillCd > 0 || p.mp < wSkillDef.manaCost}
+                data-testid="touch-weapon-skill"
+                className={`mobile-touch-btn mobile-touch-btn--skill${targetingMode?.kind === 'weapon_skill' ? ' mobile-touch-btn--skill-active' : ''}`}
+                aria-label={`${wSkillDef.name} [R]`}
+                onClick={() =>
+                  setTargetingMode(
+                    targetingMode?.kind === 'weapon_skill' && targetingMode.skillId === wSkillId
+                      ? null
+                      : { kind: 'weapon_skill', skillId: wSkillId }
+                  )
+                }
+              >
+                <SkillIcon skillId={wSkillId} size={28} dim={wSkillCd > 0 || p.mp < wSkillDef.manaCost} />
+                <span className="mobile-touch-key" style={{ position: 'absolute', top: 2, left: 3, textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}>R</span>
+                {wSkillCd > 0 && (
+                  <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(6,5,10,0.62)', color: '#fff4d0', fontSize: 15, fontWeight: 800 }}>
+                    {wSkillCd}
+                  </span>
+                )}
+              </button>
+            )}
+            {activeDef?.weaponKind === 'bow' && (
+              <button
+                type="button"
+                data-testid="touch-bow"
+                className={`mobile-touch-btn${targetingMode?.kind === 'bow' ? ' mobile-touch-btn--skill-active' : ''}`}
+                aria-label="Выстрел из лука"
+                onClick={() => setTargetingMode(targetingMode?.kind === 'bow' ? null : { kind: 'bow' })}
+              >
+                <span className="mobile-touch-key">🎯</span>
+                <span className="mobile-touch-label">Лук</span>
+              </button>
+            )}
+            {inSafe && (
+              <button
+                type="button"
+                data-testid="touch-rest"
+                className="mobile-touch-btn"
+                aria-label="Отдых"
+                onClick={() => sendCommand({ type: 'REST' })}
+              >
+                <span className="mobile-touch-key">☾</span>
+                <span className="mobile-touch-label">Отдых</span>
+              </button>
+            )}
             {activeSkills.map(({ slotNum, id, def }) => {
               const sk = p.skills[id];
               const cooldown = sk?.cooldown ?? 0;
@@ -1393,6 +1473,26 @@ export function MobileTouchControls({ game }: { game: GameState }) {
         )}
 
         <div className="mobile-touch-row">
+          <button
+            type="button"
+            className="mobile-touch-btn"
+            data-testid="touch-swap"
+            aria-label="Смена оружия [Q]"
+            onClick={() => sendCommand({ type: 'SWAP_WEAPON' })}
+          >
+            <span className="mobile-touch-key">Q</span>
+            <span className="mobile-touch-label">Оруж.</span>
+          </button>
+          <button
+            type="button"
+            className="mobile-touch-btn"
+            data-testid="touch-wait"
+            aria-label="Ждать [Пробел]"
+            onClick={() => sendCommand({ type: 'WAIT' })}
+          >
+            <span className="mobile-touch-key">␣</span>
+            <span className="mobile-touch-label">Ждать</span>
+          </button>
           <button
             type="button"
             className="mobile-touch-btn"

@@ -1722,6 +1722,20 @@ class SoundEngine {
         this.tone(142 * jitter, 52, 0.11, 'sine', 0.17, 0.28, 0.004, 'cavern');
         this.tone(1320 * jitter, 620 * jitter, 0.032, 'triangle', 0.075, 0.282, 0.002, 'sfx');
         break;
+
+      case 'deflect':
+        // Crisp parrying steel ring + quick air sweep
+        this.noiseBurst(0.06, 2800 * jitter, 2.2, 0.14, 'bandpass', 1400, 0, 0.002, 'sfx', 'white');
+        this.tone(1480 * jitter, 1180 * jitter, 0.22, 'sine', 0.11, 0, 0.002, 'cavern');
+        this.tone(2420 * jitter, 2120 * jitter, 0.16, 'triangle', 0.08, 0.004, 0.002, 'sfx');
+        break;
+
+      case 'eat':
+        // Soft bite/crunch bursts
+        this.noiseBurst(0.065, 920 * jitter, 1.8, 0.14, 'bandpass', 480, 0, 0.004, 'sfx', 'pink');
+        this.noiseBurst(0.055, 1280 * jitter, 2.0, 0.12, 'bandpass', 620, 0.085, 0.004, 'sfx', 'pink');
+        this.tone(160 * jitter, 90, 0.05, 'triangle', 0.08, 0.01, 0.004, 'sfx');
+        break;
     }
   }
 }

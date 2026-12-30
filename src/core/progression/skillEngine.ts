@@ -280,12 +280,49 @@ export function tickSkillCooldowns(state: GameState): void {
 }
 
 export function syncStaffSkill(state: GameState): void {
-  const hasStaff =
-    state.player.equipment.mainHand?.itemId === 'staff_of_flame' ||
-    state.player.equipment.beltQuick?.itemId === 'staff_of_flame' ||
-    state.player.equipment.offHand?.itemId === 'staff_of_flame';
+  const slots = [
+    state.player.equipment.mainHand,
+    state.player.equipment.beltQuick,
+    state.player.equipment.offHand,
+  ];
+  const hasItem = (id: string) => slots.some((s) => s?.itemId === id);
+
+  // Sync fireball (staff_of_flame): lock/remove from active slot if unequipped
+  const hasStaff = hasItem('staff_of_flame');
   if (hasStaff && state.player.skills.fireball?.status !== 'unlocked') {
     state.player.skills.fireball = { status: 'unlocked', progress: 1, mastery: 1, cooldown: 0 };
     autoSlotActiveSkill(state, 'fireball');
+  } else if (!hasStaff && state.player.skills.fireball?.status === 'unlocked') {
+    state.player.skills.fireball.status = 'locked';
+    for (let i = 0; i < 3; i++) {
+      if (state.player.equippedActiveSkills[i] === 'fireball') {
+        state.player.equippedActiveSkills[i] = null;
+      }
+    }
+  }
+
+  // Sync relic weapon skills (available strictly via [R] when equipped)
+  for (const [itemId, skillId] of [
+    ['wand_of_random_spirits', 'random_spirit_attack'],
+    ['lakiratas_relic_sword', 'crimson_cleave'],
+  ] as const) {
+    const equipped = hasItem(itemId);
+    const prog = state.player.skills[skillId];
+    if (equipped && (!prog || prog.status !== 'unlocked')) {
+      state.player.skills[skillId] = {
+        status: 'unlocked',
+        progress: prog?.progress ?? 1,
+        mastery: Math.max(1, prog?.mastery ?? 1),
+        cooldown: prog?.cooldown ?? 0,
+      };
+    } else if (!equipped && prog?.status === 'unlocked') {
+      prog.status = 'locked';
+    }
+    // Never keep weapon-bound relic skills inside [1]-[3] active slots
+    for (let i = 0; i < 3; i++) {
+      if (state.player.equippedActiveSkills[i] === skillId) {
+        state.player.equippedActiveSkills[i] = null;
+      }
+    }
   }
 }

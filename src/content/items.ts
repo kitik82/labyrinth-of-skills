@@ -214,7 +214,7 @@ export const ITEMS: Record<string, ItemDef> = {
     name: 'Железное копьё',
     description: 'Прочное копьё со склада гнома. Добрый урон в узком коридоре.',
     category: 'weapon',
-    weaponKind: 'sword',
+    weaponKind: 'spear',
     slot: 'mainHand',
     attackBonus: 2,
     defenseBonus: 0,
@@ -959,7 +959,7 @@ export const ITEMS: Record<string, ItemDef> = {
     sellPrice: 390,
     stackable: false,
     maxStack: 1,
-    spriteKey: 'item_leather_jerkin',
+    spriteKey: 'item_armor_leather',
     tags: ['armor', 'citadel', 'secret_reward'],
   },
   warden_talisman: {
