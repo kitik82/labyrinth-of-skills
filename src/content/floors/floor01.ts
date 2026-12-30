@@ -197,66 +197,120 @@ export function buildFloor1(difficulty: DifficultyId): {
   };
 
   // =========================================================================
-  // SECTOR 0: STARTER VILLAGE (SW: x 2..20, y 57..72)
+  // SECTOR 0: STARTER VILLAGE / FRONTIER TOWN
+  // North clearing (x 2..20, y 57..62) + expanded Market & Craft Quarters
+  // (x 2..28, y 63..81). Keeps y<=62 x>=21 sealed away from Labyrinth shop!
   // =========================================================================
-  // Lush dark-medieval meadow clearing
+  // Lush dark-medieval meadow clearing + expanded South & East town quarters
   fillRect(2, 57, 20, 72, 'grass', 'village');
+  fillRect(2, 73, 28, 81, 'grass', 'village');
+  fillRect(21, 63, 28, 72, 'grass', 'village');
 
-  // Warm packed-earth lanes radiating from the central plaza
-  fillRect(14, 57, 17, 62, 'dirt_path', 'village'); // path north to Gatekeeper & Cave Mouth
-  fillRect(7, 62, 9, 65, 'dirt_path', 'village');   // path west to Training Yard
-  fillRect(9, 66, 13, 70, 'dirt_path', 'village');  // southern village lane
+  // Connected packed-earth lanes & avenues radiating from the central plaza
+  fillRect(14, 57, 17, 62, 'dirt_path', 'village'); // Cave Gate lane north to Gatekeeper & Cave Mouth
+  fillRect(7, 62, 9, 65, 'dirt_path', 'village');   // lane west to Training Yard
+  fillRect(10, 66, 14, 71, 'dirt_path', 'village'); // main Market Avenue south
+  fillRect(15, 64, 21, 66, 'dirt_path', 'village'); // East Craft Lane north of SE cottage
+  fillRect(19, 66, 22, 74, 'dirt_path', 'village'); // lane connecting Tavern & Smithy yards
+  fillRect(9, 71, 20, 76, 'dirt_path', 'village');  // southern Caravan & Hearth courtyard
+  fillRect(5, 73, 10, 74, 'dirt_path', 'village');  // porch lane in front of Guildhall
 
-  // Calm weathered cobblestone central plaza around the well
-  fillRect(9, 62, 14, 66, 'cobble', 'village');
+  // Weathered cobblestone town squares (Central Well Plaza, Market Avenue, Tavern Yard, Hearth Courtyard)
+  fillRect(9, 62, 15, 66, 'cobble', 'village');
+  fillRect(10, 67, 13, 71, 'cobble', 'village');
+  fillRect(19, 68, 27, 71, 'cobble', 'village');
+  fillRect(11, 71, 18, 75, 'cobble', 'village');
 
-  // Cohesive multi-tile pitched-roof cottages (SW, SE, NW)
-  fillRect(4, 67, 8, 69, 'house_wall', 'village');   // SW cottage (5x3)
-  fillRect(14, 67, 18, 69, 'house_wall', 'village'); // SE cottage (5x3)
-  fillRect(4, 58, 6, 59, 'house_wall', 'village');   // NW cottage (3x2)
+  // Cohesive multi-tile pitched-roof cottages, inn, guildhall & smithy (all span >= 3 for doors + glowing windows!)
+  fillRect(4, 58, 6, 59, 'house_wall', 'village');   // NW Watch cottage (3x2)
+  fillRect(4, 67, 8, 69, 'house_wall', 'village');   // SW Bakery cottage (5x3)
+  fillRect(15, 67, 18, 69, 'house_wall', 'village'); // SE Apothecary cottage (4x3)
+  fillRect(22, 65, 26, 67, 'house_wall', 'village'); // East Tavern «Золотой клинок» (5x3)
+  fillRect(5, 75, 9, 77, 'house_wall', 'village');   // SW Merchant Guildhall (5x3)
+  fillRect(21, 75, 25, 77, 'house_wall', 'village'); // SE Blacksmith workshop (5x3)
 
-  // Training yard timber fence
+  // Training yard timber fence (preserves dummy at 7,62 & west lane!)
   for (let x = 5; x <= 8; x++) setTile(x, 60, 'fence', 'village');
   for (let y = 61; y <= 64; y++) setTile(5, y, 'fence', 'village');
 
-  // Lush oak & pine trees framing the village perimeter (buffer walls stay clear!)
+  // Low timber fence bordering the SW bakery kitchen garden & caravan yard
+  for (let x = 4; x <= 6; x++) setTile(x, 72, 'fence', 'village');
+  setTile(4, 71, 'fence', 'village');
+  setTile(26, 72, 'fence', 'village');
+  setTile(27, 72, 'fence', 'village');
+
+  // Lush oak & pine trees framing the town perimeter & sealing dungeon shop buffer (y=63, x=21..28)
   const villageTrees: Array<[number, number, number]> = [
+    // North forest border & shop buffer
     [2, 57, 0], [3, 57, 1], [7, 57, 1], [9, 57, 0], [11, 57, 1], [13, 57, 0],
-    [19, 57, 0], [20, 58, 1], [2, 60, 0], [3, 62, 1], [2, 64, 0], [3, 66, 1],
-    [2, 69, 0], [2, 71, 1], [4, 71, 0], [6, 72, 1], [15, 71, 0], [18, 72, 1],
-    [19, 61, 1], [20, 63, 0], [19, 65, 1], [20, 68, 0], [19, 70, 1],
+    [19, 57, 0], [20, 58, 1], [20, 60, 0], [20, 62, 1],
+    [21, 63, 0], [23, 63, 1], [25, 63, 0], [27, 63, 1], [28, 63, 0],
+    // West border
+    [2, 60, 0], [3, 62, 1], [2, 64, 0], [3, 66, 1], [2, 69, 0], [2, 72, 1],
+    [2, 75, 0], [2, 78, 1], [3, 80, 0],
+    // East border
+    [28, 65, 1], [28, 68, 0], [28, 71, 1], [28, 74, 0], [28, 77, 1], [27, 80, 0],
+    // South border
+    [5, 80, 1], [8, 80, 0], [11, 80, 1], [14, 80, 0], [17, 80, 1], [20, 80, 0], [23, 80, 1], [25, 80, 0],
+    // Cozy town courtyard accent trees
+    [3, 74, 1], [26, 74, 0], [10, 78, 1], [19, 79, 0],
   ];
   for (const [tx, ty, tv] of villageTrees) {
     setTile(tx, ty, 'tree', 'village', { variant: tv });
   }
 
-  // Soft bushes tucked along cottage sides, fences & forest edge
+  // Soft bushes tucked along cottage walls, fences, gardens & forest edges
   const villageBushes: Array<[number, number, number]> = [
-    [8, 58, 0], [10, 58, 1], [12, 58, 0], [18, 59, 1],
-    [4, 65, 0], [18, 62, 1], [18, 64, 0], [8, 70, 1],
-    [14, 70, 0], [19, 60, 0], [3, 69, 1], [17, 65, 0],
+    [8, 58, 0], [10, 58, 1], [12, 58, 0], [19, 59, 1],
+    [4, 65, 0], [19, 63, 1], [22, 64, 0], [26, 64, 1],
+    [3, 69, 1], [18, 63, 0], [27, 67, 1], [27, 70, 0],
+    [4, 78, 0], [8, 78, 1], [12, 78, 0], [16, 78, 1], [22, 78, 0], [25, 78, 1],
+    [3, 77, 1], [10, 77, 0], [19, 73, 1], [20, 78, 0],
   ];
   for (const [bx, by, bv] of villageBushes) {
     setTile(bx, by, 'bush', 'village', { variant: bv });
   }
 
-  // Warm wrought-iron village lamp posts
+  // Warm wrought-iron town lamp posts flanking every street & square
   setTile(9, 62, 'lantern', 'village', { label: 'Уличный фонарь' });
   setTile(14, 66, 'lantern', 'village', { label: 'Уличный фонарь' });
-  setTile(15, 59, 'lantern', 'village', { label: 'Уличный фонарь' });
+  setTile(14, 59, 'lantern', 'village', { label: 'Уличный фонарь' });
+  setTile(18, 59, 'lantern', 'village', { label: 'Уличный фонарь' });
+  setTile(21, 68, 'lantern', 'village', { label: 'Уличный фонарь' });
+  setTile(26, 68, 'lantern', 'village', { label: 'Уличный фонарь' });
+  setTile(9, 71, 'lantern', 'village', { label: 'Уличный фонарь' });
+  setTile(18, 71, 'lantern', 'village', { label: 'Уличный фонарь' });
+  setTile(11, 76, 'lantern', 'village', { label: 'Уличный фонарь' });
+  setTile(21, 78, 'lantern', 'village', { label: 'Уличный фонарь' });
 
-  // Central well
+  // Central town landmarks (exact coordinates kept for tests & dialogue!)
   setTile(11, 64, 'well', 'village', { label: 'Деревенский колодец' });
-  // Community Board Post
   setTile(14, 63, 'board_post', 'village', { label: 'Доска Сообщества' });
+
+  // Living town hearth (communal campfire in southern courtyard) + outdoor smithy forge & anvil
+  setTile(14, 73, 'brazier_lit', 'village', { label: 'Городской костёр' });
+  setTile(19, 76, 'brazier_lit', 'village', { label: 'Кузнечный горн' });
+  setTile(20, 76, 'anvil', 'village', { label: 'Наковальня' });
+
   // Cave mouth connecting Village -> Sector I
   setTile(16, 56, 'cave_mouth', 'village', { label: 'Вход в Лабиринт' });
   setTile(16, 55, 'stone_floor', 'outer_corridors');
   setTile(16, 54, 'stone_floor', 'outer_corridors');
+
+  // Rich warm twilight lighting pools across the town
   addTorch(9, 62, 'village', 7);
   addTorch(14, 66, 'village', 7);
-  addTorch(15, 59, 'village', 7);
+  addTorch(14, 59, 'village', 6);
+  addTorch(18, 59, 'village', 6);
   addTorch(11, 64, 'village', 6);
+  addTorch(21, 68, 'village', 7);
+  addTorch(26, 68, 'village', 6);
+  addTorch(9, 71, 'village', 6);
+  addTorch(18, 71, 'village', 6);
+  addTorch(11, 76, 'village', 6);
+  addTorch(21, 78, 'village', 6);
+  addTorch(14, 73, 'brazier', 7);
+  addTorch(19, 76, 'forge', 7);
 
   // =========================================================================
   // SECTOR I: OUTER CORRIDORS & DWARF SHOP (South-Central: x 14..52, y 42..62)
@@ -900,12 +954,19 @@ export function buildFloor1(difficulty: DifficultyId): {
   for (const n of npcs) blockPt(n.x, n.y);
   for (const m of monsters) blockPt(m.x, m.y);
 
-  // Hand-placed barrels by village cottages & well
+  // Hand-placed barrels by village cottages, tavern, smithy & well
   const villageBarrels: Array<[number, number]> = [
     [9, 67],
-    [12, 63],
+    [8, 66],
     [7, 59],
-    [18, 66],
+    [19, 67],
+    [22, 68],
+    [25, 68],
+    [14, 70],
+    [10, 75],
+    [21, 74],
+    [26, 76],
+    [15, 76],
   ];
   for (const [bx, by] of villageBarrels) {
     const bt = tiles[by]?.[bx];

@@ -3,17 +3,21 @@
 Документ для любого ИИ-ассистента на любом компьютере: прочитав его вместе с [`AGENTS.md`](../AGENTS.md), можно продолжать работу без дополнительных объяснений от пользователя.
 
 ## 1. Статус
-**Основная ветка `main` (влита из `feat/action-arpg-floor1` и опубликована на GitHub Pages)** — полный переход на **динамичную 60 FPS реалтайм action-RPG (только 1-й этаж `112×86`)** в духе управления Ravenswatch на ПК, **единый режим «Настоящая» (`'true'`)**, **точные прикрепления всех 15 видов оружия с рукой/наручем**, **3-фазные боевые анимации**, **сглаженные органичные текстуры 1-го этажа** и **HD готическо-обсидиановый интерфейс с симметричным Paper-Doll инвентарём**.
+**Основная ветка `main` (готова к переходу на настоящий 3D `Three.js` — см. [`docs/THREEJS_3D_PLAN.md`](THREEJS_3D_PLAN.md)):**
+- **Актуальная 2D-версия:** динамичная **60 FPS реалтайм action-RPG (только 1-й этаж `112×86`)**, единый режим «Настоящая» (`'true'`), исправленные серые артефакты рукавов (`realtimeRenderer.ts` + `heroSprite.ts`), приближённая камера **`2.0×` (`64px/тайл`)**, **6-кадровые анимации и верный разворот всех 6 крыс** (`enemySprites.ts`), расширенный **живой стартовый городок** (6 домов, таверна, кузница, гильдия, рынок, костёр, 10 пиксель-арт жителей и живность в `townLife.ts`), перебалансированный 3-й удар комбо (`1.0 → 1.08 → 1.22`, без автокрита/`250°`) и **враги `×3` по HP/урону**.
+- **Резервные ветки и теги (на GitHub):**
+  - **`backup/arpg-2d-floor1`** / тег **`v0.6-arpg-2d-floor1`** — полный снимок текущей 2D реалтайм-версии перед стартом 3D-перехода.
+  - **`backup/floors-1-5`** / тег **`v0.5-floors-1-5`** (`bb4e509`) — архив классической пошаговой пиксель-арт версии (этажи 1–5, `91/91` тестов).
 
-**Бэкап прошлой классической пошаговой пиксель-арт версии (этажи 1–5, `91/91` тестов):**
-- Ветка **`backup/floors-1-5`** (`origin/backup/floors-1-5`), аннотированный тег **`v0.5-floors-1-5`** (`origin`), коммит **`bb4e509`**.
+**Следующий крупный этап (зафиксирован детальный план):**
+- **[`docs/THREEJS_3D_PLAN.md`](THREEJS_3D_PLAN.md)** — полный план перехода 1-го этажа на объёмный 3D-рендер (**`Three.js` / WebGL2**, Вариант 1) с сохранением всего `src/core/realtime/`, UI, звуков и `101/101` тестов, росписью 3 волн и 7+3 параллельных агентов, проверками и промптом для продолжения с другого компьютера.
 
-**Проверки на `main` (реалтайм 1-й этаж):**
+**Проверки на `main` (2D реалтайм 1-й этаж, перед 3D-переходом):**
 - `typecheck` — **0 ошибок**
-- `validate` — **ALL PASSED** (69 предметов, 32 навыка, 33 монстра, 14 титулов, 11 рецептов; этажи 1–5 структурно валидны)
-- `test` — **100/100 passed** (`tests/realtime.test.ts`: **9/9** + `tests/core.test.ts`: **91/91**)
-- `build` — успешно (`1.75s`, `dist/assets/index-*.js` `151.86 kB`, `ui-modals` `622.06 kB`)
-- **Визуальный QA в браузере (2 полных цикла: `1A/1B` → фиксы → `2A/2B`, `1280×800`)** — **0 ошибок консоли, 0 `404` (`50/50 HTTP 200`)**; проверены `TitleScreen`, `NewRunModal`, `CharacterCreationModal`, `HelpModal`, `DialogueModal`, симметричный `Paper-Doll` `InventoryModal`, живой бой с `Большая крыса`, органичные переходы травы/дорожки/брусчатки, отсутствие пересечения `Журнала` с панелью действий, `[E]` без наложений, `Меч` в руке справа/слева и на пьедестале, `ranger_female` без капюшона.
+- `validate` — **ALL PASSED** (69 предметов, 32 навыка, 33 монстра, 14 титулов, 11 рецептов, 395 декоративных тайлов на 1-м этаже)
+- `test` — **101/101 passed** (`tests/realtime.test.ts`: **10/10** + `tests/core.test.ts`: **91/91**)
+- `build` — успешно (`2.51s`, `dist/assets/index-*.js` `185.16 kB`, `ui-modals` `622.32 kB`)
+- **Визуальный QA в браузере (`1280×800`)** — **0 ошибок консоли, 0 `404` (`50/50`)**; подтверждены чистый силуэт/рукав героя без серых полос, камера `2.0×`, плавное исчезновение крыс, живой городок без вырезов тумана и пересечений пропсов/жителей.
 
 **Живой Cloudflare-бэкенд (Вариант В — только облако):**
 - URL: `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev` (`accountId`: `5c7dce8b0976911fb5e593773b7efa12`).
@@ -79,18 +83,19 @@
 - **Чистка структуры:** удалены устаревший `docs/FLOOR02_PLAN.md`, 7 неиспользуемых PNG тайлов (`*_cap.png`, `house_wall_face.png`, `house_roof_ridge.png`) и 2 неиспользуемых flash-спрайта (`broken_man_flash.png`, `dwarf_king_flash.png`); убраны захардкоженные локальные пути из `tools/generate-hero-outfits.ts` (теперь через `QA_OUT_DIR`); обновлены `package.json`, `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/GDD.md`.
 
 ## 4. Следующие шаги (по согласованию с пользователем)
-1. **Живая проверка реалтайм 1-го этажа на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`): оценить баланс урона/кулдаунов, парирования, рывка, босса «Гигантская крыса», Айнцхара и удобства Paper-Doll инвентаря.
+1. **Запустить переход на объёмный 3D-рендер (`Three.js` / WebGL2)** строго по [`docs/THREEJS_3D_PLAN.md`](THREEJS_3D_PLAN.md) (ветка `feat/threejs-3d-floor1`, 3 волны агентов, 2 прохода браузерного QA).
 2. **Оптимизация чанка `ui-modals` (`622 kB`)** при желании — разбить `Modals.tsx` на лениво подгружаемые модули.
-3. **Развитие реалтайм-версии дальше** — дальнейшая полировка 1-го этажа или адаптация реалтайм-движка на следующие этажи.
+3. **Развитие реалтайм-версии дальше** — Фаза 2 (`.glb` модели при желании) или адаптация 3D реалтайм-движка на следующие этажи.
 4. Когда пользователь скажет — **вернуть строгий permadeath** (`TEMP_REWIND_ON_DEATH = false`).
 
 ## 5. Ключевые файлы
+- **План 3D-перехода:** `docs/THREEJS_3D_PLAN.md`.
 - **Реалтайм-ядро (`main`):** `src/core/realtime/{types,collision,ai,engine,index}.ts`, контроллер `src/realtime/controller.ts`.
 - **Типы/схемы:** `src/core/types/index.ts`, `src/core/schemas.ts`, `vite.config.ts`, `package.json`.
 - **Базовое/пошаговое ядро и общие модули:** `src/core/engine/engine.ts` (`dispatch`, `TEMP_REWIND_ON_DEATH`), `src/core/ai/{ratAI,goblinAI,orcAI,floor5AI}.ts`, `src/core/combat/{anatomy,inventory,stats,statuses}.ts`, `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/{leveling,skillEngine,telemetry}.ts`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
 - **Бэкенд:** `worker/{schema.sql,cloudflare.config.ts,README.md,src/index.ts}` (`MAX_ALLOWED_FLOOR=6`).
 - **Контент:** `src/content/{items,skills,monsters,npcs,recipes,difficulty,palette,community}.ts`, `src/content/floors/{index,floor01,floor02,floor03,floor04,floor05}.ts`.
-- **Рендер/звук/стор:** `src/render/{assets,heroSprite,realtimeRenderer,renderer}.ts`, `src/audio/soundEngine.ts`, `src/store/gameStore.ts`.
+- **Рендер/звук/стор:** `src/render/{assets,heroSprite,enemySprites,townLife,realtimeRenderer,renderer}.ts`, `src/audio/soundEngine.ts`, `src/store/gameStore.ts`.
 - **UI:** `src/ui/{TitleScreen,CharacterCreationModal,RealtimeHud,HudPanels,Modals,SkillIcon}.tsx`, `src/App.tsx`, `src/styles.css`.
 - **Инструменты:** `tools/{pixel-refinery,generate-tileset,generate-hero-outfits,generate-floor2-sprites,generate-floor3-sprites,generate-floor4-sprites,generate-floor5-sprites,validate-content,simulate-balance}.ts`.
-- **Тесты:** `tests/realtime.test.ts` (9 тестов) + `tests/core.test.ts` (91 тест) = **100 тестов**.
+- **Тесты:** `tests/realtime.test.ts` (10 тестов) + `tests/core.test.ts` (91 тест) = **101 тест**.

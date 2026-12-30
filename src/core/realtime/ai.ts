@@ -79,35 +79,48 @@ export function getEnemyRadius(defId: string): number {
   }
 }
 
+/** Real-time action-RPG scaling: Floor 1 enemies are 3× tougher and 3× deadlier than legacy turn-based baseline. */
+export const RT_ENEMY_HP_MULT = 3.0;
+export const RT_ENEMY_DMG_MULT = 3.0;
+export const RT_BOSS_HP_MULT = 3.0;
+export const RT_BOSS_DMG_MULT = 3.0;
+
 export function getEnemyMoveSpeed(defId: string, phase: 1 | 2 | 3 = 1): number {
   switch (defId) {
     case 'big_rat':
-      return 3.3;
+      return 3.6;
     case 'mature_rat':
-      return 3.0;
+      return 3.25;
     case 'plague_rat':
-      return 2.6;
+      return 2.75;
     case 'armored_rat':
-      return 2.3;
+      return 2.5;
     case 'alpha_rat':
-      return 3.5;
+      return 3.85;
     case 'giant_rat_boss':
-      return phase >= 3 ? 3.9 : 2.8;
+      return phase >= 3 ? 4.2 : 3.1;
     case 'training_dummy':
       return 0;
     default:
-      return 2.9;
+      return 3.1;
   }
 }
 
 export function createRtEnemyFromCore(core: GameState, m: MonsterEntity): RtEnemy {
   const def = MONSTERS[m.defId];
   const diff = DIFFICULTIES[core.difficulty];
-  const dmgMult = m.isBoss ? diff.bossDmgMult : m.isDummy ? 0 : diff.ratDmgMult;
+  const dmgMult = m.isBoss
+    ? diff.bossDmgMult * RT_BOSS_DMG_MULT
+    : m.isDummy
+      ? 0
+      : diff.ratDmgMult * RT_ENEMY_DMG_MULT;
+  const hpScale = m.isDummy ? 1 : m.isBoss ? RT_BOSS_HP_MULT : RT_ENEMY_HP_MULT;
   const radius = getEnemyRadius(m.defId);
   const snapped = snapToWalkable(core, m.x + 0.5, m.y + 0.5, radius);
   const phase: 1 | 2 | 3 = m.phase >= 3 ? 3 : m.phase === 2 ? 2 : 1;
   const attack = Math.max(m.isDummy ? 0 : 1, Math.round((def?.attack ?? 6) * dmgMult));
+  const scaledMaxHp = Math.max(1, Math.round(m.maxHp * hpScale));
+  const scaledHp = m.isDummy ? m.hp : m.alive ? Math.max(1, Math.min(scaledMaxHp, Math.round(m.hp * hpScale))) : 0;
 
   return {
     id: m.id,
@@ -129,8 +142,8 @@ export function createRtEnemyFromCore(core: GameState, m: MonsterEntity): RtEnem
     facingAngle: Math.atan2(m.facingY || 0, m.facingX || -1),
     facingRight: (m.facingX ?? -1) >= 0,
     walkPhase: 0,
-    hp: m.hp,
-    maxHp: m.maxHp,
+    hp: scaledHp,
+    maxHp: scaledMaxHp,
     attack,
     defense: def?.defense ?? 0,
     moveSpeed: getEnemyMoveSpeed(m.defId, phase),

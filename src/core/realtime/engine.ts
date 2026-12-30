@@ -31,6 +31,8 @@ import { recomputeFov } from '../world/fov.ts';
 import { isSafeZoneSector } from '../world/grid.ts';
 import {
   createRtEnemyFromCore,
+  RT_BOSS_HP_MULT,
+  RT_ENEMY_HP_MULT,
   spawnCoreAndRtRat,
   spawnEnemiesFromCore,
   stepEnemies,
@@ -777,7 +779,7 @@ function damageEnemyRt(
     const immune = enemy.isBoss && enemy.phase >= 3 && DIFFICULTIES[rt.core.difficulty].bossBerserkImmuneToParalysis;
     if (!immune) enemy.stunTimer = Math.max(enemy.stunTimer, opts.stun);
   } else if (!enemy.isBoss && enemy.state !== 'windup') {
-    enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.12);
+    enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.06);
   }
 
   if (opts.knockback && opts.knockback > 0) {
@@ -1068,21 +1070,21 @@ function triggerPrimaryAttack(rt: RealtimeState, events: RtEvent[]): void {
           : style === 'unarmed'
             ? 1.45
             : 1.95;
-  const range = isFinisher ? (style === 'unarmed' ? 1.85 : baseRange + 0.35) : baseRange;
+  const range = isFinisher ? (style === 'unarmed' ? 1.55 : baseRange + 0.12) : baseRange;
   const arcRad =
     style === 'spear'
       ? 0.72
       : style === 'unarmed'
         ? isFinisher
-          ? 2.35
+          ? 1.35
           : 0.95
         : isFinisher
-          ? 2.45
+          ? 1.95
           : style === 'dagger'
             ? 1.4
             : 1.85;
   const dmgMult =
-    (isFinisher ? 1.45 : step === 1 ? 1.1 : 1.0) *
+    (isFinisher ? 1.22 : step === 1 ? 1.08 : 1.0) *
     (p.buffBreathlessTimer > 0 ? 1.35 : 1.0) *
     (p.buffPowerTimer > 0 ? 1.25 : 1.0) *
     (p.buffCounterTimer > 0 ? 1.4 : 1.0);
@@ -1090,18 +1092,18 @@ function triggerPrimaryAttack(rt: RealtimeState, events: RtEvent[]): void {
 
   p.swingFlip = step === 1;
   p.swingDuration =
-    style === 'dagger' ? 0.14 : style === 'unarmed' ? (isFinisher ? 0.24 : 0.14) : isFinisher ? 0.25 : 0.18;
+    style === 'dagger' ? 0.14 : style === 'unarmed' ? (isFinisher ? 0.2 : 0.14) : isFinisher ? 0.21 : 0.18;
   p.swingTimer = p.swingDuration;
   p.attackCooldown =
-    style === 'dagger' ? 0.21 : style === 'unarmed' ? (isFinisher ? 0.34 : 0.22) : isFinisher ? 0.38 : 0.26;
+    style === 'dagger' ? 0.21 : style === 'unarmed' ? (isFinisher ? 0.3 : 0.22) : isFinisher ? 0.33 : 0.26;
   p.attackCooldownMax = p.attackCooldown;
   p.comboResetTimer = 1.1;
   p.comboStep = step === 0 ? 1 : step === 1 ? 2 : 0;
   p.staminaRegenDelay = 0.38;
-  cp.stamina = Math.max(0, cp.stamina - (isFinisher ? 6 : 4));
+  cp.stamina = Math.max(0, cp.stamina - (isFinisher ? 5 : 4));
 
-  // Forward micro-lunge for crisp Ravenswatch momentum
-  const lunge = isFinisher ? 3.8 : 2.3;
+  // Forward micro-lunge (restrained so enemies stay engaged in melee range)
+  const lunge = isFinisher ? 2.2 : 1.7;
   p.knockVx += Math.cos(p.aimAngle) * lunge;
   p.knockVy += Math.sin(p.aimAngle) * lunge;
 
@@ -1114,14 +1116,14 @@ function triggerPrimaryAttack(rt: RealtimeState, events: RtEvent[]): void {
     life: p.swingDuration,
     maxLife: p.swingDuration,
     color: isFinisher
-      ? '#ffcf5c'
+      ? '#f0d8a8'
       : style === 'unarmed'
         ? '#f5efe2'
         : style === 'dagger'
           ? '#9be8ff'
           : '#dce8ff',
     coreColor: '#ffffff',
-    style: style === 'spear' ? 'thrust' : style === 'unarmed' ? 'slash' : isFinisher ? 'slam' : 'slash',
+    style: style === 'spear' ? 'thrust' : 'slash',
     flip: p.swingFlip,
     comboStep: step,
   });
@@ -1136,12 +1138,12 @@ function triggerPrimaryAttack(rt: RealtimeState, events: RtEvent[]): void {
     if (circleInCone(p.x, p.y, p.aimAngle, range, arcRad, e.x, e.y, e.radius)) {
       hitAny = true;
       const poison = (cp.weaponPoisonTurns ?? 0) > 0;
-      const crit = isFinisher || p.buffCounterTimer > 0;
+      const crit = p.buffCounterTimer > 0;
       damageEnemyRt(rt, e, dmg, {
         events,
         srcX: p.x,
         srcY: p.y,
-        knockback: isFinisher ? 5.8 : 3.0,
+        knockback: isFinisher ? 2.2 : 1.3,
         crit,
         guardBreaker: Boolean(def?.guardBreaker),
         poison,
@@ -1150,8 +1152,8 @@ function triggerPrimaryAttack(rt: RealtimeState, events: RtEvent[]): void {
         addHitstop(rt, 0.045);
         addShake(rt, 4.6, 0.17);
       } else if (isFinisher) {
-        addHitstop(rt, 0.028);
-        addShake(rt, 4.2, 0.16);
+        addHitstop(rt, 0.02);
+        addShake(rt, 2.6, 0.12);
       }
       if (e.isDummy) {
         advanceSkillProgress(rt.core, style === 'unarmed' ? 'unarmed_grit' : style === 'shield' ? 'shieldmanship' : 'swordsmanship', 1, events, 'dummy');
@@ -1305,7 +1307,7 @@ function triggerHeavyAttack(rt: RealtimeState, events: RtEvent[]): void {
         events,
         srcX: p.x,
         srcY: p.y,
-        knockback: 7.2,
+        knockback: 3.4,
         crit: true,
         guardBreaker: true,
         stun: style === 'shield' || style === 'unarmed' ? 1.3 : 0.45,
@@ -2496,7 +2498,14 @@ export function serializeRealtimeSnapshot(rt: RealtimeState): GameState {
     const coreMon = rt.core.monsters.find((m) => m.id === e.id);
     if (!coreMon) continue;
     coreMon.alive = e.alive;
-    coreMon.hp = Math.round(e.hp);
+    if (e.isDummy) {
+      coreMon.hp = Math.round(e.hp);
+    } else if (!e.alive || e.hp <= 0) {
+      coreMon.hp = 0;
+    } else {
+      const hpScale = e.isBoss ? RT_BOSS_HP_MULT : RT_ENEMY_HP_MULT;
+      coreMon.hp = Math.max(1, Math.min(coreMon.maxHp, Math.round(e.hp / hpScale)));
+    }
     coreMon.x = clamp(Math.floor(e.x), 0, rt.core.width - 1);
     coreMon.y = clamp(Math.floor(e.y), 0, rt.core.height - 1);
     coreMon.alerted = e.alerted;

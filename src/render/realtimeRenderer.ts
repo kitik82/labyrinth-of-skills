@@ -15,7 +15,9 @@ import {
 } from '../core/realtime/types.ts';
 import type { GameState, ItemDef, MapLight, SectorId, TileKind } from '../core/types/index.ts';
 import { assets } from './assets.ts';
+import { drawEnemyAnimatedSprite, getEnemyAnimAnchors } from './enemySprites.ts';
 import { drawHeroMapSprite } from './heroSprite.ts';
+import { TownLifeSystem } from './townLife.ts';
 
 interface AmbientParticle {
   active: boolean;
@@ -68,6 +70,21 @@ interface DustRing {
   life: number;
   maxLife: number;
   color: string;
+}
+
+interface DyingCorpse {
+  spriteKey: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facingRight: boolean;
+  sizeMult: number;
+  isBoss: boolean;
+  life: number;
+  maxLife: number;
+  spinDir: number;
+  scorched: boolean;
 }
 
 type WeaponKindClass = 'dagger' | 'sword' | 'heavy' | 'spear' | 'bow' | 'staff' | 'shield';
@@ -124,7 +141,7 @@ const TELEGRAPH_PALETTE: Record<
 };
 
 const AMBIENT_BY_SECTOR: Partial<Record<SectorId, string>> = {
-  village: 'rgb(198, 188, 174)',
+  village: 'rgb(214, 198, 176)',
   life_spring: 'rgb(108, 154, 148)',
   deep_warrens: 'rgb(88, 78, 88)',
   boss_arena: 'rgb(108, 74, 86)',
@@ -414,13 +431,22 @@ export class RealtimeRenderer {
   private tintCtx: CanvasRenderingContext2D | null;
 
   private ambient: AmbientParticle[] = [];
+  private townLife = new TownLifeSystem();
   private ripples: EventRipple[] = [];
   private sparks: LocalSpark[] = [];
   private decals: FloorDecal[] = [];
   private dustRings: DustRing[] = [];
+  private dyingCorpses: DyingCorpse[] = [];
+  private enemyStepTimers = new Map<string, number>();
   private enemyTrailHp = new Map<string, number>();
   private enemyTrailHold = new Map<string, number>();
-  private prevAliveEnemies = new Map<string, { x: number; y: number; isBoss: boolean; scorched: boolean }>();
+  private dummyWobble = new Map<string, { vel: number; angle: number }>();
+  private prevEnemyFlash = new Map<string, number>();
+  private prevPlayerFootStep = -1;
+  private prevAliveEnemies = new Map<
+    string,
+    { x: number; y: number; vx: number; vy: number; spriteKey: string; facingRight: boolean; sizeMult: number; isBoss: boolean; scorched: boolean }
+  >();
 
   private extraShakeTime = 0;
   private extraShakeIntensity = 0;
@@ -474,9 +500,15 @@ export class RealtimeRenderer {
     this.sparks.length = 0;
     this.decals.length = 0;
     this.dustRings.length = 0;
+    this.dyingCorpses.length = 0;
+    this.enemyStepTimers.clear();
     this.enemyTrailHp.clear();
     this.enemyTrailHold.clear();
+    this.dummyWobble.clear();
+    this.prevEnemyFlash.clear();
+    this.prevPlayerFootStep = -1;
     this.prevAliveEnemies.clear();
+    this.townLife.reset();
     this.extraShakeTime = 0;
     this.extraShakeIntensity = 0;
     this.recoilX = 0;
@@ -759,6 +791,29 @@ export class RealtimeRenderer {
       sp.vx *= Math.max(0, 1 - effDt * 2.5);
       sp.vy += 2.6 * effDt;
     }
+
+    for (let i = this.dyingCorpses.length - 1; i >= 0; i--) {
+      const c = this.dyingCorpses[i]!;
+      c.life -= effDt;
+      if (c.life <= 0) {
+        this.dyingCorpses.splice(i, 1);
+        continue;
+      }
+      c.x += c.vx * effDt;
+      c.y += c.vy * effDt;
+      const damp = Math.exp(-8.5 * effDt);
+      c.vx *= damp;
+      c.vy *= damp;
+    }
+
+    for (const [id, wob] of this.dummyWobble) {
+      wob.vel += -wob.angle * 160 * effDt;
+      wob.vel *= Math.exp(-6.2 * effDt);
+      wob.angle += wob.vel * effDt;
+      if (Math.abs(wob.angle) < 0.002 && Math.abs(wob.vel) < 0.01) {
+        this.dummyWobble.delete(id);
+      }
+    }
   }
 
   private updateAmbientParticles(
@@ -888,18 +943,18 @@ export class RealtimeRenderer {
     }
     this.prevPlayerDashing = isDashingNow;
 
-    const zoom = w >= 1100 ? 1.5 : w >= 700 ? 1.2 : 1.05;
+    const zoom = w >= 1100 ? 2.0 : w >= 700 ? 1.55 : 1.3;
     const pxPerTile = Math.round(RT_TILE_SIZE * zoom);
     const s = pxPerTile / RT_TILE_SIZE;
 
-    // Camera target = hero center + gentle cursor look-ahead (±1.1 tiles)
+    // Camera target = hero center + gentle cursor look-ahead (±0.85 tiles)
     const halfViewW = w / (2 * pxPerTile);
     const halfViewH = h / (2 * pxPerTile);
     let lookX = 0;
     let lookY = 0;
     if (!rt.paused && Number.isFinite(aimScreenX) && Number.isFinite(aimScreenY) && (aimScreenX !== 0 || aimScreenY !== 0)) {
-      lookX = clamp((aimScreenX - w * 0.5) / Math.max(1, w * 0.5), -1, 1) * 1.1;
-      lookY = clamp((aimScreenY - h * 0.5) / Math.max(1, h * 0.5), -1, 1) * 1.1;
+      lookX = clamp((aimScreenX - w * 0.5) / Math.max(1, w * 0.5), -1, 1) * 0.85;
+      lookY = clamp((aimScreenY - h * 0.5) / Math.max(1, h * 0.5), -1, 1) * 0.85;
     }
 
     let targetCamX = rt.player.x + lookX;
@@ -914,9 +969,14 @@ export class RealtimeRenderer {
       if (this.lastFloor !== core.floor) {
         this.decals.length = 0;
         this.dustRings.length = 0;
+        this.dyingCorpses.length = 0;
+        this.enemyStepTimers.clear();
         this.prevAliveEnemies.clear();
+    this.townLife.reset();
         this.enemyTrailHp.clear();
         this.enemyTrailHold.clear();
+        this.dummyWobble.clear();
+        this.prevEnemyFlash.clear();
       }
       this.camX = rt.player.x;
       this.camY = rt.player.y;
@@ -970,6 +1030,7 @@ export class RealtimeRenderer {
 
     if (!rt.paused) {
       this.updateAmbientParticles(core, minX, maxX, minY, maxY, dt);
+      this.townLife.update(dt, rt.elapsed, core.floor);
     }
 
     const tAnim = rt.elapsed;
@@ -993,7 +1054,7 @@ export class RealtimeRenderer {
       if (!row) continue;
       for (let x = minX; x <= maxX; x++) {
         const t = row[x];
-        if (!t || t.fog === 0) continue;
+        if (!t || (t.fog === 0 && !(core.currentSector === 'village' && t.sector === 'village'))) continue;
 
         const px = x * pxPerTile + offX;
         const py = y * pxPerTile + offY;
@@ -1506,6 +1567,13 @@ export class RealtimeRenderer {
                 ctx.globalAlpha = 0.42;
                 ctx.drawImage(pImg, px, py, pxPerTile, pxPerTile);
                 ctx.restore();
+              } else if (propKey.startsWith('bush_')) {
+                const bushSway = Math.sin(tAnim * 1.9 + x * 1.3 + y * 0.7) * 0.045;
+                ctx.save();
+                ctx.translate(px + pxPerTile * 0.5, py + pxPerTile - 2 * s);
+                ctx.transform(1, 0, bushSway, 1, 0, 0);
+                ctx.drawImage(pImg, -pxPerTile * 0.5, -pxPerTile + 2 * s, pxPerTile, pxPerTile);
+                ctx.restore();
               } else {
                 ctx.drawImage(pImg, px, py, pxPerTile, pxPerTile);
               }
@@ -1800,13 +1868,14 @@ export class RealtimeRenderer {
       if (!row) continue;
       for (let x = minX; x <= maxX; x++) {
         const t = row[x];
-        if (!t || t.fog === 0) continue;
+        if (!t || (t.fog === 0 && !(core.currentSector === 'village' && t.sector === 'village'))) continue;
         const px = x * pxPerTile + offX;
         const py = y * pxPerTile + offY;
         if (t.fog === 1 && !(core.currentSector === 'village' && t.sector === 'village')) {
           ctx.fillStyle = 'rgba(11, 12, 20, 0.60)';
           ctx.fillRect(px, py, pxPerTile, pxPerTile);
         }
+        if (core.currentSector === 'village' && t.sector === 'village') continue;
         const edge = Math.round(6 * s);
         if (core.tiles[y - 1]?.[x]?.fog === 0) {
           ctx.fillStyle = 'rgba(12, 11, 16, 0.45)';
@@ -1839,7 +1908,7 @@ export class RealtimeRenderer {
       if (!row) continue;
       for (let x = minX; x <= maxX; x++) {
         const t = row[x];
-        if (!t || t.fog === 0) continue;
+        if (!t || (t.fog === 0 && !(core.currentSector === 'village' && t.sector === 'village'))) continue;
         const px = x * pxPerTile + offX;
         const py = y * pxPerTile + offY;
         const dim = t.fog === 1 && !(core.currentSector === 'village' && t.sector === 'village');
@@ -1878,7 +1947,14 @@ export class RealtimeRenderer {
               const tImg = assets.get(`tree_${t.variant % 2}`);
               const dw = Math.round(48 * s);
               const dh = Math.round(64 * s);
-              if (tImg) ctx.drawImage(tImg, px - (dw - pxPerTile) * 0.5 + (x % 2 === 0 ? sway : 0), py + pxPerTile - dh, dw, dh);
+              if (tImg) {
+                const treeShear = Math.sin(tAnim * 1.35 + x * 0.9 + y * 0.6) * 0.032;
+                ctx.save();
+                ctx.translate(px + pxPerTile * 0.5, py + pxPerTile - 3 * s);
+                ctx.transform(1, 0, treeShear, 1, 0, 0);
+                ctx.drawImage(tImg, -dw * 0.5, -dh + 3 * s, dw, dh);
+                ctx.restore();
+              }
               ctx.restore();
             },
           });
@@ -2048,7 +2124,18 @@ export class RealtimeRenderer {
           const dh = isStele ? pxPerTile : Math.round(48 * s);
           if (img) {
             ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(img, px, py + pxPerTile - dh - breathe, pxPerTile, dh);
+            if (isStele) {
+              ctx.drawImage(img, px, py + pxPerTile - dh, pxPerTile, dh);
+            } else {
+              const npcBreath = Math.sin(tAnim * 2.2 + npc.x * 1.7 + npc.y * 0.9);
+              const npcScaleY = 1 + npcBreath * 0.022;
+              const npcScaleX = 1 - npcBreath * 0.012;
+              ctx.save();
+              ctx.translate(cx, py + pxPerTile - 2 * s);
+              ctx.scale(npcScaleX, npcScaleY);
+              ctx.drawImage(img, -pxPerTile * 0.5, -dh + 2 * s, pxPerTile, dh);
+              ctx.restore();
+            }
           }
 
           // Suppress floating nameplate and overlapping '!' while the [E] prompt targets this NPC
@@ -2088,16 +2175,114 @@ export class RealtimeRenderer {
       });
     }
 
-    // Track enemy deaths for permanent floor decals & draw live enemies
+    // Hero footstep dust puffs / water ripples synced to stride phase
+    if (!rt.paused && rt.player.walking && rt.player.dashTimer <= 0) {
+      const footStep = Math.floor(((rt.player.walkPhase % 1) + 1) % 1 * 2);
+      if (footStep !== this.prevPlayerFootStep) {
+        this.prevPlayerFootStep = footStep;
+        const ptx = Math.floor(rt.player.x);
+        const pty = Math.floor(rt.player.y);
+        const footTile = core.tiles[pty]?.[ptx];
+        const side = footStep === 0 ? -0.1 : 0.1;
+        if (footTile && (footTile.kind === 'water_shallow' || footTile.kind === 'water_deep')) {
+          this.ripples.push({
+            x: rt.player.x + side,
+            y: rt.player.y + 0.28,
+            radius: 0.08,
+            maxRadius: 0.52,
+            color: 'rgba(176, 250, 240, 0.72)',
+            life: 0.36,
+            maxLife: 0.36,
+            lineWidth: 1.5,
+          });
+        } else {
+          const dustCol =
+            footTile?.kind === 'grass' || footTile?.kind === 'moss_floor'
+              ? 'rgba(146, 168, 120, 0.55)'
+              : 'rgba(196, 182, 162, 0.52)';
+          this.sparks.push({
+            x: rt.player.x + side,
+            y: rt.player.y + 0.3,
+            vx: -rt.player.vx * 0.14 + (Math.random() - 0.5) * 0.35,
+            vy: -0.25 - Math.random() * 0.2,
+            color: dustCol,
+            size: 2.6,
+            life: 0.26,
+            maxLife: 0.26,
+          });
+        }
+      }
+    } else if (!rt.player.walking) {
+      this.prevPlayerFootStep = -1;
+    }
+
+    // Track enemy deaths for tumble collapse animations & permanent floor decals
     const liveIds = new Set<string>();
-    const currentAlive = new Map<string, { x: number; y: number; isBoss: boolean; scorched: boolean }>();
+    const currentAlive = new Map<
+      string,
+      { x: number; y: number; vx: number; vy: number; spriteKey: string; facingRight: boolean; sizeMult: number; isBoss: boolean; scorched: boolean }
+    >();
     for (const e of rt.enemies) {
       if (!e.alive) continue;
       liveIds.add(e.id);
+      const sizeMult = e.isBoss
+        ? 1.98
+        : e.defId === 'alpha_rat'
+          ? 1.28
+          : e.defId === 'armored_rat'
+            ? 1.16
+            : e.defId === 'plague_rat' || e.defId === 'mature_rat'
+              ? 1.08
+              : e.defId === 'big_rat'
+                ? 0.96
+                : 1.0;
+
+      // Detect fresh hit flash -> wobble training dummy or scatter fur/spark dust on rats
+      const prevF = this.prevEnemyFlash.get(e.id) ?? 0;
+      if (e.hitFlash > prevF + 0.03 && !rt.paused) {
+        if (e.isDummy) {
+          const hitDir = e.x >= rt.player.x ? 1 : -1;
+          const wob = this.dummyWobble.get(e.id) ?? { vel: 0, angle: 0 };
+          wob.vel = hitDir * 7.2;
+          this.dummyWobble.set(e.id, wob);
+        } else {
+          this.spawnSparkBurst(e.x, e.y - 0.1, e.isBoss ? 8 : 4, '#6e5c52', '#c83440', e.isBoss ? 2.6 : 1.9);
+        }
+      }
+      this.prevEnemyFlash.set(e.id, e.hitFlash);
+
+      // Rat / Boss scamper dust puffs & heavy boss stride shock ring
+      if (!rt.paused && !e.isDummy && Math.hypot(e.vx, e.vy) > 0.35 && core.tiles[Math.floor(e.y)]?.[Math.floor(e.x)]?.fog === 2) {
+        const nextStep = (this.enemyStepTimers.get(e.id) ?? 0) - clamp(dt, 0, 0.1);
+        if (nextStep <= 0) {
+          this.enemyStepTimers.set(e.id, e.isBoss ? 0.24 : 0.19 + Math.random() * 0.08);
+          if (e.isBoss) {
+            this.spawnDustRing(e.x, e.y + 0.42, 0.78, 'rgba(182, 166, 146, 0.48)');
+          }
+          this.sparks.push({
+            x: e.x + (Math.random() - 0.5) * 0.24,
+            y: e.y + (e.isBoss ? 0.46 : 0.28),
+            vx: -e.vx * 0.18 + (Math.random() - 0.5) * 0.4,
+            vy: -0.35 - Math.random() * 0.25,
+            color: e.defId === 'plague_rat' ? 'rgba(116, 214, 96, 0.52)' : 'rgba(176, 164, 148, 0.48)',
+            size: e.isBoss ? 3.2 : 2.1,
+            life: 0.28,
+            maxLife: 0.28,
+          });
+        } else {
+          this.enemyStepTimers.set(e.id, nextStep);
+        }
+      }
+
       if (!e.isDummy) {
         currentAlive.set(e.id, {
           x: e.x,
           y: e.y,
+          vx: e.knockVx || e.vx * 0.65,
+          vy: e.knockVy || e.vy * 0.65,
+          spriteKey: e.spriteKey,
+          facingRight: e.facingRight,
+          sizeMult,
           isBoss: e.isBoss,
           scorched: e.bombHitsTaken > 0 || e.lastDamagedByFire,
         });
@@ -2150,17 +2335,50 @@ export class RealtimeRenderer {
         draw: () => this.drawEnemy(ctx, e, offX, offY, pxPerTile, s, tAnim, senseActive),
       });
     }
-    // Stamp permanent subtle blood/scorch decals for enemies that died since last frame
+    // Stamp permanent decals & spawn dramatic tumble/collapse corpse animations on enemy death!
     for (const [id, info] of this.prevAliveEnemies) {
       if (!currentAlive.has(id)) {
         this.stampDecal(info.x, info.y, info.scorched ? 'scorch' : 'blood', info.isBoss);
         if (info.isBoss) {
           this.stampDecal(info.x + 0.45, info.y - 0.25, 'blood', false);
           this.stampDecal(info.x - 0.4, info.y + 0.3, 'blood', false);
+          this.spawnDustRing(info.x, info.y + 0.25, 2.2, 'rgba(235, 92, 74, 0.72)');
+          this.spawnSparkBurst(info.x, info.y, 20, '#ff7a56', '#7a3438', 4.0);
+        } else {
+          this.spawnDustRing(info.x, info.y + 0.2, 0.85, 'rgba(210, 194, 174, 0.56)');
+          this.spawnSparkBurst(info.x, info.y, 10, '#826e62', '#d94854', 2.4);
         }
+        const pushSpeed = Math.hypot(info.vx, info.vy);
+        const dirX = pushSpeed > 0.2 ? info.vx / pushSpeed : info.facingRight ? -1 : 1;
+        const dirY = pushSpeed > 0.2 ? info.vy / pushSpeed : -0.15;
+        this.dyingCorpses.push({
+          spriteKey: info.spriteKey,
+          x: info.x,
+          y: info.y,
+          vx: dirX * (info.isBoss ? 1.8 : 2.6),
+          vy: dirY * (info.isBoss ? 1.0 : 1.5),
+          facingRight: info.facingRight,
+          sizeMult: info.sizeMult,
+          isBoss: info.isBoss,
+          life: info.isBoss ? 0.95 : 0.44,
+          maxLife: info.isBoss ? 0.95 : 0.44,
+          spinDir: dirX >= 0 ? 1 : -1,
+          scorched: info.scorched,
+        });
+        if (this.dyingCorpses.length > 24) this.dyingCorpses.shift();
+        this.enemyStepTimers.delete(id);
+        this.prevEnemyFlash.delete(id);
       }
     }
     this.prevAliveEnemies = currentAlive;
+
+    // Render collapsing / fading corpses sorted under living units
+    for (const c of this.dyingCorpses) {
+      items.push({
+        sortY: c.y - 0.12,
+        draw: () => this.drawDyingCorpse(ctx, c, offX, offY, pxPerTile, s),
+      });
+    }
     if (this.enemyTrailHp.size > liveIds.size + 12) {
       for (const id of this.enemyTrailHp.keys()) {
         if (!liveIds.has(id)) {
@@ -2213,6 +2431,9 @@ export class RealtimeRenderer {
       });
     }
 
+    // Living Frontier Town props, stalls, wagon, critters & ambient townsfolk
+    this.townLife.collectDrawItems(core, ctx, offX, offY, pxPerTile, s, tAnim, items);
+
     // Hero
     items.push({
       sortY: rt.player.y + 0.08,
@@ -2263,6 +2484,9 @@ export class RealtimeRenderer {
     // PASS 5: Atmospheric Dark-Medieval Lighting (0.68x offscreen multiply!)
     // -------------------------------------------------------------------------
     this.renderLighting(ctx, rt, offX, offY, pxPerTile, s, w, h, tAnim, glowingWindows);
+
+    // Town drifting leaves, forge sparks, butterflies & tavern notes
+    this.townLife.renderOverlayParticles(core, ctx, offX, offY, pxPerTile, s, tAnim);
 
     // Ambient embers, fireflies, sparkles, wisps (above multiply lightmap so they sparkle!)
     for (const p of this.ambient) {
@@ -3149,32 +3373,56 @@ export class RealtimeRenderer {
     );
     ctx.fill();
 
-    // Sprite draw with facing flip, windup pullback & tremble, lunge stretch, hurt tilt & hit flash
+    // Sprite draw with CORRECT facing flip (all rat sprites face LEFT natively!),
+    // 6-frame procedural scamper/tail-whip/lunge atlas, windup tremble, lunge stretch, hurt tilt & dummy wobble
     const baseImg = assets.get(e.spriteKey);
     const flashImg = assets.get(`${e.spriteKey}_flash`);
     const dw = Math.round(pxPerTile * sizeMult);
     const dh = e.isDummy ? Math.round(48 * s) : Math.round(pxPerTile * sizeMult);
     const moving = Math.hypot(e.vx, e.vy) > 0.2;
-    const hop = moving ? Math.abs(Math.sin(e.walkPhase * Math.PI * 2)) * 2.5 * s : 0;
-    const bob = moving ? 0 : Math.sin(tAnim * 2.8 + e.homeX) * s;
     const isWindup = e.state === 'windup' && !e.isDummy;
     const isLunging = (e.state === 'attack' || e.state === 'charge') && !e.isDummy;
-    const windupCrouch = isWindup ? 2.8 * s : 0;
-    const pullbackX = isWindup ? -Math.cos(e.facingAngle) * 3.8 * s : isLunging ? Math.cos(e.facingAngle) * 3.2 * s : 0;
-    const pullbackY = isWindup ? -Math.sin(e.facingAngle) * 1.8 * s : isLunging ? Math.sin(e.facingAngle) * 1.6 * s : 0;
-    const tremble = isWindup ? Math.sin(tAnim * 58 + e.homeX * 3.1) * 1.35 * s : 0;
-    const scaleX = isWindup ? 1.09 : isLunging ? 1.18 : 1.0;
-    const scaleY = isWindup ? 0.89 : isLunging ? 0.88 : 1.0;
+    const isRecover = e.state === 'recover' && !e.isDummy;
+
+    // Pick crisp frame from 6-frame animated atlas
+    const ratFrame = isWindup || isLunging
+      ? 5
+      : moving
+        ? ([2, 3, 4, 3][Math.floor((((e.walkPhase % 1) + 1) % 1) * 4) % 4]!)
+        : Math.sin(tAnim * (isBoss ? 2.4 : 3.2) + e.homeX * 1.7 + e.homeY * 0.9) > 0.1
+          ? 1
+          : 0;
+
+    const hop = moving ? Math.abs(Math.sin(e.walkPhase * Math.PI * 2)) * (isBoss ? 3.2 : 2.2) * s : 0;
+    const breathWave = Math.sin(tAnim * (isBoss ? 2.4 : 3.3) + e.homeX * 1.3);
+    const bob = moving || e.isDummy ? 0 : breathWave * 0.45 * s;
+    const breathScaleY = moving || e.isDummy ? 1.0 : 1.0 + breathWave * (isBoss ? 0.032 : 0.025);
+    const breathScaleX = moving || e.isDummy ? 1.0 : 1.0 - breathWave * 0.015;
+    const windupCrouch = isWindup ? (isBoss ? 3.8 : 2.4) * s : 0;
+    const pullbackX = isWindup ? -Math.cos(e.facingAngle) * (isBoss ? 5.2 : 3.6) * s : isLunging ? Math.cos(e.facingAngle) * (isBoss ? 4.8 : 3.6) * s : 0;
+    const pullbackY = isWindup ? -Math.sin(e.facingAngle) * 2.1 * s : isLunging ? Math.sin(e.facingAngle) * 1.8 * s : 0;
+    const tremble = isWindup ? Math.sin(tAnim * 62 + e.homeX * 3.1) * (isBoss ? 1.8 : 1.2) * s : 0;
+    const scaleX = (isWindup ? 1.1 : isLunging ? 1.2 : isRecover ? 0.96 : 1.0) * breathScaleX;
+    const scaleY = (isWindup ? 0.86 : isLunging ? 0.86 : isRecover ? 1.04 : 1.0) * breathScaleY;
     const flashing = e.hitFlash > 0;
-    const hurtTilt = flashing ? (e.facingRight ? -0.18 : 0.18) * clamp(e.hitFlash * 5.5, 0, 1) : 0;
-    const lungeTilt = isLunging ? (e.facingRight ? 0.14 : -0.14) : isWindup ? (e.facingRight ? -0.09 : 0.09) : 0;
+    const hurtTilt = flashing ? (e.facingRight ? -0.2 : 0.2) * clamp(e.hitFlash * 5.5, 0, 1) : 0;
+    const lungeTilt = isLunging ? (e.facingRight ? 0.14 : -0.14) : isWindup ? (e.facingRight ? -0.1 : 0.1) : 0;
+    const dummyRot = e.isDummy ? (this.dummyWobble.get(e.id)?.angle ?? 0) : 0;
+    // CRITICAL: all 6 rat PNGs natively face LEFT! Flip X when facingRight = true.
+    const facingFlip = e.isDummy ? 1 : e.facingRight ? -1 : 1;
+    const anchors = e.isDummy ? null : getEnemyAnimAnchors(e.spriteKey);
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(cx + pullbackX + tremble, footY - hop - bob + windupCrouch + pullbackY);
-    ctx.rotate(hurtTilt + lungeTilt);
-    ctx.scale((e.facingRight ? 1 : -1) * scaleX, scaleY);
-    if (flashing && flashImg) {
+    ctx.rotate(hurtTilt + lungeTilt + dummyRot);
+    ctx.scale(facingFlip * scaleX, scaleY);
+    const drewAtlas = !e.isDummy && drawEnemyAnimatedSprite(ctx, e.spriteKey, ratFrame, dw, dh, flashing && !!flashImg);
+    if (drewAtlas) {
+      if (flashing && baseImg) {
+        this.drawTintedSprite(ctx, baseImg, -dw * 0.5, -dh, dw, dh, '#ff4a56', clamp(e.hitFlash * 2.5, 0, 0.36), false);
+      }
+    } else if (flashing && flashImg) {
       ctx.drawImage(flashImg, -dw * 0.5, -dh, dw, dh);
       if (baseImg) {
         this.drawTintedSprite(ctx, baseImg, -dw * 0.5, -dh, dw, dh, '#ff4a56', clamp(e.hitFlash * 2.5, 0, 0.38), false);
@@ -3190,6 +3438,119 @@ export class RealtimeRenderer {
       ctx.beginPath();
       ctx.ellipse(0, -dh * 0.45, dw * 0.36, dh * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Living sprite-locked overlays (native LEFT-facing coordinates!)
+    if (anchors && !flashing) {
+      const rx = (px: number) => (px / anchors.width - 0.5) * dw;
+      const ry = (py: number) => (py / anchors.height - 1) * dh;
+      const headOffX = ratFrame === 5 ? (isBoss ? -5 : -3) : ratFrame === 2 || ratFrame === 3 ? -2 : 0;
+      const headOffY = ratFrame === 5 ? 1 : ratFrame === 3 ? -2 : ratFrame === 1 ? -1 : 0;
+
+      // Pulsing living glowing eyes (flare bright white-hot during windup!)
+      const eyePulse = isWindup ? 1.0 : e.alerted ? 0.65 + Math.sin(tAnim * 9 + e.homeX) * 0.25 : 0.35 + Math.sin(tAnim * 3.1 + e.homeY) * 0.2;
+      const blink = !isWindup && !isLunging && Math.sin(tAnim * 1.4 + e.homeX * 3.7) > 0.965;
+      if (!blink) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalCompositeOperation = 'screen';
+        const er = (isBoss ? 3.8 : 2.1) * s * (isWindup ? 1.45 : 1.0);
+        for (const ep of anchors.eyes) {
+          const ex = rx(ep.x + headOffX);
+          const ey = ry(ep.y + headOffY);
+          const eg = ctx.createRadialGradient(ex, ey, 0, ex, ey, er * 2.1);
+          eg.addColorStop(0, isWindup ? '#fff6d8' : anchors.eyeColor);
+          eg.addColorStop(0.45, anchors.eyeGlow);
+          eg.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = eyePulse;
+          ctx.fillStyle = eg;
+          ctx.beginPath();
+          ctx.arc(ex, ey, er * 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Armored rat sweeping metallic dorsal glint
+      if (anchors.armorPlate) {
+        const sweep = (tAnim * 0.68 + e.homeX * 0.3) % 2.4;
+        if (sweep < 0.72) {
+          const ap = anchors.armorPlate;
+          const u = sweep / 0.72;
+          const gx = rx(ap.x + u * ap.w);
+          const gy = ry(ap.y + ap.h * 0.45);
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.globalCompositeOperation = 'screen';
+          ctx.strokeStyle = `rgba(215, 248, 255, ${(Math.sin(u * Math.PI) * 0.85).toFixed(2)})`;
+          ctx.lineWidth = Math.max(1.5, 2.2 * s);
+          ctx.beginPath();
+          ctx.moveTo(gx - 2.5 * s, gy + 3.2 * s);
+          ctx.lineTo(gx + 2.5 * s, gy - 3.2 * s);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Plague rat glowing pustules & animated falling venom drop from jaw
+      if (isPlagueRat && anchors.venomDrop) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalCompositeOperation = 'screen';
+        if (anchors.spines) {
+          for (let i = 0; i < anchors.spines.length; i++) {
+            const sp = anchors.spines[i]!;
+            const pp = 0.4 + 0.55 * Math.sin(tAnim * 4.2 + i * 1.4 + e.homeX);
+            ctx.fillStyle = `rgba(154, 255, 88, ${pp.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(rx(sp.x), ry(sp.y), 1.45 * s, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+        const dropP = (tAnim * 1.25 + e.homeX * 0.7) % 1;
+        const dx = rx(anchors.venomDrop.x + headOffX);
+        const dy = ry(anchors.venomDrop.y + headOffY) + dropP * 8.5 * s;
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.fillStyle = `rgba(128, 255, 86, ${(1 - dropP * 0.85).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(dx, dy, 1.15 * s, (1.35 + dropP * 0.9) * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Alpha rat & Boss pulsing crimson dorsal spines
+      if ((isAlphaRat || (isBoss && e.phase >= 2)) && anchors.spines) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < anchors.spines.length; i++) {
+          const sp = anchors.spines[i]!;
+          const pp = (isWindup ? 0.85 : 0.45) + 0.45 * Math.sin(tAnim * (isBoss ? 8 : 5.5) + i * 0.9);
+          ctx.fillStyle = `rgba(255, 62, 74, ${clamp(pp, 0, 1).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(rx(sp.x), ry(sp.y), (isBoss ? 3.2 : 1.7) * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Snout breath steam / boss jaw embers during windup or alert idle
+      if ((isBoss && (e.alerted || isWindup)) || (isAlphaRat && isWindup)) {
+        const bp = (tAnim * (isWindup ? 2.6 : 1.1) + e.homeY) % 1;
+        const sx = rx(anchors.snout.x + headOffX) - bp * (isBoss ? 10 : 5) * s;
+        const sy = ry(anchors.snout.y + headOffY) - bp * (isBoss ? 5 : 2.5) * s;
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.fillStyle = isBoss && e.phase >= 2
+          ? `rgba(255, ${bp < 0.5 ? 110 : 68}, 62, ${((1 - bp) * 0.58).toFixed(2)})`
+          : `rgba(232, 224, 214, ${((1 - bp) * 0.42).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, (isBoss ? 3.4 + bp * 3.8 : 1.8 + bp * 2.2) * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
     ctx.restore();
 
@@ -3316,6 +3677,46 @@ export class RealtimeRenderer {
     }
   }
 
+  private drawDyingCorpse(
+    ctx: CanvasRenderingContext2D,
+    c: DyingCorpse,
+    offX: number,
+    offY: number,
+    pxPerTile: number,
+    s: number
+  ): void {
+    const p = clamp(1 - c.life / Math.max(0.01, c.maxLife), 0, 1);
+    const fallT = easeOutCubic(Math.min(1, p / 0.42));
+    const fadeAlpha = p < 0.45 ? 1 : clamp(1 - (p - 0.45) / 0.55, 0, 1);
+    const cx = c.x * pxPerTile + offX;
+    const cy = c.y * pxPerTile + offY;
+    const footY = cy + (c.isBoss ? 0.56 : 0.34) * pxPerTile;
+    const dw = Math.round(pxPerTile * c.sizeMult);
+    const dh = Math.round(pxPerTile * c.sizeMult);
+    const facingFlip = c.facingRight ? -1 : 1;
+
+    ctx.save();
+    ctx.globalAlpha = fadeAlpha;
+    // Shrinking ground shadow
+    ctx.fillStyle = 'rgba(11, 10, 14, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(cx, footY - 2 * s, (c.isBoss ? 22 : 11 * c.sizeMult) * s * (1 + fallT * 0.25), (c.isBoss ? 7.5 : 4.2) * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tumble/collapse onto side with initial white-hot impact flash
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(cx, footY - Math.sin(Math.min(1, p / 0.32) * Math.PI) * (c.isBoss ? 10 : 7) * s);
+    ctx.rotate(c.spinDir * fallT * 1.42);
+    ctx.scale(facingFlip * (1 + fallT * 0.14), 1 - fallT * 0.24);
+    const showFlash = p < 0.16;
+    const drew = drawEnemyAnimatedSprite(ctx, c.spriteKey, 5, dw, dh, showFlash);
+    if (!drew) {
+      const img = assets.get(showFlash ? `${c.spriteKey}_flash` : c.spriteKey);
+      if (img) ctx.drawImage(img, -dw * 0.5, -dh, dw, dh);
+    }
+    ctx.restore();
+  }
+
   private drawArticulatedArm(
     ctx: CanvasRenderingContext2D,
     shoulderX: number,
@@ -3346,33 +3747,33 @@ export class RealtimeRenderer {
     if (layer === 'sleeve' || layer === 'both') {
       // Subtle dark outline linking shoulder -> elbow -> wrist
       ctx.strokeStyle = '#14121a';
-      ctx.lineWidth = Math.max(2.8, 5.2 * s);
+      ctx.lineWidth = Math.max(2.4, 4.2 * s);
       ctx.beginPath();
       ctx.moveTo(shoulderX, shoulderY);
       ctx.quadraticCurveTo(ex, ey, handX, handY);
       ctx.stroke();
 
-      // Cloak-tinted upper sleeve
+      // Cloak-tinted upper sleeve (true midpoint — NOT scaled canvas coord!)
       ctx.strokeStyle = cloakColor || '#4a3222';
-      ctx.lineWidth = Math.max(1.8, 3.6 * s);
+      ctx.lineWidth = Math.max(1.5, 2.6 * s);
       ctx.beginPath();
       ctx.moveTo(shoulderX, shoulderY);
-      ctx.quadraticCurveTo(ex, ey, (ex + handX) * 0.52, (ey + handY) * 0.52);
+      ctx.quadraticCurveTo(ex, ey, (ex + handX) * 0.5, (ey + handY) * 0.5);
       ctx.stroke();
 
       // Subtle top edge highlight along sleeve
       ctx.strokeStyle = 'rgba(255, 240, 214, 0.14)';
-      ctx.lineWidth = Math.max(0.9, 1.1 * s);
+      ctx.lineWidth = Math.max(0.8, 0.95 * s);
       ctx.beginPath();
-      ctx.moveTo(shoulderX, shoulderY - 0.6 * s);
-      ctx.lineTo(ex, ey - 0.5 * s);
+      ctx.moveTo(shoulderX, shoulderY - 0.5 * s);
+      ctx.lineTo(ex, ey - 0.45 * s);
       ctx.stroke();
 
       // Leather cuff/bracer on forearm
       const midX = (ex + handX) * 0.5;
       const midY = (ey + handY) * 0.5;
       ctx.strokeStyle = '#3d2b20';
-      ctx.lineWidth = Math.max(1.6, 3.0 * s);
+      ctx.lineWidth = Math.max(1.4, 2.2 * s);
       ctx.beginPath();
       ctx.moveTo(midX, midY);
       ctx.lineTo(handX, handY);
@@ -3503,7 +3904,10 @@ export class RealtimeRenderer {
     const isDashing = p.dashTimer > 0;
     const lean = clamp(p.vx * 0.022, -0.14, 0.14) + (isDashing ? Math.sign(p.dashDirX || 1) * 0.18 : 0);
     const hop = p.walking && !isDashing ? Math.abs(Math.sin(p.walkPhase * Math.PI * 2)) * 2.2 * s : 0;
-    const idleBob = p.walking ? 0 : Math.sin(tAnim * 2.6) * 0.8 * s;
+    const breathWave = Math.sin(tAnim * 2.5);
+    const idleBob = p.walking ? 0 : breathWave * 0.55 * s;
+    const idleScaleY = p.walking || isDashing ? 1 : 1 + breathWave * 0.022;
+    const idleScaleX = p.walking || isDashing ? 1 : 1 - breathWave * 0.011;
     const bodyY = footY - hop - idleBob;
     const pivotY = bodyY - 21.5 * s;
     const swinging = p.swingTimer > 0 && p.swingDuration > 0;
@@ -3517,7 +3921,7 @@ export class RealtimeRenderer {
       this.drawRotatingWeapon(ctx, rt, weaponSpec, cx, pivotY, bodyY, s, tAnim);
     }
 
-    // Draw hero sprite with velocity lean & crisp dash squash/stretch along dash velocity vector
+    // Draw hero sprite with breathing, velocity lean & crisp dash squash/stretch along dash velocity vector
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(cx, bodyY);
@@ -3530,6 +3934,7 @@ export class RealtimeRenderer {
       ctx.translate(0, dh * 0.42);
     } else {
       ctx.rotate(lean);
+      ctx.scale(idleScaleX, idleScaleY);
     }
     ctx.scale(p.facingRight ? 1 : -1, 1);
     if (p.iFrames > 0) ctx.globalAlpha = 0.88;
@@ -3671,10 +4076,12 @@ export class RealtimeRenderer {
     tAnim: number
   ): void {
     const p = rt.player;
+    const swinging = p.swingTimer > 0 && p.swingDuration > 0;
+    // Hero pixel-art sprite already has clean baked arms/hands — only draw punch fist + smear during active swings!
+    if (!swinging) return;
     const cloakColor = rt.core.player.appearance?.cloakColor ?? '#4a3222';
     const skinTone = rt.core.player.appearance?.skinTone ?? '#c99672';
-    const swinging = p.swingTimer > 0 && p.swingDuration > 0;
-    const baseAngle = swinging ? p.swingAngle : p.aimAngle;
+    const baseAngle = p.swingAngle;
     const aimLeft = Math.cos(baseAngle) < 0;
     const sideSign = aimLeft ? -1 : 1;
     const activeCombo = p.swingDuration >= 0.28 ? 2 : (p.comboStep + 2) % 3;
@@ -3690,7 +4097,7 @@ export class RealtimeRenderer {
     let backHandX = cx - sideSign * 5.8 * s + Math.cos(baseAngle) * 1.8 * s;
     let backHandY = pivotY + 1.0 * s - sway;
 
-    if (swinging) {
+    {
       const t = clamp(1 - p.swingTimer / p.swingDuration, 0, 1);
       const env = evalThreePhaseSwing(t);
       const punchExt =
@@ -3759,8 +4166,11 @@ export class RealtimeRenderer {
       }
     }
 
-    this.drawArticulatedArm(ctx, backShoulderX, backShoulderY, backHandX, backHandY, cloakColor, skinTone, s, -sideSign, 'both');
-    this.drawArticulatedArm(ctx, leadShoulderX, leadShoulderY, leadHandX, leadHandY, cloakColor, skinTone, s, sideSign, 'both');
+    if (activeCombo === 0) {
+      this.drawArticulatedArm(ctx, backShoulderX, backShoulderY, backHandX, backHandY, cloakColor, skinTone, s, -sideSign, 'both');
+    } else {
+      this.drawArticulatedArm(ctx, leadShoulderX, leadShoulderY, leadHandX, leadHandY, cloakColor, skinTone, s, sideSign, 'both');
+    }
   }
 
   private drawRotatingWeapon(
@@ -3920,16 +4330,16 @@ export class RealtimeRenderer {
         // Sword / Greatsword / Cleaver true 3-phase multi-hit combo!
         const reachBonus = isGreatswordHeavy ? 2.2 : 0;
         if (activeCombo === 2) {
-          // Wide 250° (~4.36 rad) overhead finisher cleave!
-          const startA = -2.18 * dir;
-          const endA = 2.18 * dir;
+          // Slightly wider controlled follow-up sweep (matches toned-down hitbox!)
+          const startA = -1.58 * dir;
+          const endA = 1.48 * dir;
           angleOffset =
             env.phase === 'windup'
               ? startA * env.u
               : env.phase === 'strike'
                 ? startA + (endA - startA) * env.u
-                : endA * (1 - env.u * 0.85);
-          orbitDist += (Math.sin(t * Math.PI) * (6.8 + reachBonus)) * s;
+                : endA * (1 - env.u * 0.9);
+          orbitDist += (Math.sin(t * Math.PI) * (3.6 + reachBonus)) * s;
         } else if (activeCombo === 1) {
           // Snappy backhand reverse sweep
           const startA = 1.42 * dir;
@@ -4160,23 +4570,23 @@ export class RealtimeRenderer {
     ctx.globalAlpha = alpha;
 
     if (arc.style === 'slash') {
-      const half = (arc.comboStep === 2 ? Math.max(arc.arcRad, 4.36) : arc.arcRad) * 0.5;
+      const half = arc.arcRad * 0.5;
       const dir = arc.flip ? -1 : 1;
       const start = -half * dir;
       const end = half * dir;
-      const outerR = rad * (0.94 + t * 0.14);
-      const thickness = (13 - t * 7.0) * s * (arc.comboStep === 2 ? 1.38 : 1.0);
-      const steps = arc.comboStep === 2 ? 22 : 16;
+      const outerR = rad * (0.94 + t * 0.12);
+      const thickness = (12.5 - t * 6.8) * s * (arc.comboStep === 2 ? 1.12 : 1.0);
+      const steps = arc.comboStep === 2 ? 18 : 16;
 
-      // Soft outer glow crescent for combo 2 finisher / heavy cleave
+      // Subtle warm glint crescent on combo 3 follow-up slash
       if (arc.comboStep === 2) {
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
-        ctx.strokeStyle = 'rgba(255, 168, 56, 0.42)';
-        ctx.lineWidth = Math.max(5, thickness * 1.15);
+        ctx.strokeStyle = 'rgba(240, 212, 148, 0.24)';
+        ctx.lineWidth = Math.max(3, thickness * 0.82);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, outerR * 0.94, Math.min(start, end), Math.max(start, end));
+        ctx.arc(0, 0, outerR * 0.95, Math.min(start, end), Math.max(start, end));
         ctx.stroke();
         ctx.restore();
       }
@@ -4272,22 +4682,46 @@ export class RealtimeRenderer {
       ctx.arc(0, 0, rNow * 0.86, 0, Math.PI * 2);
       ctx.stroke();
     } else if (arc.style === 'bite') {
-      // Snapping twin fang arcs
-      const spread = (8 - t * 5) * s;
+      // Snapping twin fang jaws + crisp inner teeth flash!
+      const snapEase = easeOutExpo(Math.min(1, t * 2.2));
+      const spread = (11.5 - snapEase * 8.2) * s;
+      const jawR = rad * 0.44;
+      const jawX = rad * 0.44;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
       ctx.strokeStyle = arc.color;
-      ctx.lineWidth = Math.max(2, (4.2 - t * 2.5) * s);
+      ctx.lineWidth = Math.max(2.5, (5.2 - t * 3.0) * s);
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(rad * 0.45, -spread, rad * 0.42, 0.25, 2.0);
+      ctx.arc(jawX, -spread, jawR, 0.22, 2.08);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(rad * 0.45, spread, rad * 0.42, -2.0, -0.25);
+      ctx.arc(jawX, spread, jawR, -2.08, -0.22);
       ctx.stroke();
-      ctx.strokeStyle = arc.coreColor;
-      ctx.lineWidth = Math.max(1.2, 1.8 * s);
-      ctx.beginPath();
-      ctx.arc(rad * 0.45, -spread, rad * 0.36, 0.4, 1.8);
-      ctx.stroke();
+      ctx.restore();
+
+      // Razor white fang tips closing inward
+      ctx.fillStyle = arc.coreColor;
+      for (const fi of [-0.65, 0, 0.65]) {
+        const fx = jawX + Math.sin(fi) * jawR * 0.86;
+        const fangLen = (fi === 0 ? 5.2 : 3.6) * s * (1 - t * 0.5);
+        // Upper fang
+        const uy = -spread + Math.cos(fi) * jawR * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(fx - 1.4 * s, uy);
+        ctx.lineTo(fx, uy + fangLen);
+        ctx.lineTo(fx + 1.4 * s, uy);
+        ctx.closePath();
+        ctx.fill();
+        // Lower fang
+        const ly = spread - Math.cos(fi) * jawR * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(fx - 1.4 * s, ly);
+        ctx.lineTo(fx, ly - fangLen);
+        ctx.lineTo(fx + 1.4 * s, ly);
+        ctx.closePath();
+        ctx.fill();
+      }
     } else {
       // Golden parry starburst!
       const burstR = rad * (0.55 + easeOutCubic(t) * 0.85);
@@ -4487,7 +4921,8 @@ export class RealtimeRenderer {
 
       // Map lights
       for (const l of core.lights) {
-        if (core.tiles[l.y]?.[l.x]?.fog !== 2) continue;
+        const lt = core.tiles[l.y]?.[l.x];
+        if (!lt || (lt.fog !== 2 && !(core.currentSector === 'village' && lt.sector === 'village'))) continue;
         const flick = this.lightFlicker(l, tAnim);
         const rad = l.radius * 0.95 * flick;
         const wx = l.x + 0.5;
@@ -4560,7 +4995,8 @@ export class RealtimeRenderer {
     };
 
     for (const l of core.lights) {
-      if (core.tiles[l.y]?.[l.x]?.fog !== 2) continue;
+      const lt = core.tiles[l.y]?.[l.x];
+      if (!lt || (lt.fog !== 2 && !(core.currentSector === 'village' && lt.sector === 'village'))) continue;
       const f = this.lightFlicker(l, tAnim);
       const wx = l.x + 0.5;
       const wy = l.y + (l.color === 'village' ? -0.1 : 0.2);
@@ -4662,7 +5098,8 @@ export class RealtimeRenderer {
   ): void {
     const cx = prompt.x * pxPerTile + offX;
     const bob = Math.sin(tAnim * 4.5) * 2.2 * s;
-    const anchorY = prompt.y * pxPerTile + offY - Math.round(28 * s) + bob;
+    const headLift = prompt.kind === 'npc' ? 42 * s : 32 * s;
+    const anchorY = prompt.y * pxPerTile + offY - Math.round(headLift) + bob;
     const hasProgress = prompt.progress !== undefined && prompt.progress > 0;
 
     ctx.save();

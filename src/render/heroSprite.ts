@@ -481,7 +481,7 @@ function drawPreviewArm(
     ctx.lineWidth = Math.max(1.4, 2.8 * s);
     ctx.beginPath();
     ctx.moveTo(sx, sy);
-    ctx.quadraticCurveTo(ex, ey, (ex + hx) * 0.55, (ey + hy) * 0.55);
+    ctx.quadraticCurveTo(ex, ey, (ex + hx) * 0.5, (ey + hy) * 0.5);
     ctx.stroke();
 
     // Leather bracer/cuff near wrist

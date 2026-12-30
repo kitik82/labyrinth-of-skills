@@ -476,4 +476,47 @@ describe('Real-Time Action Core (Floor 1 — Ravenswatch style)', () => {
     rtApplyCoreCommand(rt, { type: 'DIALOGUE_CHOICE', choiceId: 'learn_iyrak' });
     expect(isSkillUnlocked(rt.core.player, 'iyrak_weapons_technique')).toBe(true);
   });
+
+  it('scales Floor 1 real-time enemies 3x, round-trips scaled HP cleanly, and restrains combo 3 slash', () => {
+    const rt = createRealtimeGame('true', 510);
+    const rat = rt.enemies.find((e) => e.defId === 'big_rat')!;
+    const boss = rt.enemies.find((e) => e.isBoss)!;
+    const dummy = rt.enemies.find((e) => e.isDummy)!;
+
+    expect(rat.maxHp).toBeGreaterThanOrEqual(66);
+    expect(rat.attack).toBeGreaterThanOrEqual(21);
+    expect(boss.maxHp).toBeGreaterThanOrEqual(444);
+    expect(boss.attack).toBeGreaterThanOrEqual(63);
+    expect(dummy.maxHp).toBe(999);
+    expect(dummy.attack).toBe(0);
+
+    // Snapshot round-trip preserves 3x HP without inflating or shrinking
+    rat.hp = Math.floor(rat.maxHp * 0.5);
+    const hpBefore = rat.hp;
+    const snap = serializeRealtimeSnapshot(rt);
+    const restored = restoreRealtimeFromCore(snap);
+    const ratRestored = restored.enemies.find((e) => e.id === rat.id)!;
+    expect(ratRestored.maxHp).toBe(rat.maxHp);
+    expect(Math.abs(ratRestored.hp - hpBefore)).toBeLessThanOrEqual(3);
+
+    // Combo 3 is a modest slash follow-up (no auto-crit nuke / slam arc)
+    rt.core.player.equipment.mainHand = { uid: 'sw_c', itemId: 'rusty_sword', count: 1 };
+    rt.player.comboStep = 2;
+    rt.player.attackCooldown = 0;
+    rt.player.swingTimer = 0;
+    rt.player.x = dummy.x - 1.2;
+    rt.player.y = dummy.y;
+    rt.core.player.stamina = 60;
+    const inp = createEmptyInput();
+    inp.attackPressed = true;
+    inp.aimWorldX = dummy.x;
+    inp.aimWorldY = dummy.y;
+    const evs = stepRealtime(rt, inp, 1 / 60);
+    const hit = evs.find((ev) => ev.type === 'DAMAGE' && ev.entityId === dummy.id);
+    const arc = rt.slashArcs[rt.slashArcs.length - 1]!;
+    expect(arc.style).toBe('slash');
+    expect(arc.arcRad).toBeLessThanOrEqual(2.0);
+    expect(hit?.crit).toBe(false);
+    expect(hit?.amount ?? 99).toBeLessThanOrEqual(8);
+  });
 });
