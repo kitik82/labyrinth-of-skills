@@ -4,7 +4,7 @@ import { ITEMS } from '../content/items.ts';
 import { BLACKSMITH_RECIPES } from '../content/recipes.ts';
 import { SKILLS, TITLES } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
-import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL, getActiveWeapon } from '../core/combat/stats.ts';
+import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL, getActiveWeapon, getPlayerMagicResistPct } from '../core/combat/stats.ts';
 import { computeItemSellPrice } from '../core/combat/inventory.ts';
 import { getDialogueNodeFiltered, TEMP_REWIND_ON_DEATH } from '../core/engine/engine.ts';
 import {
@@ -157,7 +157,7 @@ function renderEquipDelta(player: GameState['player'], itemId: string, large = f
   if (!def?.slot) return null;
   const curInst = player.equipment[def.slot];
   const curDef = curInst ? ITEMS[curInst.itemId] : null;
-  const diffs: Array<{ label: string; val: number }> = [
+  const diffs: Array<{ label: string; val: number; suffix?: string }> = [
     { label: 'АТК', val: def.attackBonus - (curDef?.attackBonus ?? 0) },
     { label: 'ЗАЩ', val: def.defenseBonus - (curDef?.defenseBonus ?? 0) },
     { label: 'HP', val: def.hpBonus - (curDef?.hpBonus ?? 0) },
@@ -165,6 +165,7 @@ function renderEquipDelta(player: GameState['player'], itemId: string, large = f
     { label: 'ПРБ', val: (def.armorPierce ?? 0) - (curDef?.armorPierce ?? 0) },
     { label: '2Р', val: (def.twoHandedBonusAtk ?? 0) - (curDef?.twoHandedBonusAtk ?? 0) },
     { label: 'ДАЛ', val: (def.range ?? 1) - (curDef?.range ?? 1) },
+    { label: 'СОПР. МАГ', val: (def.magicResistPct ?? 0) - (curDef?.magicResistPct ?? 0), suffix: '%' },
   ].filter((x) => x.val !== 0);
   if (diffs.length === 0) return null;
   return (
@@ -180,7 +181,7 @@ function renderEquipDelta(player: GameState['player'], itemId: string, large = f
             padding: large ? '2px 6px' : '1px 4px',
           }}
         >
-          {x.label} {x.val > 0 ? `+${x.val}` : x.val}
+          {x.label} {x.val > 0 ? `+${x.val}` : x.val}{x.suffix ?? ''}
         </span>
       ))}
     </div>
@@ -1093,6 +1094,7 @@ export function StatusModal({ game }: { game: GameState }) {
             <div>Ловкость (ЛОВ): <span style={{ color: '#88c474', fontWeight: 700 }}>{d.agility}</span></div>
             <div>Атака: +{d.attackPower} • Защита: +{d.defense}</div>
             <div>Точность: {d.accuracy}% • Уклонение: {d.evasion}% • Обзор: {d.fovRadius}</div>
+            <div>Сопр. магии: <span style={{ color: '#84f0e6', fontWeight: 700 }}>{getPlayerMagicResistPct(p)}%</span></div>
           </div>
 
           <div style={{ background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2, padding: 12 }}>
@@ -1428,7 +1430,9 @@ export function DialogueModal({ game }: { game: GameState }) {
             ? `${assetsBase}assets/tiles/altar_lakiratas.png`
             : data.npc.id === 'balthazar_altar'
               ? `${assetsBase}assets/tiles/altar_balthazar.png`
-              : `${assetsBase}assets/portraits/portrait_broken_man.png`;
+              : data.npc.id === 'balthazar_herald'
+                ? `${assetsBase}assets/portraits/portrait_balthazar_herald.png`
+                : `${assetsBase}assets/portraits/portrait_broken_man.png`;
 
   return (
     <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_DIALOGUE' })}>

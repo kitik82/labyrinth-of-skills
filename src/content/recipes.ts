@@ -100,4 +100,37 @@ export const BLACKSMITH_RECIPES: CraftRecipe[] = [
     goldCost: 110,
     ingredients: [{ itemId: 'orc_trophy_hide', count: 1 }],
   },
+  {
+    id: 'orc_iron_gauntlets',
+    name: 'Кованые рукавицы Твердыни',
+    description: 'Тяжёлые латные рукавицы из кровавой руды вождя и плотных шкур орков.',
+    outputItemId: 'orc_iron_gauntlets',
+    outputCount: 1,
+    goldCost: 420,
+    ingredients: [
+      { itemId: 'warlord_blood_iron', count: 2 },
+      { itemId: 'orc_trophy_hide', count: 2 },
+    ],
+  },
+  {
+    id: 'phalanx_war_shield',
+    name: 'Щит фаланги',
+    description: 'Осадный щит из кровавой руды и пепельно-железных слитков, сдерживающий сталь и чары.',
+    outputItemId: 'phalanx_war_shield',
+    outputCount: 1,
+    goldCost: 480,
+    ingredients: [
+      { itemId: 'warlord_blood_iron', count: 3 },
+      { itemId: 'ash_iron_ingot', count: 2 },
+    ],
+  },
+  {
+    id: 'plague_ward_tonic_batch',
+    name: 'Настой очищения (×2)',
+    description: 'Две склянки горького настоя против чумной порчи, кровавых проклятий и тяжести разума.',
+    outputItemId: 'plague_ward_tonic',
+    outputCount: 2,
+    goldCost: 140,
+    ingredients: [{ itemId: 'warlord_blood_iron', count: 1 }],
+  },
 ];

@@ -166,8 +166,8 @@ export function computeDerivedStats(player: PlayerState, options?: { inDarkness?
   defense += (player.armorFortifyBonus ?? 0) + getTitleDefBonus(player);
 
   // Level HP base: 100 at lvl 1, +10 per lvl
-  const maxHp = 100 + (player.level - 1) * 10 + bonusHp + getTitleHpBonus(player);
-  const maxMp = 10 + (player.level - 1) * 2 + Math.max(0, intl - 10) + bonusMp;
+  const maxHp = 100 + (player.level - 1) * 10 + bonusHp + getTitleHpBonus(player) + (player.bonusMaxHp ?? 0);
+  const maxMp = 10 + (player.level - 1) * 2 + Math.max(0, intl - 10) + bonusMp + (player.bonusMaxMp ?? 0);
   const maxStamina = 60 + str * 2 + agi;
 
   // Attack power & Iyrak Weapons Technique aggregator
@@ -295,6 +295,7 @@ export function computeDerivedStats(player: PlayerState, options?: { inDarkness?
     }
     if (player.mentalFatigue >= 60) accuracy -= 10;
     if (hasStatus(player.statuses, 'fear')) accuracy -= 12;
+    if (hasStatus(player.statuses, 'blood_curse')) accuracy -= 10;
     if (hasStatus(player.statuses, 'confusion')) accuracy -= isSkillUnlocked(player, 'mental_resistance') ? 6 : 18;
     if (hasStatus(player.statuses, 'ash_choke') && !hasStatus(player.statuses, 'breathless')) accuracy -= 15;
     if (options?.inDarkness && !isSkillUnlocked(player, 'dark_adaptation')) accuracy -= 10;
@@ -421,5 +422,25 @@ export function getPlayerSectorLabel(state: GameState): string {
       return 'Пепельная арена Воителя';
     case 'floor5_stairs':
       return 'Лестница на 5-й этаж';
+    case 'f5_entry_camp':
+      return 'Осадный привал';
+    case 'f5_outer_palisade':
+      return 'Внешний частокол';
+    case 'f5_drum_courtyard':
+      return 'Двор Барабанов';
+    case 'f5_blood_sanctum':
+      return 'Капище крови';
+    case 'f5_mid_camp':
+      return 'Затишье у башни';
+    case 'f5_war_bastion':
+      return 'Внутренний бастион';
+    case 'f5_secret_chapel':
+      return 'Часовня Первого Клятвоприносца';
+    case 'f5_plateau_gate':
+      return 'Врата Кровавого Плато';
+    case 'f5_blood_plateau':
+      return 'Кровавое Плато Вождя';
+    case 'floor6_stairs':
+      return 'Лестница на 6-й этаж';
   }
 }

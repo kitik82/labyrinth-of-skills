@@ -186,6 +186,12 @@ function getFloor2BaseTileKey(sector: GameState['currentSector'], variant: numbe
   if (sector.startsWith('f4_') || sector === 'floor5_stairs') {
     return `ash_floor_${variant % 4}`;
   }
+  if (sector === 'f5_blood_plateau' || sector === 'f5_blood_sanctum' || sector === 'f5_secret_chapel') {
+    return `obsidian_floor_${variant % 2}`;
+  }
+  if (sector.startsWith('f5_') || sector === 'floor6_stairs') {
+    return `basalt_floor_${variant % 4}`;
+  }
   return null;
 }
 
@@ -895,7 +901,7 @@ export class GameRenderer {
         if (isDungeonWall(t.kind)) {
           const southOpen = !south || !isDungeonWall(south.kind);
           if (southOpen) {
-            const hideSecretWall = (state.floor === 3 || state.floor === 4) && t.kind === 'secret_wall' && !t.inspected;
+            const hideSecretWall = (state.floor === 3 || state.floor === 4 || state.floor === 5) && t.kind === 'secret_wall' && !t.inspected;
             const key =
               t.kind === 'wall' || hideSecretWall
                 ? `wall_face_${t.variant % 4}`
@@ -1000,6 +1006,12 @@ export class GameRenderer {
           propKey = 'choking_ash';
         } else if (t.kind === 'ember_bed') {
           key = 'ember_bed';
+        } else if (t.kind === 'smoke_cloud') {
+          key = `basalt_floor_${t.variant % 4}`;
+          propKey = 'smoke_cloud';
+        } else if (t.kind === 'plague_pool') {
+          key = `obsidian_floor_${t.variant % 2}`;
+          propKey = 'plague_pool';
         } else if (t.kind === 'arcane_rune_floor') {
           key =
             t.sector === 'f2_boss_sanctum' || t.sector === 'lakiratas_altar' || t.sector === 'f2_secret_vault'
@@ -1223,12 +1235,15 @@ export class GameRenderer {
           ctx.fillStyle = `rgba(206, 198, 188, ${(sPulse * 0.85).toFixed(3)})`;
           ctx.fillRect(ashX, py + 8 * this.scale, 7 * this.scale, 2 * this.scale);
           ctx.fillRect(px + step - (ashX - px) * 0.7 - 5 * this.scale, py + 20 * this.scale, 6 * this.scale, 2 * this.scale);
-        } else if (t.kind === 'war_banner' || t.kind === 'dread_totem') {
-          const isBanner = t.kind === 'war_banner';
+        } else if (t.kind === 'war_banner' || t.kind === 'dread_totem' || t.kind === 'war_drum' || t.kind === 'blood_brazier') {
+          const isBanner = t.kind === 'war_banner' || t.kind === 'blood_brazier';
+          const isDrum = t.kind === 'war_drum';
           const pAlpha = 0.28 + Math.sin(this.animTime * 4.2 + x + y) * 0.14;
-          ctx.strokeStyle = isBanner
-            ? `rgba(218, 56, 72, ${pAlpha.toFixed(2)})`
-            : `rgba(164, 118, 232, ${pAlpha.toFixed(2)})`;
+          ctx.strokeStyle = isDrum
+            ? `rgba(245, 184, 83, ${pAlpha.toFixed(2)})`
+            : isBanner
+              ? `rgba(218, 56, 72, ${pAlpha.toFixed(2)})`
+              : `rgba(164, 118, 232, ${pAlpha.toFixed(2)})`;
           ctx.lineWidth = Math.max(1.5, this.scale * 0.7);
           ctx.beginPath();
           ctx.ellipse(px + step * 0.5, py + step * 0.86, step * 0.42, step * 0.18, 0, 0, Math.PI * 2);
@@ -1239,9 +1254,17 @@ export class GameRenderer {
             const by = py - 5 * this.scale;
             ctx.fillStyle = '#14121a';
             ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
-            ctx.fillStyle = isBanner ? '#eb3b49' : '#9c6de0';
+            ctx.fillStyle = isDrum ? '#f5b853' : isBanner ? '#eb3b49' : '#9c6de0';
             ctx.fillRect(bx, by, bw * Math.max(0, t.hp / 30), 3);
           }
+        } else if (t.kind === 'plague_pool') {
+          const pPulse = 0.16 + Math.sin(this.animTime * 2.8 + x * 0.9 + y * 1.1) * 0.08;
+          ctx.fillStyle = `rgba(132, 168, 58, ${pPulse.toFixed(3)})`;
+          ctx.fillRect(px + 2 * this.scale, py + 2 * this.scale, step - 4 * this.scale, step - 4 * this.scale);
+        } else if (t.kind === 'smoke_cloud') {
+          const smPulse = 0.34 + Math.sin(this.animTime * 1.7 + x * 0.6 + y * 0.8) * 0.08;
+          ctx.fillStyle = `rgba(88, 92, 102, ${smPulse.toFixed(3)})`;
+          ctx.fillRect(px, py, step, step);
         }
 
         // Oil slick overlay
@@ -1493,6 +1516,92 @@ export class GameRenderer {
         ctx.moveTo(tcx, tcy + cr - 2 * this.scale);
         ctx.lineTo(tcx, tcy + cr + 3 * this.scale);
         ctx.stroke();
+        ctx.restore();
+      } else if (tg.kind === 'siege_leap') {
+        const isEchoLeap = mon.role === 'orc_echo_bearer';
+        ctx.save();
+        if (isEchoLeap) {
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const hx = (tg.targetX + dx) * step + offX;
+              const hy = (tg.targetY + dy) * step + offY;
+              ctx.fillStyle = `rgba(235, 92, 36, ${(pulse * (dx === 0 && dy === 0 ? 0.54 : 0.34)).toFixed(2)})`;
+              ctx.fillRect(hx + 2, hy + 2, step - 4, step - 4);
+              ctx.strokeStyle = dx === 0 && dy === 0 ? '#ffd066' : `rgba(255, 138, 72, ${(0.65 + pulse * 0.3).toFixed(2)})`;
+              ctx.lineWidth = dx === 0 && dy === 0 ? 3 : 1.5;
+              ctx.strokeRect(hx + 2, hy + 2, step - 4, step - 4);
+            }
+          }
+        } else {
+          const hx = tg.targetX * step + offX;
+          const hy = tg.targetY * step + offY;
+          ctx.fillStyle = `rgba(235, 92, 36, ${(pulse * 0.52).toFixed(2)})`;
+          ctx.fillRect(hx + 2, hy + 2, step - 4, step - 4);
+          ctx.strokeStyle = '#ffd066';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(hx + 2, hy + 2, step - 4, step - 4);
+        }
+        ctx.strokeStyle = `rgba(255, 200, 92, ${0.7 + pulse * 0.25})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(tcx, tcy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else if (tg.kind === 'javelin_throw' || tg.kind === 'axe_throw' || tg.kind === 'blood_hex' || tg.kind === 'blood_pact_bolt') {
+        const isMagic = tg.kind === 'blood_hex' || tg.kind === 'blood_pact_bolt';
+        ctx.save();
+        ctx.strokeStyle = isMagic ? `rgba(218, 68, 128, ${0.75 + pulse * 0.25})` : `rgba(255, 148, 72, ${0.75 + pulse * 0.25})`;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(tcx, tcy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = isMagic ? '#ff8ec8' : '#ffd080';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(tcx, tcy, step * 0.32, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (tg.kind === 'war_curse') {
+        const ringT = (this.animTime * 1.4) % 1;
+        ctx.save();
+        ctx.strokeStyle = `rgba(198, 72, 138, ${(1 - ringT) * 0.9})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(tcx, tcy, step * (0.3 + ringT * 0.9), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (tg.kind === 'echo_cleave') {
+        ctx.save();
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const gx = mon.x + dx;
+            const gy = mon.y + dy;
+            if (gx === mon.x && gy === mon.y) continue;
+            if (Math.max(Math.abs(dx), Math.abs(dy)) <= 2 && Math.abs(gx - tg.targetX) + Math.abs(gy - tg.targetY) <= 1) {
+              const hx = gx * step + offX;
+              const hy = gy * step + offY;
+              ctx.fillStyle = `rgba(240, 198, 92, ${(pulse * 0.36).toFixed(2)})`;
+              ctx.fillRect(hx + 2, hy + 2, step - 4, step - 4);
+              ctx.strokeStyle = `rgba(255, 224, 138, ${(0.6 + pulse * 0.3).toFixed(2)})`;
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(hx + 2, hy + 2, step - 4, step - 4);
+            }
+          }
+        }
+        ctx.restore();
+      } else if (tg.kind === 'shield_bash') {
+        ctx.save();
+        ctx.fillStyle = `rgba(168, 200, 230, ${pulse * 0.42})`;
+        ctx.fillRect(tx + 2, ty + 2, step - 4, step - 4);
+        ctx.strokeStyle = '#cfe4f5';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(tx + 2, ty + 2, step - 4, step - 4);
         ctx.restore();
       } else if (tg.kind === 'orc_wide_cleave' || tg.kind === 'orc_berserk_rend') {
         const isBerserk = tg.kind === 'orc_berserk_rend';
@@ -1896,6 +2005,17 @@ export class GameRenderer {
             ctx.ellipse(px + step * 0.5, py + step * 0.86, step * 0.45, step * 0.2, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
+          } else if (mon.statuses.some((s) => s.id === 'shield_brace' && s.turns > 0)) {
+            const pPulse = 0.55 + Math.sin(this.animTime * 4 + mon.x) * 0.2;
+            ctx.save();
+            ctx.strokeStyle = `rgba(130, 198, 232, ${pPulse.toFixed(2)})`;
+            ctx.lineWidth = Math.max(1.5, this.scale * 0.9);
+            ctx.setLineDash([4, 2]);
+            ctx.beginPath();
+            ctx.ellipse(px + step * 0.5, py + step * 0.86, step * 0.42, step * 0.18, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
           }
 
           if (!mon.isDummy && !isAmbushShimmer && (mon.hp < mon.maxHp || mon.alerted || mon.isBoss)) {
@@ -2062,7 +2182,13 @@ export class GameRenderer {
             ? 'proj_arrow_poison'
             : pr.kind === 'arrow_paralysis'
               ? 'proj_arrow_para'
-              : 'proj_arrow_reg';
+              : pr.kind === 'javelin'
+                ? 'proj_javelin'
+                : pr.kind === 'throwing_axe'
+                  ? 'proj_throwing_axe'
+                  : pr.kind === 'blood_bolt'
+                    ? 'proj_blood_bolt'
+                    : 'proj_arrow_reg';
       const pImg = assets.get(pKey);
       if (pImg) {
         ctx.drawImage(pImg, pr.x * step + offX + 6 * this.scale, pr.y * step + offY + 6 * this.scale, 20 * this.scale, 20 * this.scale);
@@ -2163,6 +2289,13 @@ export class GameRenderer {
       else if (state.currentSector === 'f4_warlord_gate') ambient = 'rgb(118, 86, 78)';
       else if (state.currentSector === 'f4_boss_arena') ambient = 'rgb(126, 72, 68)';
       else if (state.currentSector === 'floor5_stairs') ambient = 'rgb(108, 98, 96)';
+      else if (state.currentSector === 'f5_entry_camp' || state.currentSector === 'f5_mid_camp') ambient = 'rgb(128, 108, 92)';
+      else if (state.currentSector === 'f5_outer_palisade' || state.currentSector === 'f5_drum_courtyard') ambient = 'rgb(108, 94, 88)';
+      else if (state.currentSector === 'f5_blood_sanctum' || state.currentSector === 'f5_plateau_gate') ambient = 'rgb(112, 76, 80)';
+      else if (state.currentSector === 'f5_war_bastion') ambient = 'rgb(96, 88, 96)';
+      else if (state.currentSector === 'f5_secret_chapel') ambient = 'rgb(128, 114, 92)';
+      else if (state.currentSector === 'f5_blood_plateau') ambient = 'rgb(122, 68, 72)';
+      else if (state.currentSector === 'floor6_stairs') ambient = 'rgb(124, 114, 104)';
 
       lctx.globalCompositeOperation = 'source-over';
       lctx.fillStyle = ambient;
@@ -2231,6 +2364,8 @@ export class GameRenderer {
           drawPool(cx, cy, rad, 'rgba(255, 118, 42, 0.92)', 'rgba(168, 52, 22, 0.42)');
         } else if (l.color === 'balthazar') {
           drawPool(cx, cy, rad, 'rgba(255, 204, 88, 0.95)', 'rgba(196, 78, 42, 0.46)');
+        } else if (l.color === 'blood_gold') {
+          drawPool(cx, cy, rad, 'rgba(245, 168, 72, 0.92)', 'rgba(176, 38, 48, 0.46)');
         } else {
           drawPool(cx, cy, rad, 'rgba(235, 162, 74, 0.92)', 'rgba(118, 68, 28, 0.46)');
         }
@@ -2292,6 +2427,7 @@ export class GameRenderer {
       else if (l.color === 'banner') drawHalo(cx, cy, 1.9 * step, 'rgba(220, 68, 76, 0.14)');
       else if (l.color === 'ember') drawHalo(cx, cy, 2.3 * step, 'rgba(255, 124, 48, 0.18)');
       else if (l.color === 'balthazar') drawHalo(cx, cy, 2.9 * step, 'rgba(255, 204, 92, 0.22)');
+      else if (l.color === 'blood_gold') drawHalo(cx, cy, 2.8 * step, 'rgba(235, 92, 72, 0.2)');
     }
     for (const win of glowingWindows) {
       drawHalo(win.px, win.py, 1.15 * step, 'rgba(245, 190, 92, 0.12)');
@@ -3001,9 +3137,11 @@ export class GameRenderer {
     const offDef = offItem ? ITEMS[offItem] : null;
     if (offItem && offDef?.category === 'shield') {
       const shKey =
-        offItem === 'heavy_tower_shield' || offItem === 'mine_shield'
-          ? 'weapon_shield_tower'
-          : 'weapon_shield_wood';
+        offItem === 'phalanx_war_shield'
+          ? 'weapon_phalanx_shield'
+          : offItem === 'heavy_tower_shield' || offItem === 'mine_shield'
+            ? 'weapon_shield_tower'
+            : 'weapon_shield_wood';
       const sh = assets.get(shKey) ?? assets.get('weapon_shield');
       if (sh) {
         let recoil = 0;

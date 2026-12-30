@@ -472,6 +472,7 @@ function runFloor4EncounterSim(
     enterFloor(s, 4, []);
     const isApex = profile === 'boss_true_apex' && difficulty === 'true';
     s.player.level = difficulty === 'true' ? (isApex ? 10 : 9) : 9;
+    s.player.expToNext = Math.round(80 * Math.pow(1.4, s.player.level - 1));
     s.player.baseStrength = difficulty === 'true' ? (isApex ? 25 : 22) : 20;
     s.player.baseAgility = difficulty === 'true' ? (isApex ? 22 : 20) : 18;
     s.player.baseIntelligence = difficulty === 'true' ? (isApex ? 19 : 17) : 16;
@@ -565,6 +566,8 @@ function runFloor4EncounterSim(
       const onAsh = s.tiles[s.player.y]?.[s.player.x]?.kind === 'choking_ash';
       if (onAsh && !s.player.statuses.some((st) => st.id === 'breathless') && s.player.mp >= 1 && (s.player.skills.breathless?.cooldown ?? 0) === 0) {
         dispatch(s, { type: 'USE_SKILL', skillId: 'breathless' });
+      } else if (profile === 'boss_greatsword' && dist <= 2 && s.player.mp >= 3 && s.player.stamina >= (isSkillUnlocked(s.player, 'sustained_combat') ? 9 : 14) && (s.player.skills.heavy_sweep?.cooldown ?? 0) === 0 && !closest.telegraph) {
+        dispatch(s, { type: 'USE_WEAPON_SKILL', targetX: closest.x, targetY: closest.y });
       } else if (closest.telegraph && s.player.mp >= 5 && s.player.stamina >= 8 && (s.player.skills.deflection?.cooldown ?? 0) === 0) {
         dispatch(s, { type: 'USE_SKILL', skillId: 'deflection' });
       } else if (dist === 1 && closest.telegraph && s.player.mp >= 5 && s.player.stamina >= ctrStam && (s.player.skills.counter?.cooldown ?? 0) === 0) {
@@ -598,6 +601,184 @@ for (const diff of ['normal', 'true'] as DifficultyId[]) {
     const r = runFloor4EncounterSim(diff, enc, 25);
     console.log(
       `${enc.padEnd(18)} | Wins: ${String(r.wins).padStart(2)}/${r.trials} (${Math.round((r.wins / r.trials) * 100)}%) | Deaths: ${r.deaths} | TO: ${r.timeouts} | AvgTurns: ${r.avgTurns} | AvgHP: ${r.avgHp} | ATK:${r.avgAtk} DEF:${r.avgDef}`
+    );
+  }
+}
+
+function runFloor5EncounterSim(
+  difficulty: DifficultyId,
+  profile: 'f5_squad' | 'echo_duel' | 'boss_latran_normal' | 'boss_latran_true_std' | 'boss_latran_true_apex',
+  trials = 25
+): { wins: number; deaths: number; timeouts: number; trials: number; avgDef: number; avgAtk: number; avgHp: number; avgTurns: number } {
+  let wins = 0;
+  let deaths = 0;
+  let timeouts = 0;
+  let totalTurns = 0;
+  let totalHp = 0;
+  let avgDef = 0;
+  let avgAtk = 0;
+
+  const isBoss = profile.startsWith('boss_latran');
+  const isEcho = profile === 'echo_duel';
+
+  for (let t = 0; t < trials; t++) {
+    const s = createNewGame(difficulty, 25000 + t * 59, 1);
+    enterFloor(s, 5, []);
+    const isApex = profile === 'boss_latran_true_apex' && difficulty === 'true';
+    s.player.level = difficulty === 'true' ? (isApex ? 12 : 11) : 10;
+    s.player.expToNext = Math.round(80 * Math.pow(1.4, s.player.level - 1));
+    s.player.baseStrength = difficulty === 'true' ? (isApex ? 28 : 25) : 22;
+    s.player.baseAgility = difficulty === 'true' ? (isApex ? 24 : 21) : 19;
+    s.player.baseIntelligence = difficulty === 'true' ? (isApex ? 21 : 19) : 17;
+
+    if (isApex) {
+      s.player.equipment.mainHand = { uid: 'f5w', itemId: 'lakiratas_relic_sword', count: 1 };
+      s.player.equipment.offHand = { uid: 'f5s', itemId: 'phalanx_war_shield', count: 1 };
+      s.player.equipment.gloves = { uid: 'f5g', itemId: 'orc_iron_gauntlets', count: 1 };
+      s.player.equipment.ring1 = { uid: 'f5r1', itemId: 'faded_ring', count: 1 };
+      s.player.equipment.ring2 = { uid: 'f5r2', itemId: 'blood_oath_band', count: 1 };
+      s.player.titles.push('lakiratas_champion', 'balthazar_chosen');
+      unlockSkill(s, 'iyrak_weapons_technique', []);
+      unlockSkill(s, 'endurance', []);
+      unlockSkill(s, 'sustained_combat', []);
+      unlockSkill(s, 'warlord_instinct', []);
+    } else if (difficulty === 'true') {
+      s.player.equipment.mainHand = { uid: 'f5w', itemId: 'orc_war_spear', count: 1 };
+      s.player.equipment.offHand = { uid: 'f5s', itemId: 'mine_shield', count: 1 };
+      s.player.equipment.gloves = { uid: 'f5g', itemId: 'claw_gauntlets', count: 1 };
+      s.player.equipment.ring1 = { uid: 'f5r1', itemId: 'faded_ring', count: 1 };
+      s.player.equipment.ring2 = { uid: 'f5r2', itemId: 'tarnished_ring', count: 1 };
+      unlockSkill(s, 'iyrak_weapons_technique', []);
+      unlockSkill(s, 'endurance', []);
+      unlockSkill(s, 'sustained_combat', []);
+    } else {
+      s.player.equipment.mainHand = { uid: 'f5w', itemId: 'orc_war_spear', count: 1 };
+      s.player.equipment.offHand = { uid: 'f5s', itemId: 'mine_shield', count: 1 };
+      s.player.equipment.gloves = { uid: 'f5g', itemId: 'claw_gauntlets', count: 1 };
+      s.player.equipment.ring1 = { uid: 'f5r1', itemId: 'alpha_fang', count: 1 };
+      s.player.equipment.ring2 = { uid: 'f5r2', itemId: 'warden_talisman', count: 1 };
+    }
+    s.player.equipment.armor = { uid: 'f5a', itemId: 'orc_battle_mail', count: 1 };
+    s.player.equipment.belt = { uid: 'f5b', itemId: 'fighting_spirit_belt', count: 1 };
+    s.player.equipment.wristGuard = { uid: 'f5wr', itemId: 'ashen_wrist_guard', count: 1 };
+    s.player.titles.push('king_slayer', 'ash_conqueror');
+
+    unlockSkill(s, 'block', []);
+    unlockSkill(s, 'shieldmanship', []);
+    unlockSkill(s, 'deflection', []);
+    unlockSkill(s, 'counter', []);
+    unlockSkill(s, 'mighty_strike', []);
+    unlockSkill(s, 'pain_reduction', []);
+    unlockSkill(s, 'unyielding_will', []);
+    unlockSkill(s, 'breathless', []);
+    unlockSkill(s, 'magic_resistance', []);
+    unlockSkill(s, 'disease_resistance', []);
+    unlockSkill(s, 'tactical_step', []);
+    s.player.equippedActiveSkills = ['mighty_strike', 'deflection', 'counter'];
+    addItemToInventory(s, 'hp_potion', isBoss ? 5 : 3);
+    addItemToInventory(s, 'plague_ward_tonic', 2);
+
+    const d = computeDerivedStats(s.player);
+    avgDef = d.defense;
+    avgAtk = d.attackPower;
+    s.player.hp = d.maxHp;
+    s.player.mp = d.maxMp;
+    s.player.stamina = d.maxStamina;
+
+    if (isBoss) {
+      const boss = s.monsters.find((m) => m.defId === 'orc_chief_latran')!;
+      s.player.x = boss.x - 2;
+      s.player.y = boss.y;
+      s.currentSector = 'f5_blood_plateau';
+    } else if (isEcho) {
+      const echo = s.monsters.find((m) => m.defId === 'orc_echo_bearer')!;
+      s.player.x = echo.x - 2;
+      s.player.y = echo.y;
+      s.currentSector = 'f5_secret_chapel';
+    } else {
+      const shield = s.monsters.find((m) => m.sector === 'f5_outer_palisade' && m.defId === 'orc_shieldbearer')!;
+      s.player.x = shield.x - 1;
+      s.player.y = shield.y;
+      s.currentSector = 'f5_outer_palisade';
+    }
+
+    const targets = isBoss
+      ? () => s.monsters.filter((m) => m.alive && m.defId === 'orc_chief_latran')
+      : isEcho
+        ? () => s.monsters.filter((m) => m.alive && m.defId === 'orc_echo_bearer')
+        : () =>
+            s.monsters.filter(
+              (m) => m.alive && m.sector === 'f5_outer_palisade' && Math.abs(m.x - s.player.x) + Math.abs(m.y - s.player.y) <= 10
+            );
+
+    let finished = false;
+    for (let step = 0; step < (isBoss ? 180 : 120) && !s.isDead; step++) {
+      const rem = targets();
+      if (rem.length === 0) {
+        wins++;
+        totalTurns += s.turn;
+        totalHp += s.player.hp;
+        finished = true;
+        break;
+      }
+      const curD = computeDerivedStats(s.player);
+      const hpSlot = s.player.inventory.findIndex((it) => it?.itemId === 'hp_potion');
+      if (s.player.hp < curD.maxHp * 0.48 && hpSlot >= 0) {
+        dispatch(s, { type: 'USE_ITEM', slotIndex: hpSlot });
+        continue;
+      }
+      const cureSlot = s.player.inventory.findIndex((it) => it?.itemId === 'plague_ward_tonic');
+      if (s.player.statuses.some((st) => st.id === 'blood_curse') && cureSlot >= 0) {
+        dispatch(s, { type: 'USE_ITEM', slotIndex: cureSlot });
+        continue;
+      }
+      const closest = rem.sort(
+        (a, b) =>
+          Math.abs(a.x - s.player.x) + Math.abs(a.y - s.player.y) -
+          (Math.abs(b.x - s.player.x) + Math.abs(b.y - s.player.y))
+      )[0]!;
+      const dist = Math.abs(closest.x - s.player.x) + Math.abs(closest.y - s.player.y);
+      const hasGuard = closest.statuses.some((st) => st.id === 'orc_guard' || st.id === 'shield_brace');
+      const wepReach = s.player.equipment.mainHand?.itemId === 'orc_war_spear' ? 2 : 1;
+      const msStam = isSkillUnlocked(s.player, 'sustained_combat') ? 10 : 16;
+      const ctrStam = isSkillUnlocked(s.player, 'sustained_combat') ? 7 : 10;
+
+      if (closest.telegraph && s.player.mp >= 5 && s.player.stamina >= 8 && (s.player.skills.deflection?.cooldown ?? 0) === 0) {
+        dispatch(s, { type: 'USE_SKILL', skillId: 'deflection' });
+      } else if (dist === 1 && closest.telegraph && s.player.mp >= 5 && s.player.stamina >= ctrStam && (s.player.skills.counter?.cooldown ?? 0) === 0) {
+        dispatch(s, { type: 'USE_SKILL', skillId: 'counter' });
+      } else if ((hasGuard || closest.telegraph) && dist <= wepReach && s.player.mp >= 2 && s.player.stamina >= msStam && (s.player.skills.mighty_strike?.cooldown ?? 0) === 0) {
+        dispatch(s, { type: 'USE_SKILL', skillId: 'mighty_strike' });
+      } else if (closest.telegraph && s.player.stamina >= 10) {
+        dispatch(s, { type: 'BLOCK' });
+      } else if (dist === 1) {
+        dispatch(s, { type: 'MOVE_OR_ATTACK', dx: closest.x - s.player.x, dy: closest.y - s.player.y });
+      } else {
+        const path = findPath(s, s.player.x, s.player.y, closest.x, closest.y, { maxSteps: 40, allowSafeZone: true });
+        if (path.length > 0) {
+          dispatch(s, { type: 'MOVE_OR_ATTACK', dx: path[0]!.x - s.player.x, dy: path[0]!.y - s.player.y });
+        } else {
+          dispatch(s, { type: 'WAIT' });
+        }
+      }
+    }
+    if (s.isDead) deaths++;
+    else if (!finished) timeouts++;
+  }
+  return { wins, deaths, timeouts, trials, avgDef, avgAtk, avgHp: wins ? Math.round(totalHp / wins) : 0, avgTurns: wins ? Math.round(totalTurns / wins) : 0 };
+}
+
+console.log('\n=== FLOOR 5 ENCOUNTER BALANCE SIMULATIONS ===');
+for (const diff of ['normal', 'true'] as DifficultyId[]) {
+  console.log(`\n--- Floor 5 (${diff.toUpperCase()}) ---`);
+  const profiles =
+    diff === 'normal'
+      ? (['f5_squad', 'echo_duel', 'boss_latran_normal'] as const)
+      : (['f5_squad', 'echo_duel', 'boss_latran_true_std', 'boss_latran_true_apex'] as const);
+  for (const enc of profiles) {
+    const r = runFloor5EncounterSim(diff, enc, 25);
+    console.log(
+      `${enc.padEnd(22)} | Wins: ${String(r.wins).padStart(2)}/${r.trials} (${Math.round((r.wins / r.trials) * 100)}%) | Deaths: ${r.deaths} | TO: ${r.timeouts} | AvgTurns: ${r.avgTurns} | AvgHP: ${r.avgHp} | ATK:${r.avgAtk} DEF:${r.avgDef}`
     );
   }
 }

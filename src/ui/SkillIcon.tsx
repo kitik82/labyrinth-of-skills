@@ -42,6 +42,35 @@ export function SkillIcon({ skillId, size = 32, dim = false }: SkillIconProps) {
 
   const renderEmblem = () => {
     switch (skillId) {
+      case 'tactical_step':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#1c3b45" />
+                <stop offset="100%" stopColor="#0f131a" />
+              </radialGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#6ce2f0" />
+            <path d="M6 12 H15 M4 18 H18 M7 24 H14" stroke="#7ce8f5" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
+            <path d="M16 11 L26 18 L16 25 L19 18 Z" fill="#a8f5ff" stroke={OUTLINE} strokeWidth="1.2" strokeLinejoin="round" />
+          </>
+        );
+      case 'warlord_instinct':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#4f1c20" />
+                <stop offset="100%" stopColor="#140d12" />
+              </radialGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#f0b64a" />
+            <path d="M6 18 C10 11, 26 11, 30 18 C26 25, 10 25, 6 18 Z" fill="#3a161b" stroke="#f0b64a" strokeWidth="1.4" />
+            <circle cx="18" cy="18" r="4.8" fill="#eb3b49" stroke={OUTLINE} strokeWidth="1" />
+            <path d="M18 13.5 L19.4 18 L18 22.5 L16.6 18 Z" fill="#fff2cc" />
+          </>
+        );
       case 'mighty_strike':
         return (
           <>

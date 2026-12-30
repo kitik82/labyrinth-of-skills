@@ -3,6 +3,7 @@ import { FLOOR1_LANDMARKS } from '../src/content/floors/floor01.ts';
 import { FLOOR2_LANDMARKS } from '../src/content/floors/floor02.ts';
 import { FLOOR3_LANDMARKS } from '../src/content/floors/floor03.ts';
 import { FLOOR4_LANDMARKS } from '../src/content/floors/floor04.ts';
+import { FLOOR5_LANDMARKS } from '../src/content/floors/floor05.ts';
 import { ITEMS } from '../src/content/items.ts';
 import { MONSTERS } from '../src/content/monsters.ts';
 import { SKILLS } from '../src/content/skills.ts';
@@ -669,6 +670,178 @@ console.log(
 );
 console.log(
   `Validated Floor 4: ${f4.monsters.length} monsters, ${f4Targets.length} landmarks, ${f4DoorCount} framed doors (${f4SingleDoorCount} single closed iron/wood), ${f4DecorCount} decorated tiles.`
+);
+
+// --- Floor 5 Validation ---
+const f5 = createNewGame('true', 45, 1);
+enterFloor(f5, 5, []);
+const f5Start = FLOOR5_LANDMARKS.spawnPos;
+const f5Targets: Array<[string, { x: number; y: number }]> = [
+  ['F5 Outer Palisade', { x: 40, y: 73 }],
+  ['F5 Blood Sanctum Chest (adjacent)', { x: FLOOR5_LANDMARKS.sanctumChestPos.x - 1, y: FLOOR5_LANDMARKS.sanctumChestPos.y }],
+  ['F5 Torn Banner', FLOOR5_LANDMARKS.tornBannerPos],
+  ['F5 Cracked Drum #0 (adjacent)', { x: FLOOR5_LANDMARKS.secretCrackedDrums[0]!.x, y: FLOOR5_LANDMARKS.secretCrackedDrums[0]!.y + 1 }],
+  ['F5 Cracked Drum #1 (adjacent)', { x: FLOOR5_LANDMARKS.secretCrackedDrums[1]!.x - 1, y: FLOOR5_LANDMARKS.secretCrackedDrums[1]!.y }],
+  ['F5 Drum Courtyard', { x: 44, y: 45 }],
+  ['F5 Mid-Camp Chest (adjacent)', { x: FLOOR5_LANDMARKS.midCampChestPos.x + 1, y: FLOOR5_LANDMARKS.midCampChestPos.y }],
+  ['F5 War Bastion Lever', { x: 100, y: 43 }],
+  ['F5 Secret Brick (adjacent)', { x: FLOOR5_LANDMARKS.secretBrickPos.x + 1, y: FLOOR5_LANDMARKS.secretBrickPos.y }],
+  ['F5 Boss Door', FLOOR5_LANDMARKS.bossDoorPos[0]!],
+  ['F5 Boss Spawn', FLOOR5_LANDMARKS.bossSpawnPos],
+  ['F5 Blood Brazier Spot', FLOOR5_LANDMARKS.bloodBrazierPos],
+  ['F5 Floor 6 Stairs', FLOOR5_LANDMARKS.stairsDownPos],
+];
+for (const [label, pt] of f5Targets) {
+  if (!isReachable(f5, f5Start.x, f5Start.y, pt.x, pt.y)) {
+    console.error(`UNREACHABLE F5 landmark: ${label} (${pt.x}, ${pt.y})`);
+    errors++;
+  } else {
+    console.log(`OK reachable: ${label} (${pt.x}, ${pt.y})`);
+  }
+}
+
+let f5DoorCount = 0;
+let f5SingleDoorCount = 0;
+let f5DecorCount = 0;
+let f5WarDrumCount = 0;
+let f5SmokeCount = 0;
+let f5PlagueCount = 0;
+let f5LeverOffCount = 0;
+const isF5DoorFrameSolid = (tile: (typeof f5.tiles)[number][number] | undefined): boolean =>
+  !tile || !tile.walkable || tile.kind.startsWith('door_');
+for (let y = 0; y < f5.height; y++) {
+  for (let x = 0; x < f5.width; x++) {
+    const t = f5.tiles[y]![x]!;
+    if (t.decor) f5DecorCount++;
+    if (t.kind === 'war_drum') {
+      f5WarDrumCount++;
+      if (t.hp !== 30) {
+        console.error(`INVALID F5 war_drum hp at (${x}, ${y}): ${t.hp} (expected 30)`);
+        errors++;
+      }
+    }
+    if (t.kind === 'smoke_cloud') f5SmokeCount++;
+    if (t.kind === 'plague_pool') f5PlagueCount++;
+    if (t.kind === 'lever_off') {
+      f5LeverOffCount++;
+      const tgt = t.leverTarget;
+      const tgtTile = tgt ? f5.tiles[tgt.y]?.[tgt.x] : undefined;
+      if (!tgt || !tgtTile || !tgtTile.kind.startsWith('door_')) {
+        console.error(`INVALID F5 lever_off at (${x}, ${y})`);
+        errors++;
+      } else {
+        console.log(`OK Floor 5 lever_off (${x}, ${y}) -> ${tgtTile.kind} (${tgt.x}, ${tgt.y})`);
+      }
+    }
+    if (!t.kind.startsWith('door_')) continue;
+    f5DoorCount++;
+    const nsFramed = isF5DoorFrameSolid(f5.tiles[y - 1]?.[x]) && isF5DoorFrameSolid(f5.tiles[y + 1]?.[x]);
+    const weFramed = isF5DoorFrameSolid(f5.tiles[y]?.[x - 1]) && isF5DoorFrameSolid(f5.tiles[y]?.[x + 1]);
+    if (!nsFramed && !weFramed) {
+      console.error(`FLOATING/BYPASSABLE F5 door: ${t.kind} at (${x}, ${y})`);
+      errors++;
+    }
+    if (t.kind === 'door_iron' || t.kind === 'door_wood') {
+      f5SingleDoorCount++;
+      if (t.walkable) {
+        console.error(`OPEN F5 door by default: ${t.kind} at (${x}, ${y})`);
+        errors++;
+      }
+      const adjDoors = [
+        f5.tiles[y - 1]?.[x],
+        f5.tiles[y + 1]?.[x],
+        f5.tiles[y]?.[x - 1],
+        f5.tiles[y]?.[x + 1],
+      ].filter((nb) => nb && (nb.kind === 'door_iron' || nb.kind === 'door_wood'));
+      if (adjDoors.length > 0) {
+        console.error(`DOUBLED F5 door: ${t.kind} at (${x}, ${y})`);
+        errors++;
+      }
+    }
+  }
+}
+
+if (f5WarDrumCount !== 5) {
+  console.error(`INVALID F5 war_drum count: ${f5WarDrumCount} (expected 5)`);
+  errors++;
+}
+if (f5SmokeCount <= 0 || f5PlagueCount <= 0) {
+  console.error(`MISSING F5 terrain: smoke_cloud=${f5SmokeCount}, plague_pool=${f5PlagueCount}`);
+  errors++;
+}
+
+const f5BossMonsters = f5.monsters.filter((m) => m.sector === 'f5_blood_plateau');
+if (f5BossMonsters.length !== 1 || f5BossMonsters[0]?.defId !== 'orc_chief_latran') {
+  console.error(`INVALID F5 boss plateau spawns: ${f5BossMonsters.map((m) => m.defId).join(', ')}`);
+  errors++;
+} else {
+  console.log('OK Floor 5 Blood Plateau starts as strictly 1v1 duel (orc_chief_latran only).');
+}
+
+const f5ChapelMonsters = f5.monsters.filter((m) => m.sector === 'f5_secret_chapel');
+if (f5ChapelMonsters.length !== 1 || f5ChapelMonsters[0]?.defId !== 'orc_echo_bearer') {
+  console.error(`INVALID F5 secret chapel spawns: ${f5ChapelMonsters.map((m) => m.defId).join(', ')}`);
+  errors++;
+} else {
+  console.log('OK Floor 5 Secret Chapel has exactly 1 orc_echo_bearer.');
+}
+
+const savedF5BossDoors = FLOOR5_LANDMARKS.bossDoorPos.map((p) => ({
+  x: p.x,
+  y: p.y,
+  kind: f5.tiles[p.y]![p.x]!.kind,
+  walkable: f5.tiles[p.y]![p.x]!.walkable,
+  transparent: f5.tiles[p.y]![p.x]!.transparent,
+}));
+for (const bd of FLOOR5_LANDMARKS.bossDoorPos) {
+  f5.tiles[bd.y]![bd.x]!.kind = 'wall';
+  f5.tiles[bd.y]![bd.x]!.walkable = false;
+  f5.tiles[bd.y]![bd.x]!.transparent = false;
+}
+const f5Backdoor = isReachable(f5, f5Start.x, f5Start.y, FLOOR5_LANDMARKS.bossSpawnPos.x, FLOOR5_LANDMARKS.bossSpawnPos.y, true);
+for (const bd of savedF5BossDoors) {
+  f5.tiles[bd.y]![bd.x]!.kind = bd.kind;
+  f5.tiles[bd.y]![bd.x]!.walkable = bd.walkable;
+  f5.tiles[bd.y]![bd.x]!.transparent = bd.transparent;
+}
+if (f5Backdoor) {
+  console.error('BACKDOOR DETECTED: f5_blood_plateau is reachable without passing through door_boss!');
+  errors++;
+} else {
+  console.log('OK Floor 5 Blood Plateau has zero backdoor bypassing door_boss.');
+}
+
+const f5Merchant = f5.npcs.find((n) => n.id === 'lost_king_dwarf');
+if (!f5Merchant || f5.tiles[f5Merchant.y]?.[f5Merchant.x]?.sector !== 'f5_entry_camp') {
+  console.error('INVALID Floor 5 lost_king_dwarf placement');
+  errors++;
+}
+const f5SafeMobs = f5.monsters.filter((m) =>
+  ['f5_entry_camp', 'f5_mid_camp', 'floor6_stairs'].includes(m.sector)
+);
+if (f5SafeMobs.length > 0) {
+  console.error(`INVALID F5 monsters in safe sector: ${f5SafeMobs.map((m) => `${m.defId}@${m.sector}`).join(', ')}`);
+  errors++;
+}
+for (const m of f5.monsters) {
+  const mt = f5.tiles[m.y]?.[m.x];
+  if (!mt || !mt.walkable) {
+    console.error(`INVALID F5 monster spawn: ${m.defId} at (${m.x}, ${m.y})`);
+    errors++;
+  }
+}
+const f5ChapelLeak = isReachable(f5, f5Start.x, f5Start.y, FLOOR5_LANDMARKS.secretChestPos.x, FLOOR5_LANDMARKS.secretChestPos.y, true);
+if (f5ChapelLeak) {
+  console.error('LEAK DETECTED: f5_secret_chapel is reachable before secret_wall opens!');
+  errors++;
+} else {
+  console.log('OK Floor 5 Secret Chapel sealed behind secret_wall.');
+}
+console.log(
+  `OK Floor 5 hazards/props: ${f5WarDrumCount} war_drum, ${f5SmokeCount} smoke_cloud, ${f5PlagueCount} plague_pool, ${f5LeverOffCount} lever_off.`
+);
+console.log(
+  `Validated Floor 5: ${f5.monsters.length} monsters, ${f5Targets.length} landmarks, ${f5DoorCount} framed doors (${f5SingleDoorCount} single closed iron/wood), ${f5DecorCount} decorated tiles.`
 );
 
 if (errors > 0) {

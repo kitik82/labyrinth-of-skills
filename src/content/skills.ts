@@ -489,6 +489,40 @@ export const SKILLS: Record<string, SkillDef> = {
     unlockGoal: 1,
     budThreshold: 1,
   },
+  // Floor 5 — Orc Stronghold skills
+  tactical_step: {
+    id: 'tactical_step',
+    name: 'Тактический шаг',
+    category: 'active',
+    skillMode: 'active',
+    description:
+      'Быстрый рывок на соседнюю клетку за полхода (50 TU): вырывается из капкана, уводит из-под волны прыжка и позволяет обойти щитоносца к шаманам и барабанам.',
+    buddingLabel: 'Зачаток: Смещённый шаг',
+    buddingHint: 'Разрывайте вражеский строй и уводите тело с линии тяжёлых ударов коротким рывком вместо слепого размена.',
+    dormantForDeeperFloors: false,
+    manaCost: 2,
+    staminaCost: 12,
+    cooldownTurns: 5,
+    unlockGoal: 3,
+    budThreshold: 1,
+  },
+  warlord_instinct: {
+    id: 'warlord_instinct',
+    name: 'Боевой инстинкт',
+    category: 'passive',
+    skillMode: 'passive',
+    description:
+      'Гасит первый критический удар из засады или тени в каждом бою и ускоряет чтение смен стоек врага (+10%).',
+    buddingLabel: 'Зачаток: Зверь в затылке',
+    buddingHint: 'Ощутите тяжесть невыполненной клятвы и выстойте под натиском хранителя чужого знамени.',
+    dormantForDeeperFloors: true,
+    deeperFloorNote: 'На глубоких этажах заранее предупреждает о смертельных фазах и скрытых засадах.',
+    manaCost: 0,
+    staminaCost: 0,
+    cooldownTurns: 0,
+    unlockGoal: 3,
+    budThreshold: 1,
+  },
 };
 
 export const TITLES: Record<string, TitleDef> = {
@@ -599,6 +633,27 @@ export const TITLES: Record<string, TitleDef> = {
     intBonus: 0,
     atkBonus: 1,
     accBonus: 5,
+    masteryGainMult: 1.0,
+  },
+  stronghold_breaker: {
+    id: 'stronghold_breaker',
+    name: 'Сокрушитель Твердыни',
+    description: 'Вы повергли Вождя орков Латрана в честной дуэли без бомб и бегства. АТК +1, ЗАЩ +1, макс. HP +15, +5% урона по боссам.',
+    npcDispositionBonus: 20,
+    intBonus: 0,
+    atkBonus: 1,
+    defBonus: 1,
+    hpBonus: 15,
+    bossDamageBonus: 0.05,
+    masteryGainMult: 1.0,
+  },
+  curse_warden: {
+    id: 'curse_warden',
+    name: 'Знаток проклятий',
+    description: 'Вы пережили и сокрушили шаманов крови Твердыни. ИНТ +1, ЗАЩ +1.',
+    npcDispositionBonus: 10,
+    intBonus: 1,
+    defBonus: 1,
     masteryGainMult: 1.0,
   },
 };

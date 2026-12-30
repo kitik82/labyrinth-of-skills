@@ -70,4 +70,6 @@ export const STATUS_LABELS: Record<StatusEffectId, { name: string; color: string
   rage: { name: 'Ярость', color: '#ff6b52', good: true },
   orc_guard: { name: 'Железная стойка', color: '#c4cdd9', good: true },
   ash_choke: { name: 'Пепельная гарь', color: '#9e9589' },
+  phalanx_aura: { name: 'Фаланга', color: '#a8c2d8', good: true },
+  blood_curse: { name: 'Кровавая порча', color: '#d4425c' },
 };

@@ -205,13 +205,16 @@ export default function App() {
         const skillId = slots[idx];
         if (skillId && isSkillUnlocked(game.player, skillId)) {
           e.preventDefault();
-          if (skillId === 'fireball') {
+          if (skillId === 'fireball' || skillId === 'tactical_step') {
             const sk = game.player.skills[skillId];
             const skDef = SKILLS[skillId];
-            if ((sk?.cooldown ?? 0) > 0 || (skDef && game.player.mp < skDef.manaCost)) {
+            const stamCost = skDef && skDef.staminaCost > 0
+              ? (isSkillUnlocked(game.player, 'sustained_combat') ? Math.max(1, Math.round(skDef.staminaCost * 0.65)) : skDef.staminaCost)
+              : 0;
+            if ((sk?.cooldown ?? 0) > 0 || (skDef && game.player.mp < skDef.manaCost) || (stamCost > 0 && game.player.stamina < stamCost)) {
               sendCommand({ type: 'USE_SKILL', skillId });
             } else {
-              setTargetingMode(targetingMode?.kind === 'fireball' ? null : { kind: 'fireball' });
+              setTargetingMode(targetingMode?.kind === skillId ? null : { kind: skillId });
             }
           } else {
             sendCommand({ type: 'USE_SKILL', skillId });
@@ -336,6 +339,8 @@ export default function App() {
     if (targetingMode) {
       if (targetingMode.kind === 'fireball') {
         sendCommand({ type: 'USE_SKILL', skillId: 'fireball', targetX: t.x, targetY: t.y });
+      } else if (targetingMode.kind === 'tactical_step') {
+        sendCommand({ type: 'USE_SKILL', skillId: 'tactical_step', targetX: t.x, targetY: t.y });
       } else if (targetingMode.kind === 'weapon_skill') {
         sendCommand({ type: 'USE_WEAPON_SKILL', targetX: t.x, targetY: t.y });
       } else if (targetingMode.kind === 'bow') {
@@ -487,6 +492,34 @@ export default function App() {
                   title: tile.noteTitle ?? 'Древняя стела',
                   desc: 'Нажмите [E], чтобы прочитать надпись.',
                   color: '#d8ccb8',
+                });
+              } else if (tile.kind === 'war_drum') {
+                setHoveredProp({
+                  title: 'Осадный барабан',
+                  hp: tile.hp ?? 30,
+                  maxHp: 30,
+                  desc: 'Даёт оркам рядом +3 АТК и стойкость. Разбейте, чтобы сбить строй!',
+                  color: '#f5b853',
+                });
+              } else if (tile.kind === 'blood_brazier') {
+                setHoveredProp({
+                  title: 'Кровавая жаровня',
+                  hp: tile.hp ?? 30,
+                  maxHp: 30,
+                  desc: 'Питает Вождя (+4 АТК) и давит на разум. Разрушьте, чтобы сорвать обряд!',
+                  color: '#ff6e7a',
+                });
+              } else if (tile.kind === 'smoke_cloud') {
+                setHoveredProp({
+                  title: 'Дымовая завеса',
+                  desc: 'Скрывает от метателей и лучников — ломает линию видимости.',
+                  color: '#a8aeb8',
+                });
+              } else if (tile.kind === 'plague_pool') {
+                setHoveredProp({
+                  title: 'Кровавая чумная лужа',
+                  desc: 'Отравляет и наносит урон. [Сопротивление болезням] ослабляет действие.',
+                  color: '#a4c45c',
                 });
               } else {
                 setHoveredProp(null);

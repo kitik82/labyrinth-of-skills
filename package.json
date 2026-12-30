@@ -16,6 +16,7 @@
     "assets:floor2": "tsx tools/generate-floor2-sprites.ts",
     "assets:floor3": "tsx tools/generate-floor3-sprites.ts",
     "assets:floor4": "tsx tools/generate-floor4-sprites.ts",
+    "assets:floor5": "tsx tools/generate-floor5-sprites.ts",
     "validate": "tsx tools/validate-content.ts",
     "sim": "tsx tools/simulate-balance.ts"
   },

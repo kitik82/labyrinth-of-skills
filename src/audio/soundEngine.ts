@@ -318,6 +318,76 @@ function getSectorProfile(sector: string): SectorProfile {
         chimeChance: 0.5,
         subWeight: 0.08,
       };
+    case 'f5_entry_camp':
+    case 'f5_mid_camp':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.44,
+        droneCutoff: 168,
+        droneLevel: 0.14,
+        windCutoff: 240,
+        windLevel: 0.15,
+        dripMinMs: 4800,
+        dripMaxMs: 8600,
+        chimeChance: 0.25,
+        subWeight: 0.09,
+      };
+    case 'f5_outer_palisade':
+    case 'f5_drum_courtyard':
+    case 'f5_war_bastion':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.52,
+        droneCutoff: 138,
+        droneLevel: 0.2,
+        windCutoff: 270,
+        windLevel: 0.19,
+        dripMinMs: 3600,
+        dripMaxMs: 7000,
+        chimeChance: 0.3,
+        subWeight: 0.18,
+      };
+    case 'f5_blood_sanctum':
+    case 'f5_plateau_gate':
+    case 'f5_blood_plateau':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.58,
+        droneCutoff: 122,
+        droneLevel: 0.22,
+        windCutoff: 290,
+        windLevel: 0.18,
+        dripMinMs: 3200,
+        dripMaxMs: 6200,
+        chimeChance: 0.45,
+        subWeight: 0.22,
+      };
+    case 'f5_secret_chapel':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.68,
+        droneCutoff: 162,
+        droneLevel: 0.17,
+        windCutoff: 195,
+        windLevel: 0.1,
+        dripMinMs: 5000,
+        dripMaxMs: 9000,
+        chimeChance: 0.72,
+        subWeight: 0.13,
+      };
+    case 'floor6_stairs':
+      return {
+        kind: 'dungeon',
+        wetRatio: 0.6,
+        droneCutoff: 182,
+        droneLevel: 0.14,
+        windCutoff: 205,
+        windLevel: 0.1,
+        dripMinMs: 4600,
+        dripMaxMs: 8400,
+        chimeChance: 0.55,
+        subWeight: 0.08,
+      };
     case 'outer_corridors':
     default:
       return {
@@ -1821,6 +1891,19 @@ class SoundEngine {
         this.tone(108 * jitter, 62 * jitter, 0.22, 'sawtooth', 0.13, 0, 0.02, 'cavern', 320);
         this.tone(152 * jitter, 88 * jitter, 0.16, 'triangle', 0.09, 0.02, 0.02, 'sfx', 480);
         this.noiseBurst(0.18, 420 * jitter, 1.4, 0.12, 'bandpass', 190, 0.01, 0.02, 'cavern', 'brown');
+        break;
+
+      case 'war_drum_boom':
+        // Deep booming siege drum resonance
+        this.tone(86 * jitter, 40, 0.44, 'sine', 0.3, 0, 0.004, 'cavern');
+        this.tone(128 * jitter, 58, 0.26, 'triangle', 0.14, 0.006, 0.005, 'cavern', 260);
+        this.noiseBurst(0.12, 340 * jitter, 1.2, 0.14, 'lowpass', 160, 0, 0.005, 'sfx', 'brown');
+        break;
+
+      case 'dash_step':
+        // Quick crisp tactical sidestep whoosh
+        this.noiseBurst(0.11, 1450 * jitter, 2.0, 0.16, 'bandpass', 580, 0, 0.004, 'sfx', 'pink');
+        this.tone(240 * jitter, 140 * jitter, 0.08, 'triangle', 0.07, 0.01, 0.003, 'sfx');
         break;
     }
   }

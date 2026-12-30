@@ -2291,11 +2291,12 @@ describe('Floor 4 — Ashen Halls of the Orcs', () => {
     expect(s.player.titles).toContain('ash_conqueror');
     expect(s.player.inventory.some((it) => it?.itemId === 'ashen_wrist_guard')).toBe(true);
 
-    // Step onto Floor 5 stairs -> clears Floor 4 (records floor 5 in leaderboard)
+    // Step onto Floor 5 stairs -> enters Floor 5 (floorCleared resets to false)
     s.player.x = 106;
     s.player.y = 18;
     dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
-    expect(s.floorCleared).toBe(true);
+    expect(s.floor).toBe(5);
+    expect(s.floorCleared).toBe(false);
     expect(computeReachedFloor(s)).toBe(5);
   });
 
@@ -2352,5 +2353,323 @@ describe('Floor 4 — Ashen Halls of the Orcs', () => {
     s.tiles[orc.y]![orc.x - 1]!.transparent = false;
     dispatch(s, { type: 'USE_SKILL', skillId: 'mighty_strike' });
     expect(orc.hp).toBe(orc.maxHp);
+  });
+});
+
+describe('Floor 5 Orc Stronghold', () => {
+  it('carries rescued blacksmith to Floor 5 and opens dwarf shop_f5', () => {
+    const s = createNewGame('true', 801, 1);
+    s.player.floorProgress![2] = {
+      bossDefeated: true,
+      bossArenaEntered: true,
+      bossArenaLeft: false,
+      blacksmithRescued: true,
+    };
+    enterFloor(s, 5, []);
+    const smith = s.npcs.find((n) => n.id === 'captive_blacksmith')!;
+    expect(smith.visible).toBe(true);
+    expect(smith.flags.rescued).toBe(true);
+
+    const dwarf = s.npcs.find((n) => n.id === 'lost_king_dwarf')!;
+    s.player.x = dwarf.x;
+    s.player.y = dwarf.y + 1;
+    dispatch(s, { type: 'INTERACT', x: dwarf.x, y: dwarf.y });
+    expect(s.activeDialogue?.nodeId).toBe('shop_f5');
+  });
+
+  it('smashes war_drum, relieves mental fatigue, and triggers off_balance nearby', () => {
+    const s = createNewGame('true', 802, 1);
+    enterFloor(s, 5, []);
+    s.player.mentalFatigue = 40;
+    s.player.baseStrength = 25;
+    s.player.equipment.mainHand = { uid: 'w', itemId: 'heavy_greatsword', count: 1 };
+    const drumX = 45;
+    const drumY = 71;
+    expect(s.tiles[drumY]![drumX]!.kind).toBe('war_drum');
+    const nearMob = s.monsters.find((m) => m.sector === 'f5_outer_palisade')!;
+    nearMob.x = drumX + 1;
+    nearMob.y = drumY;
+    s.player.x = drumX - 1;
+    s.player.y = drumY;
+    for (let i = 0; i < 4 && s.tiles[drumY]![drumX]!.kind === 'war_drum'; i++) {
+      dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    }
+    expect(s.tiles[drumY]![drumX]!.kind).toBe('rubble');
+    expect(s.player.mentalFatigue).toBeLessThan(40);
+    expect(nearMob.statuses.some((st) => st.id === 'off_balance')).toBe(true);
+  });
+
+  it('applies smoke_cloud LOS blocking against javelineers and reduces plague_pool with disease_resistance', () => {
+    const s = createNewGame('true', 803, 1);
+    enterFloor(s, 5, []);
+    const jav = s.monsters.find((m) => m.defId === 'orc_javelineer')!;
+    s.player.x = 36;
+    s.player.y = 70;
+    jav.x = 40;
+    jav.y = 70;
+    jav.alerted = true;
+    jav.telegraph = { kind: 'javelin_throw', targetX: 36, targetY: 70, expectedDamage: 24 };
+    // Smoke cloud covers (37,70) and (38,70)
+    expect(s.tiles[70]![37]!.kind).toBe('smoke_cloud');
+    expect(s.tiles[70]![37]!.transparent).toBe(false);
+    dispatch(s, { type: 'WAIT' });
+    expect(s.projectiles.filter((pr) => pr.kind === 'javelin').length).toBe(0);
+
+    // Plague pool damage halved by disease_resistance
+    const baseState = createNewGame('true', 804, 1);
+    enterFloor(baseState, 5, []);
+    baseState.player.x = 79;
+    baseState.player.y = 61;
+    expect(baseState.tiles[61]![79]!.kind).toBe('plague_pool');
+    const hp0 = baseState.player.hp;
+    dispatch(baseState, { type: 'WAIT' });
+    const dmgNoRes = hp0 - baseState.player.hp;
+
+    const resState = createNewGame('true', 804, 1);
+    enterFloor(resState, 5, []);
+    unlockSkill(resState, 'disease_resistance', []);
+    resState.player.x = 79;
+    resState.player.y = 61;
+    const hp1 = resState.player.hp;
+    dispatch(resState, { type: 'WAIT' });
+    const dmgWithRes = hp1 - resState.player.hp;
+    expect(dmgWithRes).toBeLessThan(dmgNoRes);
+    expect(dmgWithRes).toBeGreaterThan(0);
+
+    // plague_ward_tonic cures blood_curse
+    resState.player.statuses.push({ id: 'blood_curse', turns: 3, intensity: 1 });
+    addItemToInventory(resState, 'plague_ward_tonic', 1);
+    const slot = resState.player.inventory.findIndex((it) => it?.itemId === 'plague_ward_tonic');
+    dispatch(resState, { type: 'USE_ITEM', slotIndex: slot });
+    expect(resState.player.statuses.some((st) => st.id === 'blood_curse')).toBe(false);
+  });
+
+  it('seals secret chapel until Torn Banner + 2 cracked drums smashed, then reveals Balthazar Herald boon', () => {
+    const s = createNewGame('true', 805, 1);
+    enterFloor(s, 5, []);
+    // Locked secret wall does NOT leak inspected state
+    s.player.x = 21;
+    s.player.y = 17;
+    dispatch(s, { type: 'INTERACT', x: 20, y: 17 });
+    expect(s.tiles[17]![20]!.kind).toBe('secret_wall');
+    expect(s.tiles[17]![20]!.inspected).toBe(false);
+
+    // Read torn banner at (30,39)
+    s.player.x = 29;
+    s.player.y = 39;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.player.floorProgress![5]!.secretBannerRead).toBe(true);
+    expect(s.tiles[17]![20]!.kind).toBe('secret_wall');
+
+    // Smash both cracked war drums (28,39) and (98,69)
+    s.player.baseStrength = 35;
+    s.player.equipment.mainHand = { uid: 'w', itemId: 'heavy_greatsword', count: 1 };
+    for (const [dx, dy] of [[28, 39], [98, 69]] as const) {
+      s.tiles[dy]![dx]!.hp = 1;
+      s.player.x = dx - 1;
+      s.player.y = dy;
+      dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    }
+    expect(s.tiles[17]![20]!.kind).toBe('basalt_floor');
+    expect(s.tiles[17]![20]!.walkable).toBe(true);
+
+    // Kill orc_echo_bearer -> Balthazar Herald appears and grants chosen boon
+    s.player.titles.push('balthazar_chosen');
+    const echo = s.monsters.find((m) => m.defId === 'orc_echo_bearer')!;
+    echo.hp = 1;
+    s.player.x = echo.x - 1;
+    s.player.y = echo.y;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    const herald = s.npcs.find((n) => n.id === 'balthazar_herald')!;
+    expect(herald.visible).toBe(true);
+    const strBefore = s.player.baseStrength;
+    const maxHpBefore = computeDerivedStats(s.player).maxHp;
+    s.player.x = herald.x;
+    s.player.y = herald.y + 1;
+    dispatch(s, { type: 'INTERACT', x: herald.x, y: herald.y });
+    expect(s.activeDialogue?.nodeId).toBe('start_chosen');
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'boon_str_chosen' });
+    expect(s.player.baseStrength).toBe(strBefore + 2);
+    expect(computeDerivedStats(s.player).maxHp).toBe(maxHpBefore + 10);
+    expect(isSkillUnlocked(s.player, 'warlord_instinct')).toBe(true);
+  });
+
+  it('supports tactical_step at 50 TU breaking snared with sustained_combat stamina discount', () => {
+    const s = createNewGame('true', 806, 1);
+    enterFloor(s, 5, []);
+    unlockSkill(s, 'tactical_step', []);
+    unlockSkill(s, 'sustained_combat', []);
+    s.player.mp = 10;
+    s.player.stamina = 30;
+    s.player.statuses.push({ id: 'snared', turns: 2, intensity: 1 });
+    const sx = s.player.x;
+    const sy = s.player.y;
+    dispatch(s, { type: 'USE_SKILL', skillId: 'tactical_step', targetX: sx + 1, targetY: sy });
+    expect(s.player.x).toBe(sx + 1);
+    expect(s.player.statuses.some((st) => st.id === 'snared')).toBe(false);
+    // 12 * 0.65 = 8 stamina cost (+6 regen on tick -> 28)
+    expect(s.player.stamina).toBe(28);
+  });
+
+  it('runs Latran 3 stances, blood_brazier smash, blocked vs unblocked blood harvest, clean rewards, and floor6_stairs gate', () => {
+    const s = createNewGame('true', 807, 1);
+    enterFloor(s, 5, []);
+    // Floor 6 stairs gated while Latran alive
+    s.player.x = 101;
+    s.player.y = 18;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.currentSector).not.toBe('floor6_stairs');
+
+    const boss = s.monsters.find((m) => m.defId === 'orc_chief_latran')!;
+    s.player.x = boss.x - 1;
+    s.player.y = boss.y;
+    s.currentSector = 'f5_blood_plateau';
+    // Trigger Stance II -> spawns blood_brazier at (84, 9)
+    boss.hp = Math.round(boss.maxHp * 0.6);
+    dispatch(s, { type: 'WAIT' });
+    expect(boss.phase).toBe(2);
+    expect(s.tiles[9]![84]!.kind).toBe('blood_brazier');
+
+    // Smash blood_brazier -> removes light & sets Latran off_balance
+    s.tiles[9]![84]!.hp = 1;
+    s.player.x = 83;
+    s.player.y = 9;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.tiles[9]![84]!.kind).toBe('rubble');
+    expect(boss.statuses.some((st) => st.id === 'off_balance')).toBe(true);
+
+    // Stance III Blood Harvest blocked vs unblocked
+    boss.phase = 3;
+    boss.hp = Math.round(boss.maxHp * 0.25);
+    boss.statuses = [];
+    s.player.x = boss.x - 1;
+    s.player.y = boss.y;
+    s.player.hp = 200;
+    s.player.statuses = [{ id: 'active_block', turns: 2, intensity: 1 }];
+    boss.telegraph = { kind: 'orc_heavy_slash', targetX: s.player.x, targetY: s.player.y, expectedDamage: 30 };
+    const hpBeforeBlocked = boss.hp;
+    dispatch(s, { type: 'WAIT' });
+    expect(boss.hp).toBeLessThanOrEqual(hpBeforeBlocked);
+
+    // Unblocked hit heals Latran +10 HP
+    boss.hp = Math.round(boss.maxHp * 0.25);
+    s.player.x = boss.x - 1;
+    s.player.y = boss.y;
+    s.player.hp = 200;
+    s.player.statuses = [];
+    boss.telegraph = { kind: 'orc_heavy_slash', targetX: s.player.x, targetY: s.player.y, expectedDamage: 30 };
+    const hpBeforeUnblocked = boss.hp;
+    dispatch(s, { type: 'WAIT' });
+    expect(boss.hp).toBe(hpBeforeUnblocked + 10);
+
+    // Clean kill rewards: baltas_earring (ring1), stronghold_breaker, warlord_instinct
+    boss.hp = 1;
+    s.player.x = boss.x - 1;
+    s.player.y = boss.y;
+    s.currentSector = 'f5_blood_plateau';
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(boss.alive).toBe(false);
+    expect(s.player.titles).toContain('stronghold_breaker');
+    expect(isSkillUnlocked(s.player, 'warlord_instinct')).toBe(true);
+    const earSlot = s.player.inventory.findIndex((it) => it?.itemId === 'baltas_earring');
+    expect(earSlot).toBeGreaterThanOrEqual(0);
+    dispatch(s, { type: 'EQUIP_ITEM', slotIndex: earSlot });
+    expect(s.player.equipment.ring1?.itemId).toBe('baltas_earring');
+
+    // Step onto Floor 6 stairs -> clears Floor 5 & reports maxFloor 6
+    s.player.x = 106;
+    s.player.y = 18;
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.floorCleared).toBe(true);
+    expect(computeReachedFloor(s)).toBe(6);
+  });
+
+  it('activates threshold_of_death trap warning, discernment enemy details, and ashen_wrist_guard oil-fire mitigation', () => {
+    const s = createNewGame('true', 808, 1);
+    enterFloor(s, 5, []);
+    unlockSkill(s, 'threshold_of_death', []);
+    unlockSkill(s, 'discernment', []);
+    const tx = s.player.x + 2;
+    const ty = s.player.y;
+    s.tiles[ty]![tx]!.kind = 'spike_trap';
+    dispatch(s, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(s.tiles[ty]![tx]!.inspected).toBe(true);
+    expect(s.log.some((l) => l.text.includes('На пороге смерти'))).toBe(true);
+
+    const mob = s.monsters.find((m) => m.defId === 'orc_shieldbearer')!;
+    dispatch(s, { type: 'INSPECT', x: mob.x, y: mob.y });
+    expect(s.log.some((l) => l.text.includes('Распознавание') && l.text.includes('Слабость:'))).toBe(true);
+
+    // Oil fire tick halved by ashen_wrist_guard (1 dmg instead of 2)
+    s.player.equipment.wristGuard = { uid: 'wg', itemId: 'ashen_wrist_guard', count: 1 };
+    s.tiles[s.player.y]![s.player.x]!.fireTurns = 3;
+    s.tiles[s.player.y]![s.player.x]!.fireSource = 'oil';
+    const hpStart = s.player.hp;
+    dispatch(s, { type: 'WAIT' });
+    expect(hpStart - s.player.hp).toBe(1);
+  });
+
+  it('prevents knockback arena escapes, tactical_step stair-seal bypass, smoke projectile pierce, and bomb skipping war_drum', () => {
+    const s = createNewGame('true', 809, 1);
+    enterFloor(s, 5, []);
+    unlockSkill(s, 'mighty_strike', []);
+    unlockSkill(s, 'tactical_step', []);
+
+    // 1. Knockback cannot push Latran onto door_boss (61,18) or out of f5_blood_plateau
+    const boss = s.monsters.find((m) => m.defId === 'orc_chief_latran')!;
+    boss.x = 62;
+    boss.y = 18;
+    s.player.x = 63;
+    s.player.y = 18;
+    s.player.mp = 20;
+    s.player.stamina = 40;
+    s.currentSector = 'f5_blood_plateau';
+    dispatch(s, { type: 'USE_SKILL', skillId: 'mighty_strike' });
+    expect(boss.x).toBe(62);
+    expect(boss.y).toBe(18);
+    expect(s.tiles[boss.y]![boss.x]!.sector).toBe('f5_blood_plateau');
+
+    // 2. tactical_step cannot cross into sealed floor6_stairs while Latran lives
+    s.player.x = 100;
+    s.player.y = 18;
+    s.player.mp = 20;
+    s.player.stamina = 40;
+    if (s.player.skills.tactical_step) s.player.skills.tactical_step.cooldown = 0;
+    dispatch(s, { type: 'USE_SKILL', skillId: 'tactical_step', targetX: 101, targetY: 18 });
+    expect(s.player.x).toBe(100);
+    expect(s.currentSector).not.toBe('floor6_stairs');
+
+    // 3. fire_bomb splash damages war_drum (45,71)
+    const drumHp0 = s.tiles[71]![45]!.hp ?? 30;
+    addItemToInventory(s, 'fire_bomb', 1);
+    const bombSlot = s.player.inventory.findIndex((it) => it?.itemId === 'fire_bomb');
+    s.player.x = 44;
+    s.player.y = 70;
+    s.currentSector = 'f5_outer_palisade';
+    s.tiles[71]![44]!.fog = 2;
+    s.tiles[71]![45]!.fog = 2;
+    dispatch(s, { type: 'USE_ITEM', slotIndex: bombSlot, targetX: 44, targetY: 71 });
+    expect(s.tiles[71]![45]!.hp ?? 30).toBeLessThan(drumHp0);
+
+    // 4. In-flight javelin stops at opaque smoke_cloud (37,70)
+    s.player.x = 35;
+    s.player.y = 70;
+    s.projectiles.push({
+      id: 'smoke_jav',
+      kind: 'javelin',
+      x: 39,
+      y: 70,
+      dx: -1,
+      dy: 0,
+      owner: 'enemy',
+      damage: 20,
+      stepsPerTurn: 4,
+      rangeLeft: 6,
+      alive: true,
+    });
+    const hpBeforeJav = s.player.hp;
+    dispatch(s, { type: 'WAIT' });
+    expect(s.player.hp).toBe(hpBeforeJav);
+    expect(s.projectiles.some((pr) => pr.id === 'smoke_jav')).toBe(false);
   });
 });

@@ -39,7 +39,17 @@ export type SectorId =
   | 'f4_mid_camp'
   | 'f4_warlord_gate'
   | 'f4_boss_arena'
-  | 'floor5_stairs';
+  | 'floor5_stairs'
+  | 'f5_entry_camp'
+  | 'f5_outer_palisade'
+  | 'f5_drum_courtyard'
+  | 'f5_blood_sanctum'
+  | 'f5_mid_camp'
+  | 'f5_war_bastion'
+  | 'f5_secret_chapel'
+  | 'f5_plateau_gate'
+  | 'f5_blood_plateau'
+  | 'floor6_stairs';
 
 export type BodyZone = 'head' | 'torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
 
@@ -263,7 +273,11 @@ export type TileKind =
   | 'dread_totem'
   | 'choking_ash'
   | 'ember_bed'
-  | 'altar_balthazar';
+  | 'altar_balthazar'
+  | 'war_drum'
+  | 'blood_brazier'
+  | 'smoke_cloud'
+  | 'plague_pool';
 
 export type FogState = 0 | 1 | 2; // 0 unexplored, 1 explored, 2 visible
 
@@ -284,7 +298,8 @@ export interface MapLight {
     | 'forge'
     | 'banner'
     | 'ember'
-    | 'balthazar';
+    | 'balthazar'
+    | 'blood_gold';
 }
 
 export type TileDecorKind =
@@ -333,7 +348,16 @@ export interface TrapCorridorState {
 
 export interface ProjectileEntity {
   id: string;
-  kind: 'arrow_regular' | 'arrow_poison' | 'arrow_paralysis' | 'fireball' | 'arcane_bolt' | 'spirit_shard';
+  kind:
+    | 'arrow_regular'
+    | 'arrow_poison'
+    | 'arrow_paralysis'
+    | 'fireball'
+    | 'arcane_bolt'
+    | 'spirit_shard'
+    | 'javelin'
+    | 'throwing_axe'
+    | 'blood_bolt';
   x: number;
   y: number;
   dx: number;
@@ -383,7 +407,9 @@ export type StatusEffectId =
   | 'shield_brace'
   | 'rage'
   | 'orc_guard'
-  | 'ash_choke';
+  | 'ash_choke'
+  | 'phalanx_aura'
+  | 'blood_curse';
 
 export interface ActiveStatus {
   id: StatusEffectId;
@@ -420,7 +446,15 @@ export interface MonsterTelegraph {
     | 'orc_ash_stomp'
     | 'orc_rush'
     | 'orc_pommel_smash'
-    | 'orc_berserk_rend';
+    | 'orc_berserk_rend'
+    | 'javelin_throw'
+    | 'blood_hex'
+    | 'war_curse'
+    | 'shield_bash'
+    | 'axe_throw'
+    | 'siege_leap'
+    | 'blood_pact_bolt'
+    | 'echo_cleave';
   targetX: number;
   targetY: number;
   bounceX?: number;
@@ -447,7 +481,14 @@ export type MonsterRole =
   | 'orc_spearman'
   | 'orc_brawler'
   | 'orc_elite'
-  | 'orc_warrior_boss';
+  | 'orc_warrior_boss'
+  | 'orc_shieldbearer'
+  | 'orc_javelineer'
+  | 'orc_blood_shaman'
+  | 'orc_berserker'
+  | 'orc_honor_guard'
+  | 'orc_echo_bearer'
+  | 'orc_chief_latran';
 
 export interface MonsterDef {
   id: string;
@@ -523,6 +564,14 @@ export interface MonsterEntity {
   pommelCooldown?: number;
   weaponLockCooldown?: number;
   phase2Triggered?: boolean;
+  javelinCooldown?: number;
+  hexCooldown?: number;
+  curseCooldown?: number;
+  leapCooldown?: number;
+  axeThrowCooldown?: number;
+  hornPulseCooldown?: number;
+  bloodFrenzyActive?: boolean;
+  isEchoMiniBoss?: boolean;
 }
 
 export interface NpcEntity {
@@ -533,7 +582,8 @@ export interface NpcEntity {
     | 'ancient_stele'
     | 'captive_blacksmith'
     | 'lakiratas_altar'
-    | 'balthazar_altar';
+    | 'balthazar_altar'
+    | 'balthazar_herald';
   name: string;
   title: string;
   x: number;
@@ -558,6 +608,13 @@ export interface FloorProgressState {
   secretBraziersLit?: string[];
   secretStatBonusClaimed?: boolean;
   mightyStrikeHints?: number;
+  secretBannerRead?: boolean;
+  secretDrumsSmashed?: string[];
+  echoDefeated?: boolean;
+  heraldRewardClaimed?: boolean;
+  shamansDefeated?: number;
+  latranBrazierCooldown?: number;
+  warlordAmbushGuardUsed?: boolean;
   blacksmithRescued?: boolean;
   secretPuzzleSolved?: boolean;
   secretPlatesPressed?: string[];
@@ -667,6 +724,8 @@ export interface PlayerState {
   dive: DiveState;
   sparring: SparringState;
   enduranceCooldown: number;
+  bonusMaxHp?: number;
+  bonusMaxMp?: number;
   weaponPoisonTurns?: number;
   armorFortifyBonus?: number;
   shoveCooldown?: number;

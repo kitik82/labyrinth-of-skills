@@ -395,6 +395,18 @@ export function MinimapPanel({
         else if (t.sector === 'f4_warlord_gate') ctx.fillStyle = '#6e4238';
         else if (t.sector === 'f4_boss_arena') ctx.fillStyle = '#7d1c1c';
         else if (t.sector === 'floor5_stairs') ctx.fillStyle = '#f0be4a';
+        else if (t.kind === 'war_drum') ctx.fillStyle = '#d98a36';
+        else if (t.kind === 'blood_brazier') ctx.fillStyle = '#e03e4b';
+        else if (t.kind === 'smoke_cloud') ctx.fillStyle = '#6c707a';
+        else if (t.kind === 'plague_pool') ctx.fillStyle = '#6b8036';
+        else if (t.sector === 'f5_entry_camp' || t.sector === 'f5_mid_camp') ctx.fillStyle = '#6e523a';
+        else if (t.sector === 'f5_outer_palisade' || t.sector === 'f5_drum_courtyard') ctx.fillStyle = '#5c4b44';
+        else if (t.sector === 'f5_blood_sanctum') ctx.fillStyle = '#662833';
+        else if (t.sector === 'f5_war_bastion') ctx.fillStyle = '#4e4852';
+        else if (t.sector === 'f5_secret_chapel') ctx.fillStyle = '#7a6845';
+        else if (t.sector === 'f5_plateau_gate') ctx.fillStyle = '#733b3b';
+        else if (t.sector === 'f5_blood_plateau') ctx.fillStyle = '#821c22';
+        else if (t.sector === 'floor6_stairs') ctx.fillStyle = '#f5d26a';
         else ctx.fillStyle = t.fog === 2 ? '#747b82' : '#474954';
         ctx.fillRect(x * 2, y * 2, 2, 2);
       }
@@ -716,9 +728,15 @@ export function HotbarDock({ game }: { game: GameState }) {
                 : isBossVisible.phase === 2
                   ? '[ ФАЗА II: ПЛАМЯ ]'
                   : ''
-              : isBossVisible.phase >= 2
-                ? '[ БЕРСЕРК! ]'
-                : '';
+              : isBossVisible.defId === 'orc_chief_latran'
+                ? isBossVisible.phase >= 3
+                  ? '[ КРОВАВЫЙ ДОГОВОР! ]'
+                  : isBossVisible.phase === 2
+                    ? '[ СТОЙКА II: ОСАДА ]'
+                    : '[ СТОЙКА I ]'
+                : isBossVisible.phase >= 2
+                  ? '[ БЕРСЕРК! ]'
+                  : '';
         return (
           <div
             className="panel-stone"
@@ -1014,7 +1032,9 @@ export function HotbarDock({ game }: { game: GameState }) {
             const def = SKILLS[id]!;
             const sk = p.skills[id];
             const isFire = id === 'fireball';
-            const isTargetingFire = isFire && targetingMode?.kind === 'fireball';
+            const isStep = id === 'tactical_step';
+            const isTargeted = isFire || isStep;
+            const isTargetingFire = (isFire && targetingMode?.kind === 'fireball') || (isStep && targetingMode?.kind === 'tactical_step');
             const noMana = p.mp < def.manaCost;
             const cooldown = sk?.cooldown ?? 0;
             const onCd = cooldown > 0;
@@ -1030,8 +1050,9 @@ export function HotbarDock({ game }: { game: GameState }) {
                 data-testid={`skill-slot-${slotNum}`}
                 disabled={onCd || noMana}
                 onClick={() => {
-                  if (isFire) {
-                    setTargetingMode(targetingMode?.kind === 'fireball' ? null : { kind: 'fireball' });
+                  if (isTargeted) {
+                    const kind = isFire ? 'fireball' : 'tactical_step';
+                    setTargetingMode(targetingMode?.kind === kind ? null : { kind });
                   } else {
                     sendCommand({ type: 'USE_SKILL', skillId: id });
                   }
@@ -1298,7 +1319,7 @@ export function HotbarDock({ game }: { game: GameState }) {
             zIndex: 30,
           }}
         >
-          Выберите клетку на карте для цели ({targetingMode.kind === 'fireball' ? 'Огненный шар' : targetingMode.kind === 'weapon_skill' ? (SKILLS[targetingMode.skillId ?? '']?.name ?? 'Навык оружия') : targetingMode.kind === 'bow' ? 'Выстрел' : 'Бросок'}) • Esc отмена
+          Выберите клетку на карте для цели ({targetingMode.kind === 'fireball' ? 'Огненный шар' : targetingMode.kind === 'tactical_step' ? 'Тактический шаг' : targetingMode.kind === 'weapon_skill' ? (SKILLS[targetingMode.skillId ?? '']?.name ?? 'Навык оружия') : targetingMode.kind === 'bow' ? 'Выстрел' : 'Бросок'}) • Esc отмена
         </div>
       )}
     </>
@@ -1437,7 +1458,8 @@ export function MobileTouchControls({ game }: { game: GameState }) {
               const onCd = cooldown > 0;
               const noMana = p.mp < def.manaCost;
               const isFire = id === 'fireball';
-              const isTargetingFire = isFire && targetingMode?.kind === 'fireball';
+              const isStep = id === 'tactical_step';
+              const isTargetingFire = (isFire && targetingMode?.kind === 'fireball') || (isStep && targetingMode?.kind === 'tactical_step');
               return (
                 <button
                   key={`touch-skill-${slotNum}`}
@@ -1447,8 +1469,9 @@ export function MobileTouchControls({ game }: { game: GameState }) {
                   className={`mobile-touch-btn mobile-touch-btn--skill${isTargetingFire ? ' mobile-touch-btn--skill-active' : ''}`}
                   aria-label={`${def.name} [${slotNum}]`}
                   onClick={() => {
-                    if (isFire) {
-                      setTargetingMode(isTargetingFire ? null : { kind: 'fireball' });
+                    if (isFire || isStep) {
+                      const kind = isFire ? 'fireball' : 'tactical_step';
+                      setTargetingMode(isTargetingFire ? null : { kind });
                     } else {
                       sendCommand({ type: 'USE_SKILL', skillId: id });
                     }

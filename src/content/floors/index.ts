@@ -10,6 +10,7 @@ import { buildFloor1, FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from './fl
 import { buildFloor2, FLOOR2_HEIGHT, FLOOR2_LANDMARKS, FLOOR2_WIDTH } from './floor02.ts';
 import { buildFloor3, FLOOR3_HEIGHT, FLOOR3_LANDMARKS, FLOOR3_WIDTH } from './floor03.ts';
 import { buildFloor4, FLOOR4_HEIGHT, FLOOR4_LANDMARKS, FLOOR4_WIDTH } from './floor04.ts';
+import { buildFloor5, FLOOR5_HEIGHT, FLOOR5_LANDMARKS, FLOOR5_WIDTH } from './floor05.ts';
 
 export interface BuiltFloor {
   tiles: FloorTile[][];
@@ -29,6 +30,10 @@ export interface FloorLandmarksCommon {
   lifeSpringCenter?: { x: number; y: number };
   secretBrickPos?: { x: number; y: number };
   secretRiddleBraziers?: Array<{ x: number; y: number }>;
+  secretCrackedDrums?: Array<{ x: number; y: number }>;
+  tornBannerPos?: { x: number; y: number };
+  bloodBrazierPos?: { x: number; y: number };
+  heraldPos?: { x: number; y: number };
   altarPos?: { x: number; y: number };
   anvilPos?: { x: number; y: number };
   cagePos?: { x: number; y: number };
@@ -233,6 +238,72 @@ const FLOOR_REGISTRY: Record<number, FloorDef> = {
       blacksmithCampPos: FLOOR4_LANDMARKS.blacksmithCampPos,
     },
     build: buildFloor4,
+  },
+  5: {
+    id: 5,
+    name: 'Орочья Твердыня: Кровавое Плато Вождя',
+    width: FLOOR5_WIDTH,
+    height: FLOOR5_HEIGHT,
+    entrySector: 'f5_entry_camp',
+    spawnPos: { ...FLOOR5_LANDMARKS.spawnPos },
+    darkSectors: [
+      'f5_outer_palisade',
+      'f5_drum_courtyard',
+      'f5_blood_sanctum',
+      'f5_war_bastion',
+      'f5_secret_chapel',
+      'f5_blood_plateau',
+    ],
+    bossArenaSector: 'f5_blood_plateau',
+    stairsSector: 'floor6_stairs',
+    chestLoot: {
+      [`${FLOOR5_LANDMARKS.secretChestPos.x},${FLOOR5_LANDMARKS.secretChestPos.y}`]: {
+        items: [
+          { itemId: 'blood_oath_band', count: 1 },
+          { itemId: 'designated_stat_potion', count: 1 },
+          { itemId: 'plague_ward_tonic', count: 2 },
+        ],
+        logText:
+          '[ Сундук Первого Клятвоприносца открыт! Получено: Перстень кровавого обета, Зелье направленной характеристики и Отвар от скверны ×2! ]',
+        toastText: '[ РЕЛИКВИЯ КЛЯТВОПРИНОСЦА ПОЛУЧЕНА! ]',
+      },
+      [`${FLOOR5_LANDMARKS.midCampChestPos.x},${FLOOR5_LANDMARKS.midCampChestPos.y}`]: {
+        items: [
+          { itemId: 'hp_potion', count: 2 },
+          { itemId: 'plague_ward_tonic', count: 2 },
+          { itemId: 'bandage', count: 3 },
+          { itemId: 'splint', count: 2 },
+        ],
+        logText:
+          '[ Сундук привала открыт! Получено: Зелье здоровья ×2, Отвар от скверны ×2, Бинт ×3 и Шина ×2! ]',
+        toastText: '[ ПРИПАСЫ ПРИВАЛА ПОЛУЧЕНЫ ]',
+      },
+      [`${FLOOR5_LANDMARKS.sanctumChestPos.x},${FLOOR5_LANDMARKS.sanctumChestPos.y}`]: {
+        items: [
+          { itemId: 'plague_ward_tonic', count: 2 },
+          { itemId: 'calming_tonic', count: 2 },
+          { itemId: 'warlord_blood_iron', count: 2 },
+          { itemId: 'hp_potion', count: 1 },
+        ],
+        logText:
+          '[ Сундук Кровавого Святилища открыт! Получено: Отвар от скверны ×2, Успокаивающий отвар ×2, Кровавое железо вождя ×2 и Зелье здоровья! ]',
+        toastText: '[ ДАРЫ КРОВАВОГО СВЯТИЛИЩА ПОЛУЧЕНЫ! ]',
+      },
+    },
+    landmarks: {
+      bossDoorPos: FLOOR5_LANDMARKS.bossDoorPos,
+      secretBrickPos: FLOOR5_LANDMARKS.secretBrickPos,
+      secretCrackedDrums: FLOOR5_LANDMARKS.secretCrackedDrums,
+      tornBannerPos: FLOOR5_LANDMARKS.tornBannerPos,
+      bloodBrazierPos: FLOOR5_LANDMARKS.bloodBrazierPos,
+      heraldPos: FLOOR5_LANDMARKS.heraldPos,
+      anvilPos: FLOOR5_LANDMARKS.anvilPos,
+      stairsDownPos: FLOOR5_LANDMARKS.stairsDownPos,
+      bossArenaRect: FLOOR5_LANDMARKS.bossArenaRect,
+      floor2DwarfPos: FLOOR5_LANDMARKS.dwarfPos,
+      blacksmithCampPos: FLOOR5_LANDMARKS.blacksmithCampPos,
+    },
+    build: buildFloor5,
   },
 };
 
