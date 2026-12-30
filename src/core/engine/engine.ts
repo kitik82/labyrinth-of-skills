@@ -1287,7 +1287,9 @@ function resolveProjectiles(state: GameState, events: GameEvent[]): void {
             }
           }
           if (pr.kind === 'arrow_paralysis' && mon.alive) {
-            if (mon.isBoss && mon.phase === 2 && DIFFICULTIES[state.difficulty].bossBerserkImmuneToParalysis) {
+            if (mon.defId === 'lakiratas_servant_awakened') {
+              appendLog(state, 'danger', 'Багровая аура Лакиратаса отторгает паралич!');
+            } else if (mon.isBoss && mon.phase === 2 && DIFFICULTIES[state.difficulty].bossBerserkImmuneToParalysis) {
               appendLog(state, 'danger', 'Берсерк игнорирует парализующую стрелу!');
             } else {
               addOrRefreshStatus(mon.statuses, 'paralysis', mon.isBoss ? 5 : 4, 1);
@@ -1704,7 +1706,12 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
   for (const mon of state.monsters) {
     if (!mon.alive || mon.isDummy) continue;
     const def = MONSTERS[mon.defId]!;
-    const speedFactor = mon.isBoss && mon.phase === 2 ? 0.78 : 1.0;
+    const speedFactor =
+      mon.defId === 'lakiratas_servant_awakened' && mon.hp <= mon.maxHp * 0.4
+        ? 0.8
+        : mon.isBoss && mon.phase === 2
+          ? 0.78
+          : 1.0;
     mon.energy += tuSpent;
 
     // Burn / Poison DoTs
@@ -2137,8 +2144,13 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
     isCrit,
   });
 
-  // Cashing in a counter-hit on the Boss ends its brief off_balance window (pillar stun uses paralysis separately!)
-  if (mon.alive && mon.isBoss && wasOffBalance && !hasStatus(mon.statuses, 'paralysis')) {
+  // Cashing in a counter-hit on a Boss or True Awakened Servant ends its brief off_balance window
+  if (
+    mon.alive &&
+    (mon.isBoss || mon.defId === 'lakiratas_servant_awakened') &&
+    wasOffBalance &&
+    !hasStatus(mon.statuses, 'paralysis')
+  ) {
     removeStatus(mon.statuses, 'off_balance');
   }
 
@@ -2708,6 +2720,7 @@ function spawnLakiratasServant(
     isNpcSpar: false,
     role: 'lakiratas_servant',
     awakened: isAwakened,
+    bombWardActive: isAwakened,
     activeCombatTurns: 0,
     disarmCooldown: 0,
   });

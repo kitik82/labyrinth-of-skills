@@ -340,7 +340,8 @@ export function pickNextGoblinTarget(
     return;
   }
 
-  if (hasStatus(mon.statuses, 'frost_slow') && state.turn % 2 === 0) {
+  const isTrueAwakened = mon.defId === 'lakiratas_servant_awakened';
+  if (!isTrueAwakened && hasStatus(mon.statuses, 'frost_slow') && state.turn % 2 === 0) {
     return;
   }
 
@@ -437,7 +438,13 @@ export function pickNextGoblinTarget(
           cheb <= 1 ||
           (dist <= 2 && manhattan(tg.targetX, tg.targetY, p.x, p.y) <= 1));
       if (inHitZone) {
+        const hpBefore = p.hp;
         cb.resolveMonsterAttack(mon);
+        if (mon.defId === 'lakiratas_servant_awakened' && p.hp < hpBefore && mon.alive) {
+          const heal = 9;
+          mon.hp = Math.min(mon.maxHp, mon.hp + heal);
+          appendLog(state, 'danger', `${mon.name} похищает кровь и восстанавливает +${heal} HP!`);
+        }
       } else {
         appendLog(state, 'combat', `Вы ускользаете от багрового рассечения (${mon.name})!`);
       }
@@ -448,7 +455,13 @@ export function pickNextGoblinTarget(
     if (tg.kind === 'disarm_sweep') {
       const inHitZone = !playerInSafe && ((p.x === tg.targetX && p.y === tg.targetY) || cheb <= 1);
       if (inHitZone) {
+        const hpBefore = p.hp;
         cb.resolveMonsterAttack(mon);
+        if (mon.defId === 'lakiratas_servant_awakened' && p.hp < hpBefore && mon.alive) {
+          const heal = 9;
+          mon.hp = Math.min(mon.maxHp, mon.hp + heal);
+          appendLog(state, 'danger', `${mon.name} похищает кровь и восстанавливает +${heal} HP!`);
+        }
         if (!state.isDead) {
           addOrRefreshStatus(p.statuses, 'disarmed', 2, 1);
           appendLog(
@@ -693,15 +706,15 @@ export function pickNextGoblinTarget(
   }
 
   if (isServant) {
-    const isTrueAwakened = mon.defId === 'lakiratas_servant_awakened';
-    const disarmDmg = isTrueAwakened ? 60 : mon.awakened ? 30 : 20;
-    const cleaveDmg = isTrueAwakened ? 84 : mon.awakened ? 42 : 28;
+    const enragedMult = isTrueAwakened && mon.hp <= mon.maxHp * 0.4 ? 1.22 : 1.0;
+    const disarmDmg = Math.round((isTrueAwakened ? 52 : mon.awakened ? 30 : 20) * enragedMult);
+    const cleaveDmg = Math.round((isTrueAwakened ? 70 : mon.awakened ? 42 : 28) * enragedMult);
     if (
       dist <= 1 &&
       (mon.disarmCooldown ?? 0) <= 0 &&
       (mon.awakened || rngChance(state.rngState, 0.35))
     ) {
-      mon.disarmCooldown = 4;
+      mon.disarmCooldown = isTrueAwakened ? 3 : 4;
       mon.facingX = Math.sign(p.x - mon.x);
       mon.facingY = Math.sign(p.y - mon.y);
       mon.telegraph = {

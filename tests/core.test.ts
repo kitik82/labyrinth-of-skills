@@ -1394,9 +1394,20 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     expect(getOrCreateFloorProgress(s3.player, 2).altarState).toBe('awakened');
     const awkServ = s3.monsters.find((m) => m.defId === 'lakiratas_servant_awakened' && m.alive)!;
     expect(awkServ).toBeDefined();
-    expect(awkServ.maxHp).toBe(420);
+    expect(awkServ.maxHp).toBe(440);
     expect(awkServ.awakened).toBe(true);
+    expect(awkServ.bombWardActive).toBe(true);
     expect(awkServ.phase).toBe(2);
+
+    // True Awakened Servant is immune to paralysis arrows
+    s3.player.x = awkServ.x - 2;
+    s3.player.y = awkServ.y;
+    s3.player.equipment.mainHand = { uid: 'test_bow', itemId: 'crude_bow', count: 1 };
+    addItemToInventory(s3, 'arrow_paralysis', 2);
+    fireBowSpecificArrow(s3, awkServ.x, awkServ.y, 'arrow_paralysis');
+    dispatch(s3, { type: 'WAIT' });
+    expect(hasStatus(awkServ.statuses, 'paralysis')).toBe(false);
+    s3.player.equipment.mainHand = null;
 
     // Fleeing True Awakened also seals altar & leaves 1 HP
     const s3Flee = createNewGame('true', 213, 1);

@@ -173,7 +173,7 @@ for (const diff of ['normal', 'true'] as DifficultyId[]) {
 
 function runFloor2EncounterSim(
   difficulty: DifficultyId,
-  encounter: 'goblin_squad' | 'shaman_duo' | 'lakiratas_servant',
+  encounter: 'goblin_squad' | 'shaman_duo' | 'lakiratas_servant' | 'lakiratas_awakened',
   trials = 25
 ) {
   let wins = 0;
@@ -182,21 +182,37 @@ function runFloor2EncounterSim(
   let totalTurns = 0;
   let totalHp = 0;
   let avgDef = 0;
+  const isAwk = encounter === 'lakiratas_awakened';
   for (let t = 0; t < trials; t++) {
     const s = createNewGame(difficulty, 5000 + t * 41, 1);
     enterFloor(s, 2, []);
-    s.player.level = 5;
-    s.player.baseStrength = 14;
-    s.player.baseAgility = 15;
-    s.player.baseIntelligence = 13;
+    s.player.level = isAwk ? 6 : 5;
+    s.player.baseStrength = isAwk ? 16 : 14;
+    s.player.baseAgility = isAwk ? 17 : 15;
+    s.player.baseIntelligence = isAwk ? 14 : 13;
     s.player.equipment.mainHand = { uid: 'f2w', itemId: 'clawed_spear', count: 1 };
     s.player.equipment.offHand = { uid: 'f2s', itemId: 'mine_shield', count: 1 };
     s.player.equipment.armor = { uid: 'f2a', itemId: 'rat_hide_brigandine', count: 1 };
     s.player.equipment.gloves = { uid: 'f2g', itemId: 'claw_gauntlets', count: 1 };
-    addItemToInventory(s, 'hp_potion', encounter === 'lakiratas_servant' ? 1 : 2);
+    if (isAwk) {
+      s.player.equipment.ring1 = { uid: 'f2r1', itemId: 'alpha_fang', count: 1 };
+      if (difficulty === 'true') {
+        s.player.equipment.ring2 = { uid: 'f2r2', itemId: 'tarnished_ring', count: 1 };
+      }
+    }
+    addItemToInventory(s, 'hp_potion', isAwk ? 3 : encounter === 'lakiratas_servant' ? 1 : 2);
+    if (isAwk) addItemToInventory(s, 'rage_potion', 1);
     unlockSkill(s, 'block', []);
     unlockSkill(s, 'shieldmanship', []);
     unlockSkill(s, 'deflection', []);
+    if (isAwk) {
+      unlockSkill(s, 'endurance', []);
+      unlockSkill(s, 'unarmed_grit', []);
+      unlockSkill(s, 'pain_reduction', []);
+      if (difficulty === 'true') {
+        unlockSkill(s, 'iyrak_weapons_technique', []);
+      }
+    }
     if (encounter === 'shaman_duo') {
       unlockSkill(s, 'magic_resistance', []);
       unlockSkill(s, 'mental_resistance', []);
@@ -207,12 +223,12 @@ function runFloor2EncounterSim(
     s.player.mp = d.maxMp;
     s.player.stamina = d.maxStamina;
 
-    if (encounter === 'lakiratas_servant') {
+    if (encounter === 'lakiratas_servant' || isAwk) {
       s.player.x = 92;
       s.player.y = 69;
       s.currentSector = 'lakiratas_altar';
       dispatch(s, { type: 'INTERACT', x: 92, y: 68 });
-      dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'trial_normal' });
+      dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: isAwk ? 'trial_awakened' : 'trial_normal' });
     } else if (encounter === 'shaman_duo') {
       const shaman = s.monsters.find((m) => m.defId === 'goblin_shaman')!;
       s.player.x = shaman.x - 2;
@@ -240,14 +256,17 @@ function runFloor2EncounterSim(
         : null;
 
     const targets =
-      encounter === 'lakiratas_servant'
-        ? () => s.monsters.filter((m) => m.alive && m.defId === 'lakiratas_servant')
-        : encounter === 'shaman_duo'
-          ? () => s.monsters.filter((m) => m.alive && (m.defId === 'goblin_shaman' || m.defId === 'goblin_guard'))
-          : () => s.monsters.filter((m) => m.alive && squadIds!.has(m.id));
+      isAwk
+        ? () => s.monsters.filter((m) => m.alive && m.defId === 'lakiratas_servant_awakened')
+        : encounter === 'lakiratas_servant'
+          ? () => s.monsters.filter((m) => m.alive && m.defId === 'lakiratas_servant')
+          : encounter === 'shaman_duo'
+            ? () => s.monsters.filter((m) => m.alive && (m.defId === 'goblin_shaman' || m.defId === 'goblin_guard'))
+            : () => s.monsters.filter((m) => m.alive && squadIds!.has(m.id));
 
     let finished = false;
-    for (let step = 0; step < 90 && !s.isDead; step++) {
+    const maxSteps = isAwk ? 180 : 90;
+    for (let step = 0; step < maxSteps && !s.isDead; step++) {
       const rem = targets();
       if (rem.length === 0) {
         wins++;
@@ -256,8 +275,13 @@ function runFloor2EncounterSim(
         finished = true;
         break;
       }
+      const rageSlot = isAwk ? s.player.inventory.findIndex((it) => it?.itemId === 'rage_potion') : -1;
+      if (step === 0 && rageSlot >= 0) {
+        dispatch(s, { type: 'USE_ITEM', slotIndex: rageSlot });
+        continue;
+      }
       const hpSlot = s.player.inventory.findIndex((it) => it?.itemId === 'hp_potion');
-      if (s.player.hp < d.maxHp * 0.4 && hpSlot >= 0) {
+      if (s.player.hp < d.maxHp * (isAwk ? 0.55 : 0.4) && hpSlot >= 0) {
         dispatch(s, { type: 'USE_ITEM', slotIndex: hpSlot });
         continue;
       }
@@ -265,7 +289,9 @@ function runFloor2EncounterSim(
         (a, b) => Math.abs(a.x - s.player.x) + Math.abs(a.y - s.player.y) - (Math.abs(b.x - s.player.x) + Math.abs(b.y - s.player.y))
       )[0]!;
       const dist = Math.abs(closest.x - s.player.x) + Math.abs(closest.y - s.player.y);
-      if (closest.telegraph && s.player.stamina >= 10 && step % 2 === 0) {
+      if (isAwk && closest.telegraph && s.player.mp >= 5 && (s.player.skills.deflection?.cooldown ?? 0) === 0) {
+        dispatch(s, { type: 'USE_SKILL', skillId: 'deflection' });
+      } else if (closest.telegraph && s.player.stamina >= 10 && (isAwk || step % 2 === 0)) {
         dispatch(s, { type: 'BLOCK' });
       } else if (dist === 1) {
         dispatch(s, { type: 'MOVE_OR_ATTACK', dx: closest.x - s.player.x, dy: closest.y - s.player.y });
@@ -288,8 +314,9 @@ function runFloor2EncounterSim(
 console.log('\n=== FLOOR 2 ENCOUNTER BALANCE SIMULATIONS ===');
 for (const diff of ['normal', 'true'] as DifficultyId[]) {
   console.log(`\n--- Floor 2 (${diff.toUpperCase()}) ---`);
-  for (const enc of ['goblin_squad', 'shaman_duo', 'lakiratas_servant'] as const) {
-    const r = runFloor2EncounterSim(diff, enc, 25);
+  for (const enc of ['goblin_squad', 'shaman_duo', 'lakiratas_servant', 'lakiratas_awakened'] as const) {
+    const trials = enc === 'lakiratas_awakened' ? 100 : 25;
+    const r = runFloor2EncounterSim(diff, enc, trials);
     console.log(
       `${enc.padEnd(18)} | Wins: ${String(r.wins).padStart(2)}/${r.trials} (${Math.round((r.wins / r.trials) * 100)}%) | Deaths: ${r.deaths} | TO: ${r.timeouts} | AvgTurns: ${r.avgTurns} | AvgHP: ${r.avgHp} | DEF: ${r.avgDef}`
     );
