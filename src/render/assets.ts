@@ -33,14 +33,13 @@ export class AssetBank {
       entries.push([`basalt_floor_${i}`, `${ASSETS_BASE}assets/tiles/basalt_floor_${i}.png`]);
     }
     entries.push(['wall_top_solid', `${ASSETS_BASE}assets/tiles/wall_top_solid.png`]);
-    for (const w of ['wall', 'secret_wall', 'mural_wall', 'arrow_slit_wall', 'house_wall']) {
+    for (const w of ['wall', 'secret_wall', 'mural_wall', 'arrow_slit_wall']) {
       entries.push([`${w}_face`, `${ASSETS_BASE}assets/tiles/${w}_face.png`]);
-      entries.push([`${w}_cap`, `${ASSETS_BASE}assets/tiles/${w}_cap.png`]);
     }
     for (let r = 0; r < 3; r++) {
       entries.push([`house_roof_${r}`, `${ASSETS_BASE}assets/tiles/house_roof_${r}.png`]);
     }
-    for (const h of ['house_roof_ridge', 'house_roof_eave', 'house_wall_plaster', 'house_wall_window', 'house_wall_door']) {
+    for (const h of ['house_roof_eave', 'house_wall_plaster', 'house_wall_window', 'house_wall_door']) {
       entries.push([h, `${ASSETS_BASE}assets/tiles/${h}.png`]);
     }
     for (let v = 0; v < 2; v++) {

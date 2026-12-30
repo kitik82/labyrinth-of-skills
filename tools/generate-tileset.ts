@@ -491,19 +491,6 @@ genWallFace('arrow_slit_wall_face', 4501, 'arrow_slit');
   save(top, OUT_TILES, 'wall_top_solid');
 }
 
-// Legacy caps kept for fallback safety
-function genWallCap(name: string) {
-  const cap = createPng(32, 16);
-  rect(cap, 0, 0, 32, 16, '#13121a');
-  rect(cap, 0, 1, 32, 13, '#1f202a');
-  rect(cap, 0, 14, 32, 1, '#484c5a');
-  rect(cap, 0, 15, 32, 1, '#14131a');
-  save(cap, OUT_TILES, name);
-}
-for (const w of ['wall', 'secret_wall', 'mural_wall', 'arrow_slit_wall']) {
-  genWallCap(`${w}_cap`);
-}
-
 // ---------- MULTI-TILE MEDIEVAL COTTAGES ----------
 for (let v = 0; v < 3; v++) {
   const roof = createPng(32, 32);
@@ -538,14 +525,6 @@ for (let v = 0; v < 3; v++) {
 }
 
 {
-  // Roof ridge cap
-  const ridge = createPng(32, 32);
-  rect(ridge, 0, 0, 32, 32, '#5a3125');
-  rect(ridge, 0, 0, 32, 4, '#2e1a16');
-  rect(ridge, 0, 4, 32, 2, '#995c42');
-  rect(ridge, 0, 6, 32, 2, '#3d211b');
-  save(ridge, OUT_TILES, 'house_roof_ridge');
-
   // Roof overhanging eave (32x16) above cottage front facade
   const eave = createPng(32, 16);
   rect(eave, 0, 0, 32, 16, '#311914');
@@ -653,11 +632,6 @@ function paintTimberPlasterBase(p: PNG, seed: number) {
   rect(dr, 8, 29, 16, 3, '#50525e');
   rect(dr, 8, 31, 16, 1, '#14121a');
   save(dr, OUT_TILES, 'house_wall_door');
-
-  // Legacy aliases
-  save(win, OUT_TILES, 'house_wall_face');
-  const legacyEave = PNG.sync.read(fs.readFileSync(path.join(OUT_TILES, 'house_roof_eave.png')));
-  save(legacyEave, OUT_TILES, 'house_wall_cap');
 }
 
 // ---------- LUSH VILLAGE NATURE & STREET PROPS ----------

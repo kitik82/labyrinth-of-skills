@@ -6,8 +6,7 @@ import { PALETTE_RGB } from '../src/content/palette.ts';
 const RAW_DIR = path.resolve('raw-assets');
 const OUT_SPRITES = path.resolve('public/assets/sprites');
 const OUT_PORTRAITS = path.resolve('public/assets/portraits');
-const QA_OUT = 'C:\\Users\\PRAGMA-PC-16\\.gemini\\antigravity\\brain\\e5939da1-9b35-4bdd-868d-e9d07e4fa417\\scratch\\_qa_hero_outfits.png';
-const QA_RECOLOR_OUT = 'C:\\Users\\PRAGMA-PC-16\\.gemini\\antigravity\\brain\\e5939da1-9b35-4bdd-868d-e9d07e4fa417\\scratch\\_qa_hero_recolor.png';
+const QA_OUT_DIR = process.env.QA_OUT_DIR ? path.resolve(process.env.QA_OUT_DIR) : null;
 
 const OUTFIT_NATIVE_HEX: Record<OutfitId, string> = {
   wanderer: '#4a3222',
@@ -18,7 +17,7 @@ const OUTFIT_NATIVE_HEX: Record<OutfitId, string> = {
 
 fs.mkdirSync(OUT_SPRITES, { recursive: true });
 fs.mkdirSync(OUT_PORTRAITS, { recursive: true });
-fs.mkdirSync(path.dirname(QA_OUT), { recursive: true });
+if (QA_OUT_DIR) fs.mkdirSync(QA_OUT_DIR, { recursive: true });
 
 export const OUTFIT_IDS = ['wanderer', 'mercenary', 'ranger', 'acolyte'] as const;
 export const GENDER_IDS = ['male', 'female'] as const;
@@ -1212,5 +1211,7 @@ function writeQaSheet(
 
 const pRes = buildPortraits();
 const sRes = buildSprites();
-writeQaSheet(QA_OUT, pRes.portraits, sRes.sprites);
-writeQaSheet(QA_RECOLOR_OUT, pRes.portraits, sRes.sprites, pRes.maskAtlas, sRes.maskAtlas, true);
+if (QA_OUT_DIR) {
+  writeQaSheet(path.join(QA_OUT_DIR, '_qa_hero_outfits.png'), pRes.portraits, sRes.sprites);
+  writeQaSheet(path.join(QA_OUT_DIR, '_qa_hero_recolor.png'), pRes.portraits, sRes.sprites, pRes.maskAtlas, sRes.maskAtlas, true);
+}

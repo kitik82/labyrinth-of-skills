@@ -1,121 +1,64 @@
 # AI Handoff — Текущее состояние, на чём остановились, что дальше
 
-Документ для любого ИИ-ассистента на любом компьютере: прочитав его вместе с `AGENTS.md`, можно продолжать работу без дополнительных объяснений от пользователя.
+Документ для любого ИИ-ассистента на любом компьютере: прочитав его вместе с [`AGENTS.md`](../AGENTS.md), можно продолжать работу без дополнительных объяснений от пользователя.
 
 ## 1. Статус
-Актуальная `main` включает 1-й, 2-й и **3-й этажи** («Бастион Хобгоблинов и Залы Знамени», `116×88`), настройку деплоя Cloudflare Worker (`MAX_ALLOWED_FLOOR=4` в коде; деплой на прод — см. ниже), Алтарь Лакиратаса (`trial_normal` / `trial_awakened` ~1% прохождения) и все полировочные патчи.
+Актуальная `main` включает **1-й, 2-й и 3-й этажи**, временный откат времени ко входу на этаж при смерти (`TEMP_REWIND_ON_DEATH = true`), полный аудит/полировку этажей 1–3, а также задеплоенный **Cloudflare Worker (`MAX_ALLOWED_FLOOR=4`) + D1 + Durable Object (`ChatRoomDO`)**.
 
-Проверки: `typecheck` — 0 ошибок; `validate` — **Этажи 1 + 2 + 3** (54 предмета, **28 навыков**, 21 монстр; F3: 27 спавнов, 9 ориентиров, 9 обрамлённых дверей, **без обхода в тронный зал**, `125` декоративных тайлов, `4 war_banner / 2 dread_totem / 10 oil_barrel / 8 goblin_barricade / 1 lever_off`); `test` — **73/73**; `build` — успешно **без предупреждений**. GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ — автодеплой работает с `VITE_API_URL`.
-
-**Временный режим отката при смерти:** в `src/core/engine/engine.ts` активен флаг **`TEMP_REWIND_ON_DEATH = true`** (кнопка «Откатить время к входу на N-й этаж» на экране смерти, снимок хранится в IndexedDB `floor_entry_snapshot`). Чтобы вернуть строгий permadeath — переключить флаг в `false`.
+Проверки:
+- `typecheck` — **0 ошибок**
+- `validate` — **ALL PASSED** (54 предмета, 28 навыков, 21 монстр; F1: 31 спавн, 12 ориентиров, 9 дверей, 8 крыльев; F2: 22 спавна, 8 ориентиров, 14 дверей; F3: 27 спавнов, 9 ориентиров, 9 обрамлённых дверей, **без обхода мимо `door_boss`**, `4 war_banner / 2 dread_totem / 10 oil_barrel / 8 goblin_barricade / 1 lever_off`, 125 декоративных тайлов)
+- `test` — **73/73 passed** (`tests/core.test.ts`)
+- `sim` — F1 `oil_bomber` 100%; F2 `lakiratas_awakened` (`495 HP / 50 ATK / 10 DEF`) — `NORMAL 6/100 (6%)`, **`TRUE 1/100 (1%)`**; F3 `hobgoblin_squad` 100%, `goblin_lord` — `NORMAL 25/25 (44 х.)`, `TRUE 24/25 (96%, 42 х.)`, `TRUE` с реликвией `25/25 (30 х.)`
+- `build` — успешно **без предупреждений** (5 JS-чанков)
+- Живой браузер-QA (`1440×900` и `390×844`) — **0 ошибок консоли, 0 `404`**
 
 **Живой Cloudflare-бэкенд (Вариант В — только облако):**
-- URL: `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev` (поддомен `labyrinth-of-skills`, `accountId`: `5c7dce8b0976911fb5e593773b7efa12`).
-- Worker: `labyrinth-of-skills-api` (`compatibility_date: 2026-12-29`, `observability.logs` + `observability.traces` включены, в коде `MAX_ALLOWED_FLOOR=4` — если деплой воркера ещё не обновлён, выполнить `cf deploy` в `worker/`).
-- D1: `labyrinth-of-skills-db` (`aa7cd19c-490d-4883-b8de-b09eda14dfa3`, `eeur`, таблицы `leaderboard`, `rate_limits`; проверен live smoke-тестами, очищен до `0` строк).
-- Durable Object (SQLite): `ChatRoomDO` (`CHAT_ROOM`, WebSocket Hibernation API, хранит до 200 сообщений, антиспам 5 msg / 10s).
+- URL: `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev` (`accountId`: `5c7dce8b0976911fb5e593773b7efa12`).
+- Worker: `labyrinth-of-skills-api` (`MAX_ALLOWED_FLOOR=4` **активен на проде**, `/api/health` и `/api/leaderboard` проверены, `maxFloor: 5` возвращает `400`).
+- D1: `labyrinth-of-skills-db` (`aa7cd19c-490d-4883-b8de-b09eda14dfa3`, `eeur`, таблицы `leaderboard`, `rate_limits`).
+- Durable Object (SQLite): `ChatRoomDO` (`CHAT_ROOM`, WebSocket Hibernation API, до 200 сообщений, антиспам 5 msg / 10s).
 - CORS: `https://kitik82.github.io`, `http://localhost:5173`, `http://127.0.0.1:5173`.
-- GitHub Actions repo variable: `VITE_API_URL` = `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev`.
+- GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ (автодеплой из `main` с `VITE_API_URL`).
 
-## 2. Что сделано (хронологически важное)
-**База:** 1-й этаж `112×86`: деревня, внешние коридоры и лавка гнома, восточные кладовые + секретный коридор стрел, длинный коридор + Источник жизни (+Айнцхар в «Настоящей»), сырые норы, крылья A/B, зал босса и лестница вниз. Режимы «Обычная»/«Настоящая». Permadeath, Save&Quit, «Хроники».
+**Временный режим отката при смерти:**
+- В `src/core/engine/engine.ts` активен флаг **`TEMP_REWIND_ON_DEATH = true`**. На экране смерти отображается кнопка **«Откатить время к входу на N-й этаж»**, возвращающая все навыки, характеристики, золото, экипировку и предметы (снимок хранится в IndexedDB `floor_entry_snapshot`). Чтобы вернуть строгий permadeath — переключить флаг в `false`.
 
-**Бой и персонажи:**
-- Анимации ударов кулаком/ногой без оружия.
-- Гном признаёт крысу, убитую до испытания; лавка открывается за один клик.
-- Сломанный человек: ветка `rude` (молчать / извиниться → снаряжение; огрызнуться → избиение до 30 HP / 80% боли, без вещей).
-- 5 видов крыс с отличающимися спрайтами и анимированными «подсказками»: большая, матёрая, чумная, панцирная, вожак. Уникальные трофеи: ядовитая железа, хитиновая пластина, клык вожака.
-- Толчок/Таран `[G]` (в ловушки, масло, стены), закрываемые двери.
-- Босс: разбег в колонну → оглушение; обвал при <50% HP; Берсерк при <20%.
-- 3 новых «спящих» навыка: Слух подземелий, Привычка к темноте, Упрямство безоружного.
-- 5 записок павших Искателей; маркер места прошлой смерти.
+## 2. Что реализовано по этажам
+### Этаж 1 — «Деревня и Крысиные катакомбы» (`112×86`, `src/content/floors/floor01.ts`)
+- Стартовая деревня (Сломанный человек с веткой `rude`, манекен, терминал чата, колодец), внешние коридоры и лавка гнома (`lost_king_dwarf` в `(26, 57)` — остаётся в лавке и после босса), восточные кладовые + секретный коридор стрел (плиты 1–4 → `Посох пламени`), длинный коридор + **Источник жизни** (142 тайла травы, 0 песка, Айнцхар в «Настоящей»), сырые норы с фреской Левиненоф, крылья A/B с 4 типами ловушек (`spike_trap`, `poison_vent`, `flame_jet`, `snare_trap`) и плитами `96..99`, 5 видов крыс (`большая`, `матёрая`, `чумная`, `панцирная`, `вожак`), двустворчатая красная дверь → Гигантская крыса (обвал <50% HP, Берсерк <20% HP, штрафы за обгар и отступление из зала) → лестница на 2-й этаж.
+- `SHOVE` / `[G]` полностью удалён по итогам плейтеста. Работают закрываемые двери, бочки с маслом, рычаги, обезвреживание ловушек (`DISARM_TRAP` / `[E]` + `trap_disarm`), уничтожение предметов (`DESTROY_ITEM`), 5 записок павших, маркер прошлой смерти (`lastDeathPos`).
 
-**Внешность героя:** редактор персонажа (имя, пол, комплект одежды, цвета одежды/кожи/волос, предпросмотр с оружием) сохраняется между сессиями. 4 комплекта × 2 пола, все спрайты 3/4 вправо; перекраска по маскам; броня не меняет вид. Генератор: `npm run assets:heroes`.
+### Этаж 2 — «Рудники Охры и Осквернённый склеп» (`116×88`, `src/content/floors/floor02.ts`)
+- 8 секторов, 22 спавна, 14 обрамлённых дверей (12 одиночных закрытых обычных + двойная `door_boss`), без призрака Погребённого.
+- Тактический ИИ гоблинов (`src/core/ai/goblinAI.ts`): `skirmisher`, `shield`, `spear`, `archer` (`bow_aim`), `drummer` (`horn_call`), босс-дуэт (`goblin_shaman` + `goblin_guard`).
+- Пленный Кузнец в `goblin_warrens` + 5 фиксированных рецептов (`src/content/recipes.ts`, `BlacksmithCraftModal`).
+- **Алтарь Лакиратаса:** выбор `trial_normal` / `trial_awakened` (`495 HP / 50 ATK / 10 DEF`, `TRUE 1/100 (1%)`), бегство навсегда запечатывает алтарь и оставляет `1 HP`; награда за Пробуждённого — `lakiratas_relic_sword` (`[R]` `crimson_cleave`) и титул `lakiratas_champion`.
+- Тайный чертог с рунной последовательностью `21 → 22 → 23` → `Жезл случайных духов` (`[R]` `random_spirit_attack`).
 
-**UI/UX:** главное меню переработано в безрамочный «кинотитр» поверх иллюстрации `title_bg.jpg` (`TitleScreen.tsx`: текстовое меню без коробок, параллакс, `?` `HelpModal`, мобильное кадрирование арки `69% 38%`, SVG-линейка из состаренной латуни; выбор героя/сложности и предупреждение о перезаписи сейва вынесены в модал **Шаг 2 «Новый спуск»**). Шрифты: `Ruslan Display` (только `h1`), `Ponomar` (эпиграф), `Alegreya Sans` (UI). Чат без «пустоты»; убраны счётчики навыков; журнал новыми сверху; памятка «Как играть»; авто-шаг A\*; предпросмотр пути/линии выстрела; карточка врага; сравнение экипировки; сердцебиение при низком HP; эффекты блока/толчка/оглушения.
+### Этаж 3 — «Бастион Хобгоблинов и Залы Знамени» (`116×88`, `src/content/floors/floor03.ts`)
+- 9 секторов: `f3_entry_camp` (гном-торговец), `f3_barbican`, опциональный `f3_trap_gauntlet`, скрытый `f3_secret_armory` (**без визуальных подсказок и без утечки фаски стены**; внутри `citadel_plate_vest`, `warden_talisman`, `calming_tonic ×2`), `f3_barracks` (рычаг обхода в `f3_slag_forge` — без обхода мимо `door_boss`), безопасный привал `f3_mid_camp`, шлаковые кузни `f3_slag_forge` с предбанником жаровен, тронный зал `f3_throne_hall` и запечатанная лестница `floor4_stairs` (засчитывает `4` этаж в лидерборде).
+- Враги: скрытный `goblin_assassin` (`assassin_ambush`), `hobgoblin_crusher` (`crusher_slam` 3×3), `goblin_mage` (`arcane_cast`/`rune_blast`) и **3-фазный `goblin_lord`** (`460 HP / 38 ATK / 8 DEF / speedTu: 78`, `bombWardActive: true`, старт строго 1v1; `summonedPhase2` гарантирует `lord_warcry` и призыв 2 убийц из `iron_grate_floor`; на `≤30% HP` ярость `speedFactor: 0.80` и `lord_execution`). Награда за чистую победу: `goblin_lord_glaive`, титул `king_slayer` (`+1 АТК`, `+10 HP`, `+15%` урона по боссам) и зелья характеристик.
+- Тактические объекты: разрушаемые `war_banner` (`+3` урона врагам рядом) и `dread_totem` (DC 56 / `+8%` усталости разума раз в 3 хода) — `30 HP`, ломаются ударом/стрелами/огнём/маслом (без двойного удара бомбой), при разрушении удаляют свой `MapLight`, дают `off_balance` врагам в радиусе 5 и `-10%` усталости.
+- Pass 2 телеграфы для всех 4 атак 3-го этажа, `forge`/`banner` ореолы, hover-карточки пропсов, цвета миникарты, секторальные эмбиенты.
 
-**Лидерборд и баланс 1-го этажа:**
-- `src/core/narrative/leaderboard.ts` + `LeaderboardModal`/`EndRunLeaderboardSection` в `src/ui/Modals.tsx` + кнопки в меню/HUD (`[L]`). Правила — в `AGENTS.md` §2.8.
-- Баланс босса и полировка (`1b5d50e`): окно `off_balance` повышено с `1` до `2` ходов (не съедается `tickStatuses`; контратака по боссу снимает `off_balance`, кроме паралича), запрещён телеграф+удар за один ход, добавлен `blockScale` (снижение травм/боли/кровотечения в блоке щитом), бегство `boss_add_*` при смерти босса, яд на оружии работает и на стрелах, границы `SHOVE` (сейф-зоны/арена босса), прозрачность открытых `door_wood`/`door_iron`, русские статусы на hover-карточке врага, индикаторы баффов в `HudPanels.tsx`, `lastDeathPos` в `schemas.ts`. После правок `npm run sim` на «Настоящей» сложности: `tower_shield` `1/30 → 30/30` (AvgTurns 71 → 31), `status_tactician` `17/30 → 30/30`, `oil_bomber` `28/30 → 29/30`, `iyrak_hybrid` `30/30`.
-- Экономика огня: `fire_bomb` подорожала с `60G` до `260G` (продажа `85G`, запас у Гнома `6 → 3`), `oil_flask` — с `40G` до `95G` (продажа `30G`, запас `8 → 4`), чтобы исключить быстрый спидран этажа через дешёвые бомбы.
-- Штраф за обгар босса (`bossScorchTier`): 0 бомб/масла → **чистая победа** (полное золото/опыт/зелья статов, Гном платит `500G` за мясо, новый титул `clean_hunter` «Чистый охотник» **+1 АТК**, бонус мастерства; `Посох пламени` без масла даёт лишь мягкий штраф `-15` к качеству шкуры); 1 бомба/масло → **опалена** (`60%` золота/EXP, качество `30–50%`, только `random_stat_potion`, Гном платит `200G`, без титула); 2+ бомбы или >35% HP огнём бомб/масла → **обуглена** (`25%` золота, `30%` EXP, качество `5–15%`, `0.15×` продажи, `0` зелий статов, Гном платит `50G`, без титула).
-- Защита от кайта из зала босса (`bossArenaEntered`/`bossArenaLeft`): если выйти из `boss_arena` после входа до гибели босса (или бить босса из-за порога `boss_antechamber`), полная награда теряется (`60%` золота/EXP, **0 зелий статов**, без `clean_hunter` и бонуса мастерства; цена мяса у Гнома `500G` и качество чистой шкуры сохраняются, если не было обгара бомбами/маслом).
-
-**Онлайн-бэкенд Cloudflare (`9e4c77c`, `03f0404`):**
-- `worker/` (`schema.sql`, `src/index.ts`, `cloudflare.config.ts`, `README.md`) — D1 лидерборд + SQLite Durable Object `ChatRoomDO` (WebSocket Hibernation + HTTP fallback, SHA-256 хеш IP для rate-limit, CORS, структурные логи).
-- `src/core/narrative/onlineApi.ts`, обновлённые `gameStore.ts`, `Modals.tsx` (`LeaderboardModal` со статусом/кнопкой «Обновить», `CommunityModal` с живым WebSocket, переподключением, закрытием сокета при закрытии модалки, выравниванием своих/чужих сообщений) и `deploy-pages.yml` (`VITE_API_URL`). Без `VITE_API_URL` и в офлайне работает локальный fallback.
-
-## 3. На чём остановились
-**Этажи 1, 2 и 3 полностью готовы, протестированы и отправлены в `main`:**
-- **Этаж 3 «Бастион Хобгоблинов и Залы Знамени» (`116×88`, `src/content/floors/floor03.ts`):** 9 секторов (`f3_entry_camp` с торговцем-гномом, `f3_barbican`, опциональный коридор ловушек `f3_trap_gauntlet`, скрытый арсенал `f3_secret_armory` **БЕЗ визуальных подсказок на стене**, казармы `f3_barracks`, безопасный привал `f3_mid_camp`, шлаковые кузни `f3_slag_forge` с предбанником жаровен, тронный зал `f3_throne_hall` и запечатанная лестница `floor4_stairs`).
-- **Новые враги и тактические объекты 3-го этажа:**
-  - `goblin_assassin` (скрытность `stealthed`, удар из тени `assassin_ambush`, раскрывается вблизи/у жаровни/через `[F]` `OBSERVE`/уроном), `hobgoblin_crusher` (`crusher_slam` с травмой конечности), `goblin_mage` (`arcane_cast`/`rune_blast`), **3-фазный `goblin_lord`** (`460 HP / 38 ATK / 8 DEF / speedTu: 78`, `bombWardActive: true`, старт строго **1v1 дуэлью**, на `≤65% HP` `lord_warcry` + призыв 2 убийц из боковых решёток `iron_grate_floor`, на `≤30% HP` ярость `speedFactor: 0.80` + `lord_execution`).
-  - Разрушаемые `war_banner` (`+3` урона врагам в радиусе 5) и `dread_totem` (ментальная проверка DC 56 / `+8% mentalFatigue` раз в 3 хода); при уничтожении (`30 HP`, удар или огонь) → `rubble`, враги в радиусе 5 получают `off_balance`, игрок `-10% mentalFatigue`.
-  - Награда за чистую победу над `goblin_lord`: `goblin_lord_glaive`, титул **`king_slayer`** («Убийца королей», `+1 АТК`, `+10 HP`, `+15%` урона по боссам/суверенам), зелья характеристик. Штрафы за обгар и побег из зала действуют и на 3-м этаже.
-  - Тайный арсенал `f3_secret_armory`: `citadel_plate_vest`, `warden_talisman`, `calming_tonic ×2` (без повторного бонуса 1-го этажа).
-  - Новые ассеты: `basalt_floor_0..3`, `iron_grate_floor_0..1`, `carpet_crimson`, `war_banner`, `dread_totem` (`tools/generate-tileset.ts`) и спрайты `tools/generate-floor3-sprites.ts` (`goblin_assassin`, `hobgoblin_crusher`, `goblin_mage`, `goblin_lord` 64×64, `weapon_lord_glaive`).
-  - `VictoryFloor1Modal` обобщён для любого пройденного этажа; `floor3_stairs` переводит бесшовно на 3-й этаж, `floor4_stairs` запечатан и засчитывает `4` этаж в лидерборде.
-  - Баланс (`npm run sim`): `hobgoblin_squad` 100%, `goblin_lord` — `NORMAL 25/25 (44 х.)`, `TRUE 23/25 (92%, 42 х.)`, `TRUE` с `lakiratas_relic_sword` — `25/25 (31 х.)` (без искусственного нерфа реликвии).
-
-**2-й этаж и Алтарь Лакиратаса:**
-- **Реестр этажей `src/content/floors/index.ts`** и бесшовный переход `enterFloor()` с сохранением всего прогресса игрока.
-- **Исправлены все 4 бага перехода:** `computeReachedFloor` (смерть F2 = `2`, победа F2 = `3`), снятие блокировки защитных/сопротивленческих навыков при `mentalFatigue > 85`, лут сундуков по `(floor, x, y)`, перехват стрел и `arcane_bolt` через `deflection_ready`.
-- **2-й этаж «Рудники Охры и Осквернённый склеп» (`116×88`, `src/content/floors/floor02.ts`):** 8 секторов, 22 спавна, **14 обрамлённых дверей (12 одиночных закрытых обычных + двойная `door_boss`)**, **без призрака Погребённого**.
-- **Тактический ИИ гоблинов (`src/core/ai/goblinAI.ts`):** 5 ролей отряда (`skirmisher`, `shield`, `spear`, `archer`, `drummer`), босс-дуэт (`goblin_shaman` + `goblin_guard`), опциональный тяжёлый Слуга Лакиратаса (`lakiratas_servant`).
-- **Алтарь Лакиратаса:** пробуждение при ≤50% HP или 6 активных ходах боя; **бегство навсегда запечатывает алтарь и оставляет ровно `1 HP`** (кара 99% HP); чистая победа над Пробуждённым даёт `Меч Лакиратаса` и титул `Избранник Лакиратаса`. Баланс-симулятор (`npm run sim`): `lakiratas_servant` — `32%` смертей на `normal`, **`52%` смертей на `true`**.
-- **Пленный Кузнец и фиксированные рецепты (`src/content/recipes.ts`, `BlacksmithCraftModal`):** клетка в середине этажа (`goblin_warrens`), после освобождения уходит к наковальне в лагере; 5 фиксированных рецептов из трофеев 1-го этажа.
-- **Тайник 2-го этажа и кнопка навыка оружия `[R]`:** `Жезл случайных духов` (5 случайных эффектов за каст), вызывается отдельной кнопкой `[R]` в `HotbarDock` — панель активных навыков осталась строго на **3 слотах `[1][2][3]`**.
-- **Пиксель-арт и звук 2-го этажа:** палитра расширена на 5 оттенков (57 цветов), 22 новых тайла + 22 новых спрайта/портрет (`tools/generate-floor2-sprites.ts`), 7 процедурных SFX и секторальные эмбиенты.
-- **Пробуждены спящие навыки и новые сопротивления:** `sustained_combat`, `discernment`, `shieldmanship`, `archery`, `breathless` (иммунитет к миазмам), `threshold_of_death`, `deflection` (плюс альтернативное открытие в `normal`), `dark_adaptation` + жаровни `brazier_unlit/lit`, `dungeon_hearing`, `unarmed_grit` при `disarmed`, `magic_resistance` и `mental_resistance`.
-
-**13 правок по плейтесту (`3fd9fe9`):**
-1. **Экзамен Айнцхара (`src/content/npcs.ts`, `engine.ts`):** 3-ступенчатый опрос с 5 ветками окончательного отказа (`ainshar_reject` — рыцарь уходит и техника теряется) и ментальной проверкой вызова (`ainshar_mental_challenge`).
-2. **Анти-гринд мастерства навыков (`src/core/progression/skillEngine.ts`):** пер-источниковые лимиты (`dummy` 10%, каждый `enemy:*` 8%, `boss:*` 15%, `trap:*` 12%, прочие 10–12%), медленный прирост по `%`, требуется разнообразие целей.
-3. **Убран `SHOVE` («Толчок»):** команда отключена в движке, кнопка `[G]` и хоткей `G`/`П` удалены из UI (`HudPanels.tsx`, `App.tsx`, `HelpModal`).
-4. **Убран жаргон «телеграф» из пользовательских описаний навыков** (`src/content/skills.ts` — заменено на понятные «замахи и предупреждения врагов»).
-5. **Уничтожение предметов (`DESTROY_ITEM`):** красная кнопка «Уничтожить» навсегда удаляет лишние стаки из 20-слотового инвентаря.
-6. **Редизайн `InventoryModal` (`src/ui/Modals.tsx`):** двухколоночный макет (`38fr/62fr`), карточка героя + 8 слотов экипировки, сетка `5×4` с цветовой рамкой категорий, карточка осмотра предмета со стат-дельтами и кнопками действий.
-7. **Обезвреживание ловушек (`DISARM_TRAP` / `[E]` + навык `trap_disarm`):** снятие за `3 → 2 → 1` ход в зависимости от мастерства, обезвреженные ловушки приглушены с зелёным маркером и не наносят урон.
-8. **Источник жизни (`floor01.ts`):** **142 тайла травы, 0 песка**, бирюзовый пруд в центре, кусты и цветы.
-9. **Убрано запутанное выборочное меню гнома после босса F1:** обычный спуск по `stairs_down` сразу переводит на 2-й этаж с полноценной лавкой.
-10. **Торговец гном:** на 1-м этаже `lost_king_dwarf` возвращён обратно в лавку внутри лабиринта `(26, 57)` (ящик перенесён на `(28, 59)`), на 2-м этаже остаётся в стартовом лагере `f2_entry_camp` `(8, 71)` с расширенным ассортиментом (`buildDwarfShopStock`).
-11. **Читаемость полёта стрел и болтов (`goblinAI.ts`, `engine.ts`, `renderer.ts`):** 1-ходовое прицеливание лучника (`bow_aim`), скорость снарядов снижена до `stepsPerTurn: 2`, пунктирные линии траектории ~3.5 клетки.
-12. **Декорации окружения (`tools/generate-tileset.ts`, `assets.ts`, `floor01.ts`, `floor02.ts`):** 10 прозрачных 32×32 оверлеев `decor_*`, детерминированно расставленных на 377 тайлах F1 и 493 тайлах F2.
-13. **Двери 2-го этажа (`floor02.ts`, `validate-content.ts`):** все 12 обычных дверей `door_wood`/`door_iron` сделаны одиночными (1 тайл) и закрытыми по умолчанию; двойной осталась только `door_boss`.
-
-**Пачка улучшений UI, интерактива, портретов, мобильного режима и оптимизации:**
-- **Интерактив карт (`engine.ts`, `grid.ts`, `floor01.ts`, `floor02.ts`, `validate-content.ts`):** разрушаемые `goblin_barricade` (`hp: 2`, 19 на F2 → щебень `rubble`), взрывающиеся `oil_barrel` (3 на F1 + 4 на F2, свой 32×32 спрайт, разлив `3×3`, поджиг от огня/цепная детонация), по 2 новых шорткат-рычага `lever_off → lever_on` с `leverTarget` на каждом этаже.
-- **7 новых портретов героя (`128×128 RGBA`):** `wanderer_female`, `mercenary_male`, `mercenary_female`, `ranger_male`, `ranger_female`, `acolyte_male`, `acolyte_female` в единой палитре с `wanderer_male`.
-- **Микро-подсказки, прозрачность анти-гринда, VFX и SFX (`skillEngine.ts`, `goblinAI.ts`, `renderer.ts`, `soundEngine.ts`):** одноразовые подсказки `hint_trap_disarm` / `hint_bow_aim`, лог исчерпания врага/ловушки, виньетка-вспышка краёв экрана, тряска и частицы, 6 новых процедурных звуков (`bow_draw`, `trap_disarm`, `item_destroy`, `barricade_break`, `barrel_burst`, `lever_pull`).
-- **UI и адаптация (`Modals.tsx`, `TitleScreen.tsx`, `HudPanels.tsx`, `App.tsx`, `styles.css`):** закреплённый подвал в `HelpModal` (кнопка больше не обрезается на `1280×800`), 2-клик подтверждение удаления ценных/экипируемых/реликтовых предметов, счётчик `Источников освоено: N` в `SkillsModal`, усиленный контраст меню на `TitleScreen`, компонент `MobileTouchControls` (крестовина + `E` + быстрые кнопки + переключатель `📱`) и компактный HUD при `≤ 900px`.
-- **Разбиение бандла (`vite.config.ts`):** `vendor-react` (`223.80 kB`), `floors-data` (`55.25 kB`), `ui-modals` (`346.13 kB`), `audio-engine` (`33.24 kB`), `index` (`111.18 kB`) — 0 предупреждений Vite.
-
-- **Полировка и QA-проход (этажи 1–3):**
-  - Закрыт 9-тайловый обход мимо `door_boss` в `f3_throne_hall` (`floor03.ts`), заперта решётка `door_shortcut` `(74, 35)` до рычага, `door_boss` перенесена в `f3_slag_forge`, обе записки 3-го этажа вынесены с ящиков на `basalt_floor`.
-  - Исправлены плиты ловушек 1-го этажа (`96..99`, раньше их перехватывала загадка 2-го этажа), локализован `trapCorridor.disabled` на `secret_corridor`.
-  - `gameStore`: общий `finalizeStoreTurn` для `sendCommand` и `shootBow`, очистка `game`/`floorEntrySnapshot` в `returnToTitle`, защита `TEMP_REWIND_ON_DEATH` и кастомного ника в `startNewRun`.
-  - Повелитель гоблинов: `summonedPhase2` гарантирует `lord_warcry` и призыв убийц даже при резком пробитии ниже `30% HP`; убрано смешение с Берсерком крысы-босса; масштаб HP при пробуждении Слуги Лакиратаса (`495 HP / 50 ATK / 10 DEF` — `TRUE 1/100 (1%)` после реального включения `rage_potion`!).
-  - Включены ранее «немые» механики: `rage_potion` (`+4 АТК`, `+35%` боли), кровотечение монстров, `shield_brace` (`+4 ЗАЩ`), горение игрока, пропуск хода при `paralysis`, штраф обзора в темноте, 3×3 AoE у `fire_bomb` без масла + проверка дальности/LOS/FOV, `giveItemOrDrop` (без потери реликвий при полном рюкзаке), совпадение цены продажи `ShopModal` и `SHOP_SELL`.
-  - Скрытность и тактические объекты 3-го этажа: `isMonsterHiddenFromPlayer` закрывает утечки на hover/A\*/авто-ход/Pass 2/HP-бар/наблюдение; `war_banner`/`dread_totem` теряют свет при разрушении, получают урон от стрел и масла, не получают двойной урон от бомбы, имеют ауру/HP-бар/подсказку при наведении/цвета миникарты; убрана утечка фаски стены для тайного арсенала и подсказка осмотра на 3-м этаже.
-  - Рендер/звук/UI/мобилка: Pass 2 телеграфы для `lord_warcry`, `crusher_slam` (3×3), `lord_execution`/`crimson_cleave`, `assassin_ambush`; `lakiratas_relic_sword`/`mine_shield`/`goblin_buckler` и оружие 2–3 этажей в превью; `ainshar_flash`; звуки `deflect`/`eat`; SVG-иконки 4 спящих навыков; глобальный `Escape`, защиты оверлеев, сдвиг hover-карточки под HP босса, адаптивные одноколоночные модалки на мобилке (`390×844`) и новые тач-кнопки (`[R]`, лук, `Отдых`, `[Q]`, `Ждать`). Проверено в живом браузере (`1440×900` + `390×844`, 0 ошибок консоли, 0 `404`).
+## 3. Полировка, UI, звук и последние чистки
+- **UI/UX:** безрамочное главное меню (`TitleScreen.tsx`, `title_bg.jpg`, SVG-линейка, шаг 2 `NewRunModal`); шрифты `Ruslan Display` (`h1` только) + `Ponomar` (эпиграф) + `Alegreya Sans` (UI). Глобальный `Escape` работает и на экране заголовка; блокировки хоткеев поверх диалогов/ковки/победы; сдвиг hover-карточки врага под HP босса; `[Q]` с `ellipsis`; одноколоночные адаптивные сетки модалок на мобилке (`390×844`), скролл в `DialogueModal`/`DeathModal`; расширенные тач-кнопки (`[R]`, лук, `Отдых`, `[Q]`, `Ждать`, `B`, `F`, `I`, `K`).
+- **Рендер/звук/навыки:** `isMonsterHiddenFromPlayer` устраняет утечки скрытых ассасинов в hover/A\*/авто-шаге/Pass 2/HP-баре; визуалы `lakiratas_relic_sword`, `mine_shield`, `goblin_buckler` и оружия 2–3 этажей в превью; `ainshar_flash`; звуки `deflect`/`eat`; 4 SVG-иконки (`trap_disarm`, `dungeon_hearing`, `dark_adaptation`, `unarmed_grit`).
+- **Механики ядра:** `finalizeStoreTurn` общий для `sendCommand` и `shootBow`; очистка `game`/`floorEntrySnapshot` в `returnToTitle`; `rage_potion` (`+4 АТК`, `+35%` боли); тики кровотечения монстров и горения игрока; `shield_brace` (`+4 ЗАЩ`); пропуск хода при `paralysis`; штраф обзора в темноте; 3×3 AoE `fire_bomb` без масла + проверка дальности/LOS/FOV; `giveItemOrDrop` при полном рюкзаке; `computeItemSellPrice` единый для `ShopModal` и `SHOP_SELL`; `Iyrak` считает активное оружие; `syncStaffSkill` синхронизирует все 3 оружейных навыка.
+- **Чистка структуры:** удалены устаревший `docs/FLOOR02_PLAN.md`, 7 неиспользуемых PNG тайлов (`*_cap.png`, `house_wall_face.png`, `house_roof_ridge.png`) и 2 неиспользуемых flash-спрайта (`broken_man_flash.png`, `dwarf_king_flash.png`); убраны захардкоженные локальные пути из `tools/generate-hero-outfits.ts` (теперь через `QA_OUT_DIR`); обновлены `package.json`, `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/GDD.md`.
 
 ## 4. Следующие шаги (по согласованию с пользователем)
-1. **Живая проверка на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`): Cloudflare Worker с `MAX_ALLOWED_FLOOR=4` уже задеплоен и проверен.
-2. **Планирование 4-го этажа** (по согласованию с пользователем; лестница `floor4_stairs` на 3-м этаже пока запечатана и открывает экран победы).
+1. **Тестирование этажей 1–3 на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`), в том числе с временным откатом `TEMP_REWIND_ON_DEATH = true`.
+2. Когда пользователь скажет — **вернуть строгий permadeath** (`TEMP_REWIND_ON_DEATH = false`).
+3. **Планирование 4-го этажа** — только по запросу пользователя (сейчас `floor4_stairs` запечатан).
 
 ## 5. Ключевые файлы
-- Типы/схемы: `src/core/types/index.ts`, `src/core/schemas.ts`, `vite.config.ts`.
-- Ядро: `src/core/engine/engine.ts` (`dispatch`, бой, ловушки, бочки, баррикады, рычаги, двери, записки), `src/core/ai/{ratAI,goblinAI}.ts`, `src/core/combat/*`, `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/*`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
-- Бэкенд: `worker/{schema.sql,cloudflare.config.ts,README.md}`, `worker/src/index.ts`.
-- Контент: `src/content/{items,skills,monsters,npcs,recipes,difficulty,palette}.ts`, `src/content/floors/{index,floor01,floor02}.ts`.
-- Рендер: `src/render/{assets,heroSprite,renderer}.ts`. Звук: `src/audio/soundEngine.ts`. Стор: `src/store/gameStore.ts`.
-- UI: `src/ui/{TitleScreen,CharacterCreationModal,HudPanels,Modals,SkillIcon}.tsx`, `src/App.tsx`.
-- Инструменты: `tools/{pixel-refinery,generate-tileset,generate-hero-outfits,validate-content,simulate-balance}.ts`.
-- Тесты: `tests/core.test.ts`.
-
-## 6. Как масштабировать до этажей 2–100 (когда придёт время)
-1. Реестр этажей `src/content/floors/index.ts` с единым интерфейсом `{ id, width, height, build(difficulty), landmarks }`.
-2. Переход по `stairs_down` после победы над боссом с сохранением уровня, инвентаря, навыков, титулов.
-3. Новые биомы: `TileKind` в типах + `tileDefaults()` в `grid.ts` + генерация тайлов + предзагрузка в `assets.ts` + амбиент в рендерере.
-4. Идея дизайна: каждый этаж имеет уникальную угрозу, где «бесполезные» навыки 1-го этажа становятся ключевыми (токсичный воздух → Задержка дыхания и т.п.); модульная сборка залов для масштаба.
-5. Не ломать Permadeath и правила из `AGENTS.md`.
+- Типы/схемы: `src/core/types/index.ts`, `src/core/schemas.ts`, `vite.config.ts`, `package.json`.
+- Ядро: `src/core/engine/engine.ts` (`dispatch`, `TEMP_REWIND_ON_DEATH`, бой, ловушки, знамёна/тотемы, бочки, баррикады, рычаги, двери), `src/core/ai/{ratAI,goblinAI}.ts`, `src/core/combat/{anatomy,inventory,stats,statuses}.ts`, `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/{leveling,skillEngine,telemetry}.ts`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
+- Бэкенд: `worker/{schema.sql,cloudflare.config.ts,README.md,src/index.ts}`.
+- Контент: `src/content/{items,skills,monsters,npcs,recipes,difficulty,palette,community}.ts`, `src/content/floors/{index,floor01,floor02,floor03}.ts`.
+- Рендер/звук/стор: `src/render/{assets,heroSprite,renderer}.ts`, `src/audio/soundEngine.ts`, `src/store/gameStore.ts`.
+- UI: `src/ui/{TitleScreen,CharacterCreationModal,HudPanels,Modals,SkillIcon}.tsx`, `src/App.tsx`, `src/styles.css`.
+- Инструменты: `tools/{pixel-refinery,generate-tileset,generate-hero-outfits,generate-floor2-sprites,generate-floor3-sprites,validate-content,simulate-balance}.ts`.
+- Тесты: `tests/core.test.ts` (73 теста).

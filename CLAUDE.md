@@ -1,5 +1,13 @@
 # CLAUDE.md
 
-Read [`AGENTS.md`](AGENTS.md), [`docs/AI_HANDOFF.md`](docs/AI_HANDOFF.md), [`docs/FLOOR02_PLAN.md`](docs/FLOOR02_PLAN.md), and [`docs/GDD.md`](docs/GDD.md) before making any changes to this repository. `docs/AI_HANDOFF.md` contains what is done, where we stopped, and the next steps; `docs/FLOOR02_PLAN.md` holds the Floor 2 analysis + 7 open questions waiting for user answers (do NOT start Floor 2 code until answered).
+Read [`AGENTS.md`](AGENTS.md), [`docs/AI_HANDOFF.md`](docs/AI_HANDOFF.md), and [`docs/GDD.md`](docs/GDD.md) before making any changes to this repository. `docs/AI_HANDOFF.md` contains what is done, where we stopped, and the next steps.
 
-Non-negotiable rules (details in `AGENTS.md`): no player-facing meta-references (Stoneshard / novel / chapters / demo); never show total skill counts or "missed skills" lists; hero look = 4 outfits × 2 genders, all sprites face 3/4 right, mask-based recolor only, armor never changes appearance; pure deterministic `src/core/`; Cyrillic fonts `Ruslan Display` (`h1` logo only) + `Ponomar` (epigraph ≥19px) + `Alegreya Sans` (all UI); do not write Floor 2 code until the user answers `docs/FLOOR02_PLAN.md` §8; run `typecheck`, `validate`, `test`, `build` before committing; answer the user in Russian.
+Non-negotiable rules (details in `AGENTS.md`):
+- No player-facing meta-references (Stoneshard / novel / chapters / demo).
+- Never show total skill counts (`X/Y`) or "missed skills" lists (`Упущено:`).
+- Hero look = 4 outfits × 2 genders, all sprites face 3/4 right, mask-based recolor only, armor never changes appearance.
+- Pure deterministic `src/core/` (no React/DOM/Canvas; PRNG from `src/core/engine/rng.ts`).
+- Cyrillic fonts: `Ruslan Display` (`h1` logo only), `Ponomar` (epigraph ≥18–19px), `Alegreya Sans` (all UI).
+- Floors 1–3 are live and tested; do NOT plan Floor 4 until the user asks.
+- Note temporary flag `TEMP_REWIND_ON_DEATH = true` in `src/core/engine/engine.ts` (switch back to `false` to restore strict permadeath when requested).
+- Run `typecheck`, `validate`, `test`, `build` before committing; answer the user in Russian.

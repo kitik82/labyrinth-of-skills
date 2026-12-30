@@ -251,7 +251,7 @@ function blendQuantizedWithSource(sr: number, sg: number, sb: number, pr: number
   ];
 }
 
-function refineSprite(inputPath: string, outPath: string, targetW: number, targetH: number, isPortrait = false) {
+function refineSprite(inputPath: string, outPath: string, targetW: number, targetH: number, isPortrait = false, withFlash = true) {
   const raw = fs.readFileSync(inputPath);
   const src = PNG.sync.read(raw);
   if (!isPortrait) {
@@ -404,8 +404,8 @@ function refineSprite(inputPath: string, outPath: string, targetW: number, targe
 
   fs.writeFileSync(outPath, PNG.sync.write(out));
 
-  // Generate white hit-flash mask for sprites
-  if (!isPortrait) {
+  // Generate white hit-flash mask for combat sprites only
+  if (!isPortrait && withFlash) {
     const flash = new PNG({ width: targetW, height: targetH });
     for (let i = 0; i < out.data.length; i += 4) {
       if (out.data[i + 3]! > 0) {
@@ -421,12 +421,13 @@ function refineSprite(inputPath: string, outPath: string, targetW: number, targe
 }
 
 // ---------- Fallback procedural sprites (for cohesive backup if any raw AI asset is absent) ----------
-function makeFallbackSprite(name: string, w: number, h: number, draw: (p: PNG) => void) {
+function makeFallbackSprite(name: string, w: number, h: number, draw: (p: PNG) => void, withFlash = true) {
   const outPath = path.join(OUT_SPRITES, `${name}.png`);
   const p = new PNG({ width: w, height: h });
   p.data.fill(0);
   draw(p);
   fs.writeFileSync(outPath, PNG.sync.write(p));
+  if (!withFlash) return;
   const flash = new PNG({ width: w, height: h });
   for (let i = 0; i < p.data.length; i += 4) {
     if (p.data[i + 3]! > 0) {
@@ -577,8 +578,9 @@ for (const spec of spriteSpecs) {
   const rawPath = path.join(RAW_DIR, `${spec.name}.png`);
   const outDir = spec.portrait ? OUT_PORTRAITS : OUT_SPRITES;
   const outPath = path.join(outDir, `${spec.name}.png`);
+  const skipFlash = spec.name === 'broken_man' || spec.name === 'dwarf_king';
   if (fs.existsSync(rawPath)) {
-    refineSprite(rawPath, outPath, spec.w, spec.h, spec.portrait);
+    refineSprite(rawPath, outPath, spec.w, spec.h, spec.portrait, !skipFlash);
     console.log(`Refined ${spec.name} (${spec.w}x${spec.h}) -> ${outPath}`);
   } else if (spec.name === 'portrait_dwarf' && fs.existsSync(path.join(RAW_DIR, 'dwarf_king.png'))) {
     generateDwarfBustPortrait(path.join(RAW_DIR, 'dwarf_king.png'), outPath, 128);
@@ -617,7 +619,7 @@ for (const spec of spriteSpecs) {
         drawRect(p, 26, 48, 12, 4, '#994429'); // folded sash/scar
         drawRect(p, 18, 74, 10, 18, '#1f1c26');
         drawRect(p, 36, 74, 10, 18, '#1f1c26');
-      });
+      }, false);
     } else if (spec.name.startsWith('portrait_')) {
       const p = new PNG({ width: 128, height: 128 });
       p.data.fill(0);

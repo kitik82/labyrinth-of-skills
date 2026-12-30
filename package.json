@@ -2,7 +2,7 @@
   "name": "labyrinth-of-skills",
   "private": true,
   "version": "0.1.0",
-  "description": "Лабиринт Навыков — демо 1-го этажа пошаговой тактической pixel-art RPG в духе Stoneshard по мотивам глав 1–16 ранобэ «Поднятие уровня с помощью навыков»",
+  "description": "Лабиринт Навыков — пошаговая тактическая dark-medieval pixel-art RPG",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,8 @@
     "assets:tiles": "tsx tools/generate-tileset.ts",
     "assets:refine": "tsx tools/pixel-refinery.ts",
     "assets:heroes": "tsx tools/generate-hero-outfits.ts",
+    "assets:floor2": "tsx tools/generate-floor2-sprites.ts",
+    "assets:floor3": "tsx tools/generate-floor3-sprites.ts",
     "validate": "tsx tools/validate-content.ts",
     "sim": "tsx tools/simulate-balance.ts"
   },
