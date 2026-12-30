@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest';
 import {
   applyConfusionToPlayer,
   applyMagicDamageToPlayer,
+  cloneGameState,
   createNewGame,
   dispatch,
   enterFloor,
   fireBowSpecificArrow,
   getDialogueNodeFiltered,
   getOrCreateFloorProgress,
+  prepareRewoundFloorState,
 } from '../src/core/engine/engine.ts';
 import { addItemToInventory } from '../src/core/combat/inventory.ts';
 import { computeDerivedStats, getActiveWeaponSkillId, getTitleBossDamageBonus, isSkillUnlocked } from '../src/core/combat/stats.ts';
@@ -1955,5 +1957,35 @@ describe('Floor 3 — Bastion of Hobgoblins', () => {
     dispatch(s, { type: 'USE_ITEM', slotIndex: slotIdx });
     expect(s.player.mentalFatigue).toBeLessThanOrEqual(26);
     expect(s.player.statuses.some((st) => st.id === 'confusion')).toBe(false);
+  });
+
+  it('rewinds to floor entry snapshot with full skills, gold, HP, and items intact on death', () => {
+    const s = createNewGame('true', 508, 1);
+    enterFloor(s, 2, []);
+    s.player.gold = 777;
+    s.player.hp = 120;
+    unlockSkill(s, 'block', []);
+    addItemToInventory(s, 'hp_potion', 2);
+    const snap = cloneGameState(s);
+
+    // Simulate losing gold, potions, moving, and dying
+    s.player.gold = 0;
+    s.player.inventory = s.player.inventory.map(() => null);
+    s.player.x += 5;
+    s.player.hp = 0;
+    s.isDead = true;
+    s.deathCause = 'Тестовая гибель';
+
+    const rewound = prepareRewoundFloorState(snap, s.deathCause);
+    expect(rewound.isDead).toBe(false);
+    expect(rewound.deathCause).toBeNull();
+    expect(rewound.floor).toBe(2);
+    expect(rewound.player.x).toBe(FLOOR2_LANDMARKS.spawnPos.x);
+    expect(rewound.player.y).toBe(FLOOR2_LANDMARKS.spawnPos.y);
+    expect(rewound.player.gold).toBe(777);
+    expect(rewound.player.hp).toBe(120);
+    expect(isSkillUnlocked(rewound.player, 'block')).toBe(true);
+    expect(rewound.player.inventory.find((it) => it?.itemId === 'hp_potion')?.count).toBe(2);
+    expect(rewound.log[rewound.log.length - 1]?.text).toContain('ВРЕМЯ ОТКАЧЕНО');
   });
 });

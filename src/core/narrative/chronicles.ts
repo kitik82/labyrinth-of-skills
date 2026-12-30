@@ -6,6 +6,7 @@ const DB_NAME = 'labyrinth_of_skills_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
 const RUN_KEY = 'active_run';
+const FLOOR_SNAPSHOT_KEY = 'floor_entry_snapshot';
 const CHRONICLES_KEY = 'chronicles';
 const CHARACTER_KEY = 'character_profile';
 const VALID_OUTFITS: OutfitId[] = ['wanderer', 'mercenary', 'ranger', 'acolyte'];
@@ -161,6 +162,20 @@ export async function loadActiveRun(): Promise<GameState | null> {
 
 export async function eraseActiveRun(): Promise<void> {
   await idbDelete(RUN_KEY);
+}
+
+export async function saveFloorEntrySnapshot(state: GameState): Promise<void> {
+  await idbSet(FLOOR_SNAPSHOT_KEY, state);
+}
+
+export async function loadFloorEntrySnapshot(): Promise<GameState | null> {
+  const saved = await idbGet<GameState>(FLOOR_SNAPSHOT_KEY);
+  if (!saved || saved.isDead) return null;
+  return saved;
+}
+
+export async function eraseFloorEntrySnapshot(): Promise<void> {
+  await idbDelete(FLOOR_SNAPSHOT_KEY);
 }
 
 export function mergeRunIntoChronicles(stats: ChroniclesStats, state: GameState): ChroniclesStats {

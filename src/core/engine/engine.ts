@@ -432,14 +432,52 @@ function tryUnlockNormalDeflection(state: GameState, events: GameEvent[]): void 
   }
 }
 
+export const TEMP_REWIND_ON_DEATH = true;
+
+export function cloneGameState(state: GameState): GameState {
+  return JSON.parse(JSON.stringify(state)) as GameState;
+}
+
+export function prepareRewoundFloorState(
+  snapshot: GameState,
+  previousDeathCause?: string | null
+): GameState {
+  const rewound = cloneGameState(snapshot);
+  rewound.isDead = false;
+  rewound.deathCause = null;
+  rewound.runFinishedRecorded = false;
+  rewound.leaderboardRecorded = false;
+  rewound.activeDialogue = null;
+  rewound.activeShopNpcId = null;
+  rewound.activeCraftOpen = false;
+  recomputeFov(rewound, rewound.player.x, rewound.player.y, computeDerivedStats(rewound.player).fovRadius);
+  const causeNote = previousDeathCause ? ` (гибель: ${previousDeathCause})` : '';
+  appendLog(
+    rewound,
+    'system',
+    `[ ВРЕМЯ ОТКАЧЕНО! ]${causeNote} Вы вернулись ко входу на ${rewound.floor}-й этаж со всеми навыками, характеристиками и предметами.`
+  );
+  pushToast(rewound, `[ ОТКАТ КО ВХОДУ НА ${rewound.floor}-Й ЭТАЖ ]`, 'gold');
+  return rewound;
+}
+
 function killPlayer(state: GameState, cause: string, events: GameEvent[]): void {
   state.player.hp = 0;
   state.isDead = true;
   state.deathCause = cause;
   state.activeDialogue = null;
   state.activeShopNpcId = null;
-  appendLog(state, 'danger', `[ ВЫ ПОГИБЛИ: ${cause} ] Прогресс забега утрачен навсегда.`);
-  pushToast(state, '[ ПОРАЖЕНИЕ — ЗАБЕГ СБРОШЕН ]', 'crimson');
+  if (TEMP_REWIND_ON_DEATH) {
+    appendLog(
+      state,
+      'danger',
+      `[ ВЫ ПОГИБЛИ: ${cause} ] Время можно откатить к моменту входа на ${state.floor}-й этаж.`
+    );
+    pushToast(state, '[ ПОРАЖЕНИЕ — ДОСТУПЕН ОТКАТ ]', 'crimson');
+  } else {
+    appendLog(state, 'danger', `[ ВЫ ПОГИБЛИ: ${cause} ] Прогресс забега утрачен навсегда.`);
+    pushToast(state, '[ ПОРАЖЕНИЕ — ЗАБЕГ СБРОШЕН ]', 'crimson');
+  }
   events.push({ type: 'PLAYER_DEATH', text: cause, sfx: 'death' });
 }
 

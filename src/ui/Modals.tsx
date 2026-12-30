@@ -5,7 +5,7 @@ import { BLACKSMITH_RECIPES } from '../content/recipes.ts';
 import { SKILLS, TITLES } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
 import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL, getActiveWeapon } from '../core/combat/stats.ts';
-import { getDialogueNodeFiltered } from '../core/engine/engine.ts';
+import { getDialogueNodeFiltered, TEMP_REWIND_ON_DEATH } from '../core/engine/engine.ts';
 import {
   computeReachedFloor,
   isDefaultNickname,
@@ -1890,7 +1890,7 @@ export function LeaderboardModal() {
 }
 
 export function DeathModal({ game }: { game: GameState }) {
-  const { returnToTitle, startNewRun } = useGameStore();
+  const { returnToTitle, startNewRun, rewindToFloorStart } = useGameStore();
   return (
     <ModalBackdrop>
       <div className="panel-stone" style={{ padding: 28, textAlign: 'center', borderColor: '#eb3b49' }}>
@@ -1898,11 +1898,28 @@ export function DeathModal({ game }: { game: GameState }) {
           Вы погибли
         </div>
         <p style={{ color: '#f2e7d2', fontSize: 16 }}>{game.deathCause}</p>
-        <p style={{ color: '#b5a892', fontSize: 13.5, lineHeight: 1.55 }}>
-          Весь лут, статы и навыки этого забега сброшены. Опыт и открытые знания остались в вашей памяти и «Хрониках Лабиринта».
-        </p>
-        <EndRunLeaderboardSection game={game} />
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 20 }}>
+        {TEMP_REWIND_ON_DEATH ? (
+          <p style={{ color: '#cbbba0', fontSize: 13.5, lineHeight: 1.55 }}>
+            Временный режим: при откате время вернётся к моменту входа на <strong>{game.floor}-й этаж</strong> со всеми навыками, характеристиками и предметами.
+          </p>
+        ) : (
+          <>
+            <p style={{ color: '#b5a892', fontSize: 13.5, lineHeight: 1.55 }}>
+              Весь лут, статы и навыки этого забега сброшены. Опыт и открытые знания остались в вашей памяти и «Хрониках Лабиринта».
+            </p>
+            <EndRunLeaderboardSection game={game} />
+          </>
+        )}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'center', marginTop: 20 }}>
+          {TEMP_REWIND_ON_DEATH && (
+            <button
+              className="btn-stone font-ui"
+              onClick={() => void rewindToFloorStart()}
+              style={{ padding: '11px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer', borderColor: '#f5cc53', color: '#f7d469' }}
+            >
+              Откатить время к входу на {game.floor}-й этаж
+            </button>
+          )}
           <button className="btn-stone font-ui" onClick={() => void startNewRun(game.difficulty)} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer', borderColor: '#eb3b49' }}>
             Начать заново ({game.difficulty === 'true' ? 'Настоящая' : 'Обычная'})
           </button>

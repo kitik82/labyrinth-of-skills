@@ -1,18 +1,28 @@
 import { create } from 'zustand';
-import { createNewGame, dispatch, fireBowAt } from '../core/engine/engine.ts';
+import {
+  cloneGameState,
+  createNewGame,
+  dispatch,
+  fireBowAt,
+  prepareRewoundFloorState,
+  TEMP_REWIND_ON_DEATH,
+} from '../core/engine/engine.ts';
 import { computeDerivedStats } from '../core/combat/stats.ts';
 import {
   createEmptyChronicles,
   DEFAULT_APPEARANCE,
   eraseActiveRun,
+  eraseFloorEntrySnapshot,
   loadActiveRun,
   loadCharacterProfile,
   loadChronicles,
+  loadFloorEntrySnapshot,
   mergeRunIntoChronicles,
   normalizeAppearance,
   saveActiveRun,
   saveCharacterProfile,
   saveChronicles,
+  saveFloorEntrySnapshot,
 } from '../core/narrative/chronicles.ts';
 import {
   computeReachedFloor,
@@ -68,6 +78,7 @@ function writeHideGuide(hide: boolean): void {
 interface GameStore {
   screen: 'title' | 'playing';
   game: GameState | null;
+  floorEntrySnapshot: GameState | null;
   chronicles: ChroniclesStats;
   leaderboard: LeaderboardEntry[];
   leaderboardStatus: 'local' | 'loading' | 'online' | 'offline';
@@ -96,6 +107,7 @@ interface GameStore {
   setHideStartGuide: (hide: boolean) => void;
   startNewRun: (difficulty: DifficultyId) => Promise<void>;
   continueSavedRun: () => Promise<void>;
+  rewindToFloorStart: () => Promise<void>;
   returnToTitle: () => Promise<void>;
   sendCommand: (cmd: PlayerCommand) => void;
   shootBow: (tx: number, ty: number) => void;
@@ -108,6 +120,7 @@ interface GameStore {
 export const useGameStore = create<GameStore>((set, get) => ({
   screen: 'title',
   game: null,
+  floorEntrySnapshot: null,
   chronicles: createEmptyChronicles(),
   leaderboard: [],
   leaderboardStatus: isOnlineApiConfigured() ? 'loading' : 'local',
@@ -285,6 +298,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
     }
     await saveChronicles(chron);
+    const snap = cloneGameState(game);
+    await saveFloorEntrySnapshot(snap);
     await saveActiveRun(game);
     soundEngine.startAmbient();
     soundEngine.setSector?.(game.currentSector);
@@ -292,6 +307,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({
       screen: 'playing',
       game,
+      floorEntrySnapshot: snap,
       chronicles: chron,
       hasSavedRun: true,
       savedRunDifficulty: difficulty,
@@ -310,6 +326,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     active.player.appearance = normalizeAppearance(active.player.appearance);
     active.player.name = active.player.appearance.name;
     active.community.unreadCount = 0;
+    let snap = await loadFloorEntrySnapshot();
+    if (!snap || snap.floor !== active.floor) {
+      snap = cloneGameState(active);
+      await saveFloorEntrySnapshot(snap);
+    }
     soundEngine.startAmbient();
     soundEngine.setSector?.(active.currentSector);
     const ad = computeDerivedStats(active.player);
@@ -317,21 +338,51 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({
       screen: 'playing',
       game: active,
+      floorEntrySnapshot: snap,
       modal: 'none',
       targetingMode: null,
       versionTick: get().versionTick + 1,
     });
   },
 
+  rewindToFloorStart: async () => {
+    const cur = get().game;
+    let snap = get().floorEntrySnapshot;
+    if (!snap) snap = await loadFloorEntrySnapshot();
+    if (!snap) return;
+    const rewound = prepareRewoundFloorState(snap, cur?.deathCause);
+    await saveActiveRun(rewound);
+    soundEngine.startAmbient();
+    soundEngine.setSector?.(rewound.currentSector);
+    const rd = computeDerivedStats(rewound.player);
+    soundEngine.setDangerHeartbeat(rewound.player.hp / Math.max(1, rd.maxHp) < 0.28 || rewound.player.pain >= 70);
+    set({
+      screen: 'playing',
+      game: rewound,
+      floorEntrySnapshot: snap,
+      hasSavedRun: true,
+      savedRunDifficulty: rewound.difficulty,
+      savedRunTurn: rewound.turn,
+      modal: 'none',
+      targetingMode: null,
+      lastEvents: [],
+      versionTick: get().versionTick + 1,
+    });
+  },
+
   returnToTitle: async () => {
     const g = get().game;
-    if (g && (g.isDead || g.floorCleared) && !g.leaderboardRecorded) {
+    const snap = get().floorEntrySnapshot;
+    if (g && (g.floorCleared || (g.isDead && !TEMP_REWIND_ON_DEATH)) && !g.leaderboardRecorded) {
       await get().submitRunToLeaderboard(null, false);
     }
     if (g && !g.isDead) {
       await saveActiveRun(g);
+    } else if (g?.isDead && TEMP_REWIND_ON_DEATH && snap) {
+      await saveActiveRun(prepareRewoundFloorState(snap, g.deathCause));
     } else if (g?.isDead) {
       await eraseActiveRun();
+      await eraseFloorEntrySnapshot();
     }
     soundEngine.stopMusic?.();
     const [chron, active, lb] = await Promise.all([loadChronicles(), loadActiveRun(), loadLeaderboard()]);
@@ -350,6 +401,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const g = get().game;
     if (!g) return;
     const prevSector = g.currentSector;
+    const prevFloor = g.floor;
     const res = dispatch(g, cmd);
     for (const ev of res.events) {
       if (ev.sfx) soundEngine.play(ev.sfx);
@@ -357,16 +409,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (g.currentSector !== prevSector) {
       soundEngine.setSector?.(g.currentSector);
     }
+    if (g.floor !== prevFloor && !g.isDead) {
+      const nextSnap = cloneGameState(g);
+      void saveFloorEntrySnapshot(nextSnap);
+      set({ floorEntrySnapshot: nextSnap });
+    }
     const curDerived = computeDerivedStats(g.player);
     soundEngine.setDangerHeartbeat(!g.isDead && (g.player.hp / Math.max(1, curDerived.maxHp) < 0.28 || g.player.pain >= 70));
 
-    // Update persistent Chronicles & Permadeath storage
+    // Update persistent Chronicles & Permadeath / temporary floor-rewind storage
     if ((g.isDead || g.floorCleared) && !g.runFinishedRecorded) {
       const updated = mergeRunIntoChronicles(get().chronicles, g);
       g.runFinishedRecorded = true;
       void saveChronicles(updated);
       let nextLb = get().leaderboard;
-      if (!isDefaultNickname(g.player.name) && !g.leaderboardRecorded) {
+      const shouldRecordLb = (!g.isDead || !TEMP_REWIND_ON_DEATH) && !isDefaultNickname(g.player.name) && !g.leaderboardRecorded;
+      if (shouldRecordLb) {
         const reached = computeReachedFloor(g);
         nextLb = upsertLeaderboardEntry(nextLb, g.player.name, reached);
         g.leaderboardRecorded = true;
@@ -384,8 +442,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
       set({ chronicles: updated, leaderboard: nextLb });
       if (g.isDead) {
-        void eraseActiveRun();
-        set({ hasSavedRun: false });
+        const snap = get().floorEntrySnapshot;
+        if (TEMP_REWIND_ON_DEATH && snap) {
+          void saveActiveRun(prepareRewoundFloorState(snap, g.deathCause));
+          set({ hasSavedRun: true });
+        } else {
+          void eraseActiveRun();
+          void eraseFloorEntrySnapshot();
+          set({ hasSavedRun: false });
+        }
       } else {
         void saveActiveRun(g);
       }
