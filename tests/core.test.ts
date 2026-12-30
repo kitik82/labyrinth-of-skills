@@ -12,7 +12,7 @@ import {
   getOrCreateFloorProgress,
 } from '../src/core/engine/engine.ts';
 import { addItemToInventory } from '../src/core/combat/inventory.ts';
-import { computeDerivedStats, isSkillUnlocked } from '../src/core/combat/stats.ts';
+import { computeDerivedStats, getActiveWeaponSkillId, isSkillUnlocked } from '../src/core/combat/stats.ts';
 import { damageBodyZone, fullyRestoreBody, getZoneSeverity } from '../src/core/combat/anatomy.ts';
 import { FLOOR1_HEIGHT, FLOOR1_LANDMARKS, FLOOR1_WIDTH } from '../src/content/floors/floor01.ts';
 import { FLOOR2_LANDMARKS } from '../src/content/floors/floor02.ts';
@@ -1069,8 +1069,8 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     expect(s.npcs.some((n) => n.id === 'ancient_stele')).toBe(false);
     expect(s.monsters.some((m) => m.defId === 'goblin_shaman')).toBe(true);
     expect(s.monsters.some((m) => m.defId === 'goblin_guard')).toBe(true);
-    // Floor 2 has NO ghost NPC (only captive Blacksmith + starting merchant)
-    expect(s.npcs.every((n) => n.id === 'captive_blacksmith' || n.id === 'lost_king_dwarf')).toBe(true);
+    // Floor 2 has NO ghost NPC (only captive Blacksmith + starting merchant are visible; altar anchor is hidden)
+    expect(s.npcs.filter((n) => n.visible).every((n) => n.id === 'captive_blacksmith' || n.id === 'lost_king_dwarf')).toBe(true);
     expect(s.npcs.some((n) => n.id === 'lost_king_dwarf' && n.visible)).toBe(true);
   });
 
@@ -1336,8 +1336,8 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     expect(s.player.inventory.some((it) => it?.itemId === 'arrow_paralysis' && it.count === 5)).toBe(true);
   });
 
-  it('handles Altar of Lakiratas spawn, flee curse (seals + 1 HP), and awakened victory sword', () => {
-    // 1. Flee branch
+  it('handles Altar of Lakiratas trial choice (normal vs ×2 awakened), flee curse, relic sword & crimson_cleave', () => {
+    // 1. Flee branch (via dialogue choice -> normal trial)
     const s = createNewGame('true', 210, 1);
     enterFloor(s, 2, []);
     const altar = FLOOR2_LANDMARKS.altarPos;
@@ -1346,6 +1346,9 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     s.currentSector = 'lakiratas_altar';
     s.player.hp = 100;
     dispatch(s, { type: 'INTERACT', x: altar.x, y: altar.y });
+    expect(s.activeDialogue?.npcId).toBe('lakiratas_altar');
+    expect(getOrCreateFloorProgress(s.player, 2).altarState ?? 'idle').toBe('idle');
+    dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'trial_normal' });
     expect(getOrCreateFloorProgress(s.player, 2).altarState).toBe('fake');
     expect(s.monsters.some((m) => m.defId === 'lakiratas_servant' && m.alive)).toBe(true);
 
@@ -1358,13 +1361,14 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     expect(s.isDead).toBe(false);
     expect(s.monsters.some((m) => m.defId === 'lakiratas_servant' && m.alive)).toBe(false);
 
-    // 2. Awakened victory branch
+    // 2. Normal awakened victory branch
     const s2 = createNewGame('true', 211, 1);
     enterFloor(s2, 2, []);
     s2.player.x = altar.x;
     s2.player.y = altar.y + 1;
     s2.currentSector = 'lakiratas_altar';
     dispatch(s2, { type: 'INTERACT', x: altar.x, y: altar.y });
+    dispatch(s2, { type: 'DIALOGUE_CHOICE', choiceId: 'trial_normal' });
     const serv = s2.monsters.find((m) => m.defId === 'lakiratas_servant' && m.alive)!;
     serv.awakened = true;
     serv.phase = 2;
@@ -1376,6 +1380,69 @@ describe('Floor 2 — Ochre Mines, Blacksmith, Lakiratas Altar & Relic Skills', 
     expect(getOrCreateFloorProgress(s2.player, 2).altarState).toBe('cleared');
     expect(s2.player.titles).toContain('lakiratas_favored');
     expect(s2.player.inventory.some((it) => it?.itemId === 'lakiratas_sword')).toBe(true);
+
+    // 3. True Awakened (×2 stats) trial choice + relic sword + crimson_cleave weapon skill [R]
+    const s3 = createNewGame('true', 212, 1);
+    enterFloor(s3, 2, []);
+    s3.player.x = altar.x;
+    s3.player.y = altar.y + 1;
+    s3.currentSector = 'lakiratas_altar';
+    const strBefore = s3.player.baseStrength;
+    dispatch(s3, { type: 'INTERACT', x: altar.x, y: altar.y });
+    expect(s3.activeDialogue?.npcId).toBe('lakiratas_altar');
+    dispatch(s3, { type: 'DIALOGUE_CHOICE', choiceId: 'trial_awakened' });
+    expect(getOrCreateFloorProgress(s3.player, 2).altarState).toBe('awakened');
+    const awkServ = s3.monsters.find((m) => m.defId === 'lakiratas_servant_awakened' && m.alive)!;
+    expect(awkServ).toBeDefined();
+    expect(awkServ.maxHp).toBe(420);
+    expect(awkServ.awakened).toBe(true);
+    expect(awkServ.phase).toBe(2);
+
+    // Fleeing True Awakened also seals altar & leaves 1 HP
+    const s3Flee = createNewGame('true', 213, 1);
+    enterFloor(s3Flee, 2, []);
+    s3Flee.player.x = altar.x;
+    s3Flee.player.y = altar.y + 1;
+    s3Flee.currentSector = 'lakiratas_altar';
+    s3Flee.player.hp = 100;
+    dispatch(s3Flee, { type: 'INTERACT', x: altar.x, y: altar.y });
+    dispatch(s3Flee, { type: 'DIALOGUE_CHOICE', choiceId: 'trial_awakened' });
+    s3Flee.player.x = 75;
+    s3Flee.player.y = 68;
+    dispatch(s3Flee, { type: 'MOVE_OR_ATTACK', dx: -1, dy: 0 });
+    expect(getOrCreateFloorProgress(s3Flee.player, 2).altarState).toBe('sealed');
+    expect(s3Flee.player.hp).toBe(1);
+    expect(s3Flee.monsters.some((m) => m.defId === 'lakiratas_servant_awakened' && m.alive)).toBe(false);
+
+    // Defeating True Awakened grants relic sword, champion title (+15 maxHp), +2 STR & stat potion
+    awkServ.hp = 1;
+    s3.player.x = awkServ.x - 1;
+    s3.player.y = awkServ.y;
+    addOrRefreshStatus(awkServ.statuses, 'paralysis', 2, 1);
+    dispatch(s3, { type: 'MOVE_OR_ATTACK', dx: 1, dy: 0 });
+    expect(getOrCreateFloorProgress(s3.player, 2).altarState).toBe('cleared');
+    expect(s3.player.titles).toContain('lakiratas_champion');
+    expect(s3.player.baseStrength).toBeGreaterThanOrEqual(strBefore + 2);
+    expect(s3.player.inventory.some((it) => it?.itemId === 'lakiratas_relic_sword')).toBe(true);
+    expect(s3.player.inventory.some((it) => it?.itemId === 'designated_stat_potion')).toBe(true);
+
+    // Equip relic sword & verify crimson_cleave weapon skill [R] (damage, bleed, off_balance, heal)
+    const relicSlot = s3.player.inventory.findIndex((it) => it?.itemId === 'lakiratas_relic_sword');
+    dispatch(s3, { type: 'EQUIP_ITEM', slotIndex: relicSlot });
+    expect(getActiveWeaponSkillId(s3.player)).toBe('crimson_cleave');
+    const targetGob = s3.monsters.find((m) => m.alive && m.defId === 'goblin_shield')!;
+    targetGob.hp = 80;
+    targetGob.maxHp = 80;
+    s3.player.x = targetGob.x - 1;
+    s3.player.y = targetGob.y;
+    s3.player.hp = 50;
+    s3.player.mp = 20;
+    s3.player.stamina = 40;
+    dispatch(s3, { type: 'USE_WEAPON_SKILL', targetX: targetGob.x, targetY: targetGob.y });
+    expect(targetGob.hp).toBeLessThan(80);
+    expect(hasStatus(targetGob.statuses, 'bleeding')).toBe(true);
+    expect(hasStatus(targetGob.statuses, 'off_balance')).toBe(true);
+    expect(s3.player.hp).toBeGreaterThan(50);
   });
 
   it('activates wand_of_random_spirits via USE_WEAPON_SKILL without consuming the 3 active skill slots', () => {

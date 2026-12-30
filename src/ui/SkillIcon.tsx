@@ -42,6 +42,40 @@ export function SkillIcon({ skillId, size = 32, dim = false }: SkillIconProps) {
 
   const renderEmblem = () => {
     switch (skillId) {
+      case 'crimson_cleave':
+        return (
+          <>
+            <defs>
+              <radialGradient id={id('bg')} cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stopColor="#4f1419" />
+                <stop offset="100%" stopColor="#140b10" />
+              </radialGradient>
+              <linearGradient id={id('arc')} x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#8f1722" />
+                <stop offset="55%" stopColor="#e83f44" />
+                <stop offset="100%" stopColor="#ffd7a0" />
+              </linearGradient>
+            </defs>
+            <PlateBackdrop bgId={id('bg')} accent="#e83f44" />
+            <path
+              d="M7 27 C10 14, 19 8, 29 7 C22 14, 16 20, 11 29 Z"
+              fill={`url(#${id('arc')})`}
+              stroke={OUTLINE}
+              strokeWidth="1.2"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M11 24 C15 17, 20 13, 27 10"
+              fill="none"
+              stroke="#fff1d6"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              opacity="0.9"
+            />
+            <circle cx="24" cy="24" r="2.2" fill="#e83f44" stroke={OUTLINE} strokeWidth="0.9" />
+            <circle cx="28" cy="19" r="1.4" fill="#ff9e8a" />
+          </>
+        );
       case 'fireball':
         return (
           <>

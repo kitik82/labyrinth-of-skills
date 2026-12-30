@@ -567,7 +567,20 @@ function handleMonsterDeath(state: GameState, mon: MonsterEntity, events: GameEv
   }
 
   // Lakiratas Servant Victory!
-  if (mon.defId === 'lakiratas_servant') {
+  if (mon.defId === 'lakiratas_servant_awakened') {
+    const fp2 = getOrCreateFloorProgress(p, 2);
+    fp2.altarState = 'cleared';
+    grantTitle(state, 'lakiratas_champion', events);
+    p.baseStrength += 2;
+    addItemToInventory(state, 'designated_stat_potion', 1);
+    appendLog(
+      state,
+      'system',
+      '[ ИСТИННЫЙ АЛТАРЬ ЛАКИРАТАСА ПОКОРЁН! ] Пробуждённый Слуга пал в честной схватке! Награда: Багровый клинок Лакиратаса [Реликвия], титул «Вестник Лакиратаса», СИЛ +2 и Зелье характеристик!'
+    );
+    pushToast(state, '[ РЕЛИКВИЯ ЛАКИРАТАСА ПОЛУЧЕНА! ]', 'gold');
+    events.push({ type: 'SFX', sfx: 'altar_pulse' });
+  } else if (mon.defId === 'lakiratas_servant') {
     const fp2 = getOrCreateFloorProgress(p, 2);
     fp2.altarState = 'cleared';
     if (mon.awakened) {
@@ -1797,7 +1810,7 @@ function advanceWorldTurn(state: GameState, tuSpent: number, events: GameEvent[]
       ) {
         fp2.altarState = 'sealed';
         for (const m of state.monsters) {
-          if (m.defId === 'lakiratas_servant' && m.alive) {
+          if (m.role === 'lakiratas_servant' && m.alive) {
             m.alive = false;
             m.telegraph = null;
           }
@@ -2068,7 +2081,7 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
   const wKind = active ? ITEMS[active.itemId]?.weaponKind ?? 'unarmed' : 'unarmed';
   const sourceKey = mon.isDummy
     ? 'dummy'
-    : mon.isBoss || mon.defId === 'lakiratas_servant' || mon.defId === 'goblin_guard'
+    : mon.isBoss || mon.role === 'lakiratas_servant' || mon.defId === 'goblin_guard'
       ? `boss:${mon.defId}`
       : `enemy:${mon.defId}`;
   if (wKind === 'sword' || wKind === 'dagger' || wKind === 'spear') advanceSkillProgress(state, 'swordsmanship', 1, events, sourceKey);
@@ -2127,6 +2140,18 @@ function handlePlayerAttackMonster(state: GameState, mon: MonsterEntity, events:
   // Cashing in a counter-hit on the Boss ends its brief off_balance window (pillar stun uses paralysis separately!)
   if (mon.alive && mon.isBoss && wasOffBalance && !hasStatus(mon.statuses, 'paralysis')) {
     removeStatus(mon.statuses, 'off_balance');
+  }
+
+  if (active?.itemId === 'lakiratas_relic_sword' && !mon.isDummy) {
+    if (mon.alive) {
+      addOrRefreshStatus(mon.statuses, 'bleeding', 3, 1);
+    }
+    const heal = 3;
+    if (p.hp < derived.maxHp) {
+      p.hp = Math.min(derived.maxHp, p.hp + heal);
+      events.push({ type: 'HEAL', x: p.x, y: p.y, amount: heal, text: `+${heal}` });
+    }
+    appendLog(state, 'skill', `[ Багровый клинок ] Кровь ${mon.name} питает клинок (+${heal} HP, [Кровотечение]).`);
   }
 
   if (mon.alive && !mon.isDummy) {
@@ -2338,6 +2363,20 @@ function handleDialogueAction(state: GameState, npc: NpcEntity, action: string, 
       state.activeCraftOpen = true;
       events.push({ type: 'SFX', sfx: 'anvil_clang' });
       break;
+
+    case 'lakiratas_trial_normal': {
+      const altarPos = getFloorDef(state.floor)?.landmarks.altarPos ?? { x: npc.x, y: npc.y };
+      state.activeDialogue = null;
+      spawnLakiratasServant(state, altarPos.x, altarPos.y, 'normal', events);
+      break;
+    }
+
+    case 'lakiratas_trial_awakened': {
+      const altarPos = getFloorDef(state.floor)?.landmarks.altarPos ?? { x: npc.x, y: npc.y };
+      state.activeDialogue = null;
+      spawnLakiratasServant(state, altarPos.x, altarPos.y, 'awakened', events);
+      break;
+    }
 
     // AINSHAR!
     case 'ainshar_reject': {
@@ -2609,6 +2648,89 @@ function disarmTrapAt(state: GameState, tx: number, ty: number, events: GameEven
   return true;
 }
 
+function spawnLakiratasServant(
+  state: GameState,
+  tx: number,
+  ty: number,
+  mode: 'normal' | 'awakened',
+  events: GameEvent[]
+): void {
+  const p = state.player;
+  const fp2 = getOrCreateFloorProgress(p, 2);
+  if (fp2.altarState === 'sealed' || fp2.altarState === 'cleared' || fp2.altarState === 'fake' || fp2.altarState === 'awakened') {
+    return;
+  }
+  const isAwakened = mode === 'awakened';
+  const defId = isAwakened ? 'lakiratas_servant_awakened' : 'lakiratas_servant';
+  const def = MONSTERS[defId]!;
+  const spawn = [
+    { x: tx, y: ty + 1 },
+    { x: tx - 1, y: ty },
+    { x: tx + 1, y: ty },
+    { x: tx, y: ty - 1 },
+  ].find((pt) => isWalkable(state, pt.x, pt.y) && !getMonsterAt(state, pt.x, pt.y) && !(pt.x === p.x && pt.y === p.y)) ?? {
+    x: tx,
+    y: ty + 1,
+  };
+  const maxHp = Math.max(1, Math.round(def.maxHp * DIFFICULTIES[state.difficulty].bossHpMult));
+  state.monsters.push({
+    id: `${defId}_${state.nextUid++}`,
+    defId,
+    name: def.name,
+    x: spawn.x,
+    y: spawn.y,
+    homeX: spawn.x,
+    homeY: spawn.y,
+    patrolPoints: [],
+    patrolIndex: 0,
+    hp: maxHp,
+    maxHp,
+    energy: 0,
+    facingX: Math.sign(p.x - spawn.x) || 0,
+    facingY: Math.sign(p.y - spawn.y) || 1,
+    alive: true,
+    alerted: true,
+    inCombat: true,
+    patternRead: 0,
+    turnsFought: 0,
+    hitByFireOrBomb: false,
+    cleanHitsTaken: 0,
+    sloppyHitsTaken: 0,
+    phase: isAwakened ? 2 : 1,
+    statuses: [],
+    telegraph: null,
+    lastKnownPlayerX: p.x,
+    lastKnownPlayerY: p.y,
+    spriteKey: def.spriteKey,
+    sector: 'lakiratas_altar',
+    isBoss: false,
+    isDummy: false,
+    isNpcSpar: false,
+    role: 'lakiratas_servant',
+    awakened: isAwakened,
+    activeCombatTurns: 0,
+    disarmCooldown: 0,
+  });
+  fp2.altarState = isAwakened ? 'awakened' : 'fake';
+  if (isAwakened) {
+    appendLog(
+      state,
+      'danger',
+      '[ ИСТИННОЕ ПРОБУЖДЕНИЕ! ] Багровое пламя взмывает к своду — предстаёт истинный Слуга Лакиратаса (×2 ко всем характеристикам)! Бегство навсегда запечатает алтарь и отнимет 99% жизней!'
+    );
+    pushToast(state, '[ ИСТИННОЕ ПРОБУЖДЕНИЕ! ]', 'crimson');
+    events.push({ type: 'BOSS_PHASE', x: spawn.x, y: spawn.y, text: '×2 ПРОБУЖДЕНИЕ!', sfx: 'altar_pulse' });
+  } else {
+    appendLog(
+      state,
+      'danger',
+      '[ АЛТАРЬ ПРОБУЖДАЕТСЯ! ] Из багрового камня поднимается Слуга Лакиратаса [Фальшивый]! Бегство из зала навсегда запечатает алтарь и отнимет 99% жизней!'
+    );
+    pushToast(state, '[ СЛУГА ЛАКИРАТАСА! ]', 'crimson');
+    events.push({ type: 'BOSS_PHASE', x: spawn.x, y: spawn.y, text: 'АЛТАРЬ!', sfx: 'altar_pulse' });
+  }
+}
+
 function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEvent[]): void {
   const t = getTile(state, tx, ty);
   if (!t) return;
@@ -2770,63 +2892,23 @@ function inspectTileAt(state: GameState, tx: number, ty: number, events: GameEve
       appendLog(state, 'danger', 'Слуга Лакиратаса уже стоит перед вами — сражайтесь до конца!');
       return;
     }
-    const def = MONSTERS.lakiratas_servant!;
-    const spawn = [
-      { x: tx, y: ty + 1 },
-      { x: tx - 1, y: ty },
-      { x: tx + 1, y: ty },
-      { x: tx, y: ty - 1 },
-    ].find((pt) => isWalkable(state, pt.x, pt.y) && !getMonsterAt(state, pt.x, pt.y) && !(pt.x === p.x && pt.y === p.y)) ?? {
-      x: tx,
-      y: ty + 1,
-    };
-    const maxHp = Math.max(1, Math.round(def.maxHp * DIFFICULTIES[state.difficulty].bossHpMult));
-    state.monsters.push({
-      id: `lakiratas_servant_${state.nextUid++}`,
-      defId: 'lakiratas_servant',
-      name: def.name,
-      x: spawn.x,
-      y: spawn.y,
-      homeX: spawn.x,
-      homeY: spawn.y,
-      patrolPoints: [],
-      patrolIndex: 0,
-      hp: maxHp,
-      maxHp,
-      energy: 0,
-      facingX: Math.sign(p.x - spawn.x) || 0,
-      facingY: Math.sign(p.y - spawn.y) || 1,
-      alive: true,
-      alerted: true,
-      inCombat: true,
-      patternRead: 0,
-      turnsFought: 0,
-      hitByFireOrBomb: false,
-      cleanHitsTaken: 0,
-      sloppyHitsTaken: 0,
-      phase: 1,
-      statuses: [],
-      telegraph: null,
-      lastKnownPlayerX: p.x,
-      lastKnownPlayerY: p.y,
-      spriteKey: def.spriteKey,
-      sector: 'lakiratas_altar',
-      isBoss: false,
-      isDummy: false,
-      isNpcSpar: false,
-      role: 'lakiratas_servant',
-      awakened: false,
-      activeCombatTurns: 0,
-      disarmCooldown: 0,
-    });
-    fp2.altarState = 'fake';
-    appendLog(
-      state,
-      'danger',
-      '[ АЛТАРЬ ПРОБУЖДАЕТСЯ! ] Из багрового камня поднимается Слуга Лакиратаса [Фальшивый]! Бегство из зала навсегда запечатает алтарь и отнимет 99% жизней!'
-    );
-    pushToast(state, '[ СЛУГА ЛАКИРАТАСА! ]', 'crimson');
-    events.push({ type: 'BOSS_PHASE', x: spawn.x, y: spawn.y, text: 'АЛТАРЬ!', sfx: 'altar_pulse' });
+    let altarNpc = state.npcs.find((n) => n.id === 'lakiratas_altar');
+    if (!altarNpc) {
+      altarNpc = {
+        id: 'lakiratas_altar',
+        name: 'Алтарь Лакиратаса',
+        title: 'Бог Борьбы и Смерти',
+        x: tx,
+        y: ty,
+        spriteKey: 'altar_lakiratas',
+        visible: false,
+        disposition: 0,
+        flags: {},
+      };
+      state.npcs.push(altarNpc);
+    }
+    state.activeDialogue = { npcId: 'lakiratas_altar', nodeId: 'start' };
+    events.push({ type: 'OPEN_DIALOGUE', npcId: 'lakiratas_altar' });
     return;
   }
 
@@ -3934,6 +4016,10 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         appendLog(state, 'danger', `Недостаточно маны для «${wSkill.name}» (нужно ${wSkill.manaCost} MP).`);
         return { state, events };
       }
+      if (wSkill.staminaCost > 0 && p.stamina < wSkill.staminaCost) {
+        appendLog(state, 'danger', `Недостаточно выносливости для «${wSkill.name}» (нужно ${wSkill.staminaCost} СТ).`);
+        return { state, events };
+      }
       const tx = cmd.targetX ?? p.x + p.facingX * 4;
       const ty = cmd.targetY ?? p.y + p.facingY * 4;
       const dir = normalizeDir(tx - p.x, ty - p.y);
@@ -3941,6 +4027,7 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
       p.facingX = dir.dx;
       p.facingY = dir.dy;
       p.mp -= wSkill.manaCost;
+      if (wSkill.staminaCost > 0) p.stamina -= wSkill.staminaCost;
       sk.cooldown = wSkill.cooldownTurns;
       p.telemetry.intActions += 2;
 
@@ -4001,6 +4088,55 @@ export function dispatch(state: GameState, cmd: PlayerCommand): { state: GameSta
         pushToast(state, `[ ${effNames[chosen].toUpperCase()} ]`, 'cyan');
         events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: tx, targetY: ty, text: 'cast' });
         events.push({ type: 'SFX', sfx: 'spirit_burst' });
+      } else if (wSkillId === 'crimson_cleave') {
+        const px = -dir.dy;
+        const py = dir.dx;
+        const arcCells = [
+          { x: p.x + dir.dx, y: p.y + dir.dy },
+          { x: p.x + dir.dx * 2, y: p.y + dir.dy * 2 },
+          { x: p.x + dir.dx + px, y: p.y + dir.dy + py },
+          { x: p.x + dir.dx - px, y: p.y + dir.dy - py },
+        ];
+        const uniqueCells = arcCells.filter(
+          (pt, idx, arr) =>
+            !(pt.x === p.x && pt.y === p.y) &&
+            arr.findIndex((o) => o.x === pt.x && o.y === pt.y) === idx
+        );
+        const cleaveDmg = Math.round(derived.attackPower * 1.8);
+        let hits = 0;
+        let totalDealt = 0;
+        for (const cell of uniqueCells) {
+          const mon = getMonsterAt(state, cell.x, cell.y);
+          if (!mon || !mon.alive) continue;
+          const hpBefore = mon.hp;
+          applyDamageToMonster(state, mon, cleaveDmg, {
+            events,
+            isClean: true,
+            isCrit: true,
+            label: 'Багровое рассечение',
+          });
+          totalDealt += Math.max(0, hpBefore - Math.max(0, mon.hp));
+          if (mon.alive) {
+            addOrRefreshStatus(mon.statuses, 'bleeding', 4, 1);
+            addOrRefreshStatus(mon.statuses, 'off_balance', 2, 1);
+          }
+          hits++;
+        }
+        events.push({ type: 'ATTACK', x: p.x, y: p.y, targetX: p.x + dir.dx * 2, targetY: p.y + dir.dy * 2, text: 'cleave' });
+        events.push({ type: 'SFX', sfx: 'altar_pulse' });
+        if (hits > 0) {
+          const heal = Math.max(3, Math.round(totalDealt * 0.15));
+          p.hp = Math.min(derived.maxHp, p.hp + heal);
+          events.push({ type: 'HEAL', x: p.x, y: p.y, amount: heal, text: `+${heal} HP` });
+          appendLog(
+            state,
+            'skill',
+            `[ Багровое рассечение ] Задето целей: ${hits}, урон ${totalDealt}, похищено крови: +${heal} HP ([Кровотечение], [Потеря равновесия])!`
+          );
+          pushToast(state, `[ БАГРОВОЕ РАССЕЧЕНИЕ: +${heal} HP ]`, 'crimson');
+        } else {
+          appendLog(state, 'skill', '[ Багровое рассечение ] Багровая дуга рассекает воздух — рядом никого нет.');
+        }
       }
       advanceWorldTurn(state, 100, events);
       return { state, events };

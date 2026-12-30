@@ -313,4 +313,23 @@ export const MONSTERS: Record<string, MonsterDef> = {
     ],
     size: 'large',
   },
+  lakiratas_servant_awakened: {
+    id: 'lakiratas_servant_awakened',
+    name: 'Слуга Лакиратаса [Истинное Пробуждение]',
+    spriteKey: 'lakiratas_servant',
+    role: 'lakiratas_servant',
+    maxHp: 420,
+    attack: 44,
+    defense: 10,
+    speedTu: 76,
+    visionRange: 12,
+    goldMin: 600,
+    goldMax: 840,
+    expReward: 960,
+    hpOnKill: 30,
+    drops: [
+      { itemId: 'lakiratas_relic_sword', chance: 1.0, minCount: 1, maxCount: 1 },
+    ],
+    size: 'large',
+  },
 };

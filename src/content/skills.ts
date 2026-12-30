@@ -443,6 +443,21 @@ export const SKILLS: Record<string, SkillDef> = {
     unlockGoal: 1,
     budThreshold: 1,
   },
+  crimson_cleave: {
+    id: 'crimson_cleave',
+    name: 'Багровое рассечение',
+    category: 'active',
+    skillMode: 'active',
+    description: 'Реликтовый удар Багрового клинка Лакиратаса: рассекает врагов в дуге перед собой (до 2 кл.), нанося 1.8× урона с пробитием брони, вызывая [Кровотечение] и [Потерю равновесия], и восстанавливает HP от нанесённого урона. Активируется кнопкой [R].',
+    buddingLabel: 'Отзвук багровой стали',
+    buddingHint: 'Экипируйте Багровый клинок Лакиратаса [Реликвия].',
+    dormantForDeeperFloors: false,
+    manaCost: 4,
+    staminaCost: 8,
+    cooldownTurns: 4,
+    unlockGoal: 1,
+    budThreshold: 1,
+  },
 };
 
 export const TITLES: Record<string, TitleDef> = {
@@ -494,6 +509,16 @@ export const TITLES: Record<string, TitleDef> = {
     npcDispositionBonus: 10,
     intBonus: 1,
     atkBonus: 1,
+    masteryGainMult: 1.0,
+  },
+  lakiratas_champion: {
+    id: 'lakiratas_champion',
+    name: 'Вестник Лакиратаса',
+    description: 'Вы одолели Истинно Пробуждённого Слугу Лакиратаса без бегства. АТК +2, ИНТ +1, макс. HP +15.',
+    npcDispositionBonus: 20,
+    intBonus: 1,
+    atkBonus: 2,
+    hpBonus: 15,
     masteryGainMult: 1.0,
   },
   goblin_breaker: {

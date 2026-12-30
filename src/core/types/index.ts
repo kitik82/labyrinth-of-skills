@@ -170,6 +170,7 @@ export interface TitleDef {
   npcDispositionBonus: number;
   intBonus: number;
   atkBonus?: number;
+  hpBonus?: number;
   masteryGainMult: number;
 }
 
@@ -441,7 +442,7 @@ export interface MonsterEntity {
 }
 
 export interface NpcEntity {
-  id: 'broken_man' | 'lost_king_dwarf' | 'ainshar' | 'ancient_stele' | 'captive_blacksmith';
+  id: 'broken_man' | 'lost_king_dwarf' | 'ainshar' | 'ancient_stele' | 'captive_blacksmith' | 'lakiratas_altar';
   name: string;
   title: string;
   x: number;

@@ -1412,7 +1412,9 @@ export function DialogueModal({ game }: { game: GameState }) {
         ? `${assetsBase}assets/portraits/portrait_dwarf.png`
         : data.npc.id === 'captive_blacksmith'
           ? `${assetsBase}assets/portraits/portrait_blacksmith.png`
-          : `${assetsBase}assets/portraits/portrait_broken_man.png`;
+          : data.npc.id === 'lakiratas_altar'
+            ? `${assetsBase}assets/tiles/altar_lakiratas.png`
+            : `${assetsBase}assets/portraits/portrait_broken_man.png`;
 
   return (
     <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_DIALOGUE' })}>
@@ -1423,7 +1425,13 @@ export function DialogueModal({ game }: { game: GameState }) {
               src={portrait}
               alt={data.npc.name}
               className="pixelated"
-              style={{ width: 96, height: 96, border: '2px solid #d4932a', background: '#14121a', flexShrink: 0 }}
+              style={{
+                width: 96,
+                height: 96,
+                border: `2px solid ${data.npc.id === 'lakiratas_altar' ? '#c93b3b' : '#d4932a'}`,
+                background: '#14121a',
+                flexShrink: 0,
+              }}
             />
           )}
           <div style={{ flex: 1 }}>

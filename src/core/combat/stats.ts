@@ -70,6 +70,10 @@ export function getTitleAtkBonus(player: PlayerState): number {
   return player.titles.reduce((sum, id) => sum + (TITLES[id]?.atkBonus ?? 0), 0);
 }
 
+export function getTitleHpBonus(player: PlayerState): number {
+  return player.titles.reduce((sum, id) => sum + (TITLES[id]?.hpBonus ?? 0), 0);
+}
+
 export function getTitleDispositionBonus(player: PlayerState): number {
   return player.titles.reduce((sum, id) => sum + (TITLES[id]?.npcDispositionBonus ?? 0), 0);
 }
@@ -148,7 +152,7 @@ export function computeDerivedStats(player: PlayerState, options?: { inDarkness?
   defense += player.armorFortifyBonus ?? 0;
 
   // Level HP base: 100 at lvl 1, +10 per lvl
-  const maxHp = 100 + (player.level - 1) * 10 + bonusHp;
+  const maxHp = 100 + (player.level - 1) * 10 + bonusHp + getTitleHpBonus(player);
   const maxMp = 10 + (player.level - 1) * 2 + Math.max(0, intl - 10) + bonusMp;
   const maxStamina = 60 + str * 2 + agi;
 

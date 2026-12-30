@@ -716,6 +716,17 @@ export function buildFloor2(difficulty: DifficultyId): {
       disposition: 20,
       flags: { rescued: false },
     },
+    {
+      id: 'lakiratas_altar',
+      name: 'Алтарь Лакиратаса',
+      title: 'Бог Борьбы и Смерти',
+      x: FLOOR2_LANDMARKS.altarPos.x,
+      y: FLOOR2_LANDMARKS.altarPos.y,
+      spriteKey: 'altar_lakiratas',
+      visible: false,
+      disposition: 0,
+      flags: {},
+    },
   ];
 
   // =========================================================================

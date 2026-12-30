@@ -212,6 +212,7 @@ function runFloor2EncounterSim(
       s.player.y = 69;
       s.currentSector = 'lakiratas_altar';
       dispatch(s, { type: 'INTERACT', x: 92, y: 68 });
+      dispatch(s, { type: 'DIALOGUE_CHOICE', choiceId: 'trial_normal' });
     } else if (encounter === 'shaman_duo') {
       const shaman = s.monsters.find((m) => m.defId === 'goblin_shaman')!;
       s.player.x = shaman.x - 2;

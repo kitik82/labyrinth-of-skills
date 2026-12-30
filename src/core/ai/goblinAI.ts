@@ -693,8 +693,9 @@ export function pickNextGoblinTarget(
   }
 
   if (isServant) {
-    const disarmDmg = mon.awakened ? 30 : 20;
-    const cleaveDmg = mon.awakened ? 42 : 28;
+    const isTrueAwakened = mon.defId === 'lakiratas_servant_awakened';
+    const disarmDmg = isTrueAwakened ? 60 : mon.awakened ? 30 : 20;
+    const cleaveDmg = isTrueAwakened ? 84 : mon.awakened ? 42 : 28;
     if (
       dist <= 1 &&
       (mon.disarmCooldown ?? 0) <= 0 &&
