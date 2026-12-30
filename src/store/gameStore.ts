@@ -1,12 +1,18 @@
 import { create } from 'zustand';
 import {
   cloneGameState,
-  createNewGame,
   dispatch,
   fireBowAt,
   prepareRewoundFloorState,
   TEMP_REWIND_ON_DEATH,
 } from '../core/engine/engine.ts';
+import {
+  createRealtimeGame,
+  restoreRealtimeFromCore,
+  rtApplyCoreCommand,
+  serializeRealtimeSnapshot,
+} from '../core/realtime/index.ts';
+import type { RealtimeState, RtEvent } from '../core/realtime/types.ts';
 import { computeDerivedStats } from '../core/combat/stats.ts';
 import {
   createEmptyChronicles,
@@ -57,6 +63,19 @@ export type ActiveModal = 'none' | 'inventory' | 'skills' | 'status' | 'communit
 
 const HIDE_GUIDE_KEY = 'labyrinth_skills_hide_start_guide_v1';
 
+// Module-level transient queue for VFX events emitted by discrete UI commands
+// (avoids unnecessary React re-renders or unbounded event arrays in store state).
+let pendingRtVfx: RtEvent[] = [];
+let lastTrackedSector: GameState['currentSector'] | null = null;
+let lastTrackedFloor: number | null = null;
+
+export function drainPendingRtVfx(): RtEvent[] {
+  if (pendingRtVfx.length === 0) return [];
+  const out = pendingRtVfx;
+  pendingRtVfx = [];
+  return out;
+}
+
 function readHideGuide(): boolean {
   try {
     return typeof localStorage !== 'undefined' && localStorage.getItem(HIDE_GUIDE_KEY) === '1';
@@ -78,6 +97,8 @@ function writeHideGuide(hide: boolean): void {
 interface GameStore {
   screen: 'title' | 'playing';
   game: GameState | null;
+  rtGame: RealtimeState | null;
+  isPaused: boolean;
   floorEntrySnapshot: GameState | null;
   chronicles: ChroniclesStats;
   leaderboard: LeaderboardEntry[];
@@ -105,16 +126,69 @@ interface GameStore {
   setCharacterProfile: (profile: CharacterAppearance) => Promise<void>;
   submitRunToLeaderboard: (rawName: string | null, persistToProfile?: boolean) => Promise<void>;
   setHideStartGuide: (hide: boolean) => void;
-  startNewRun: (difficulty: DifficultyId) => Promise<void>;
+  startNewRun: (_ignored?: DifficultyId) => Promise<void>;
   continueSavedRun: () => Promise<void>;
   rewindToFloorStart: () => Promise<void>;
   returnToTitle: () => Promise<void>;
   sendCommand: (cmd: PlayerCommand) => void;
   shootBow: (tx: number, ty: number) => void;
+  processRtEvents: (events: RtEvent[]) => void;
+  setPaused: (paused: boolean) => void;
+  bumpTick: () => void;
   setModal: (m: ActiveModal) => void;
   setTargetingMode: (t: GameStore['targetingMode']) => void;
   toggleMute: () => void;
   clearEvents: () => void;
+}
+
+function handleRunCompletionIfNeeded(
+  g: GameState,
+  persistSnapshot: () => GameState,
+  get: () => GameStore,
+  set: (partial: Partial<GameStore> | ((s: GameStore) => Partial<GameStore>)) => void
+): boolean {
+  if (!(g.isDead || g.floorCleared) || g.runFinishedRecorded) return false;
+
+  const updated = mergeRunIntoChronicles(get().chronicles, g);
+  g.runFinishedRecorded = true;
+  void saveChronicles(updated);
+
+  let nextLb = get().leaderboard;
+  const shouldRecordLb =
+    (!g.isDead || !TEMP_REWIND_ON_DEATH) && !isDefaultNickname(g.player.name) && !g.leaderboardRecorded;
+  if (shouldRecordLb) {
+    const reached = computeReachedFloor(g);
+    nextLb = upsertLeaderboardEntry(nextLb, g.player.name, reached);
+    g.leaderboardRecorded = true;
+    void saveLeaderboard(nextLb);
+    if (isOnlineApiConfigured()) {
+      void submitRemoteLeaderboardEntry(g.player.name, reached, g.difficulty)
+        .then((remote) => {
+          void saveLeaderboard(remote);
+          set({ leaderboard: remote, leaderboardStatus: 'online' });
+        })
+        .catch(() => {
+          set({ leaderboardStatus: 'offline' });
+        });
+    }
+  }
+
+  set({ chronicles: updated, leaderboard: nextLb });
+
+  if (g.isDead) {
+    const snap = get().floorEntrySnapshot;
+    if (TEMP_REWIND_ON_DEATH && snap) {
+      void saveActiveRun(prepareRewoundFloorState(snap, g.deathCause));
+      set({ hasSavedRun: true });
+    } else {
+      void eraseActiveRun();
+      void eraseFloorEntrySnapshot();
+      set({ hasSavedRun: false });
+    }
+  } else {
+    void saveActiveRun(persistSnapshot());
+  }
+  return true;
 }
 
 function finalizeStoreTurn(
@@ -141,45 +215,8 @@ function finalizeStoreTurn(
     !g.isDead && (g.player.hp / Math.max(1, curDerived.maxHp) < 0.28 || g.player.pain >= 70)
   );
 
-  // Update persistent Chronicles & Permadeath / temporary floor-rewind storage
-  if ((g.isDead || g.floorCleared) && !g.runFinishedRecorded) {
-    const updated = mergeRunIntoChronicles(get().chronicles, g);
-    g.runFinishedRecorded = true;
-    void saveChronicles(updated);
-    let nextLb = get().leaderboard;
-    const shouldRecordLb =
-      (!g.isDead || !TEMP_REWIND_ON_DEATH) && !isDefaultNickname(g.player.name) && !g.leaderboardRecorded;
-    if (shouldRecordLb) {
-      const reached = computeReachedFloor(g);
-      nextLb = upsertLeaderboardEntry(nextLb, g.player.name, reached);
-      g.leaderboardRecorded = true;
-      void saveLeaderboard(nextLb);
-      if (isOnlineApiConfigured()) {
-        void submitRemoteLeaderboardEntry(g.player.name, reached, g.difficulty)
-          .then((remote) => {
-            void saveLeaderboard(remote);
-            set({ leaderboard: remote, leaderboardStatus: 'online' });
-          })
-          .catch(() => {
-            set({ leaderboardStatus: 'offline' });
-          });
-      }
-    }
-    set({ chronicles: updated, leaderboard: nextLb });
-    if (g.isDead) {
-      const snap = get().floorEntrySnapshot;
-      if (TEMP_REWIND_ON_DEATH && snap) {
-        void saveActiveRun(prepareRewoundFloorState(snap, g.deathCause));
-        set({ hasSavedRun: true });
-      } else {
-        void eraseActiveRun();
-        void eraseFloorEntrySnapshot();
-        set({ hasSavedRun: false });
-      }
-    } else {
-      void saveActiveRun(g);
-    }
-  } else {
+  const finished = handleRunCompletionIfNeeded(g, () => g, get, set);
+  if (!finished && !(g.isDead || g.floorCleared)) {
     void saveActiveRun(g);
   }
 
@@ -191,9 +228,28 @@ function finalizeStoreTurn(
   }));
 }
 
+function shouldPersistImmediately(events: RtEvent[]): boolean {
+  for (const ev of events) {
+    if (
+      ev.type === 'PLAYER_DEATH' ||
+      ev.type === 'FLOOR_CLEAR' ||
+      ev.type === 'SKILL_UNLOCK' ||
+      ev.type === 'TITLE_GAINED' ||
+      ev.type === 'LEVEL_UP' ||
+      ev.type === 'SECRET_OPEN' ||
+      ev.type === 'BOSS_PHASE'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export const useGameStore = create<GameStore>((set, get) => ({
   screen: 'title',
   game: null,
+  rtGame: null,
+  isPaused: false,
   floorEntrySnapshot: null,
   chronicles: createEmptyChronicles(),
   leaderboard: [],
@@ -223,7 +279,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       leaderboard: lb,
       characterProfile: profile,
       hasSavedRun: !!active,
-      savedRunDifficulty: active?.difficulty ?? null,
+      savedRunDifficulty: active ? 'true' : null,
       savedRunTurn: active?.turn ?? 0,
     });
     if (isOnlineApiConfigured()) {
@@ -300,7 +356,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setOnlineChatStatus: (status) => set({ onlineChatStatus: status }),
 
   submitRunToLeaderboard: async (rawName, persistToProfile = false) => {
-    const g = get().game;
+    const rt = get().rtGame;
+    const g = rt ? rt.core : get().game;
     if (!g || g.leaderboardRecorded) return;
     const floor = computeReachedFloor(g);
     const finalName = rawName && rawName.trim() ? normalizeLeaderboardName(rawName) : DEFAULT_LEADERBOARD_NAME;
@@ -317,7 +374,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       await saveCharacterProfile(nextProf);
     }
     if (!g.isDead) {
-      void saveActiveRun(g);
+      void saveActiveRun(rt ? serializeRealtimeSnapshot(rt) : g);
     }
     set({
       leaderboard: nextLb,
@@ -339,11 +396,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setCharacterProfile: async (profile) => {
     const clean = normalizeAppearance(profile);
     await saveCharacterProfile(clean);
-    const cur = get().game;
+    const rt = get().rtGame;
+    const cur = rt ? rt.core : get().game;
     if (cur) {
       cur.player.appearance = { ...clean };
       cur.player.name = clean.name;
-      void saveActiveRun(cur);
+      void saveActiveRun(rt ? serializeRealtimeSnapshot(rt) : cur);
       set({ characterProfile: clean, game: cur, versionTick: get().versionTick + 1 });
     } else {
       set({ characterProfile: clean });
@@ -355,7 +413,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ hideStartGuide: hide });
   },
 
-  startNewRun: async (difficulty) => {
+  startNewRun: async (_ignored) => {
     const cur = get().game;
     if (cur && (cur.floorCleared || (cur.isDead && !TEMP_REWIND_ON_DEATH)) && !cur.leaderboardRecorded) {
       const submitName = isDefaultNickname(cur.player.name) ? null : cur.player.name;
@@ -363,7 +421,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const chron = { ...get().chronicles, totalAttempts: get().chronicles.totalAttempts + 1 };
     const seed = 20200101 + chron.totalAttempts * 97;
-    const game = createNewGame(difficulty, seed, chron.totalAttempts, get().characterProfile);
+    const rt = createRealtimeGame('true', seed, get().characterProfile, chron.totalAttempts);
+    const game = rt.core;
+
     const ldp = chron.lastDeathPos;
     if (ldp && ldp.floor === 1) {
       const dt = game.tiles[ldp.y]?.[ldp.x];
@@ -372,23 +432,33 @@ export const useGameStore = create<GameStore>((set, get) => ({
         dt.noteText = `Здесь оборвалась попытка #${ldp.attempt}: ${ldp.cause}.`;
       }
     }
+
     await saveChronicles(chron);
-    const snap = cloneGameState(game);
+    const snap = cloneGameState(serializeRealtimeSnapshot(rt));
     await saveFloorEntrySnapshot(snap);
-    await saveActiveRun(game);
+    await saveActiveRun(snap);
+
+    pendingRtVfx = [];
+    lastTrackedSector = game.currentSector;
+    lastTrackedFloor = game.floor;
+
     soundEngine.startAmbient();
     soundEngine.setSector?.(game.currentSector);
     soundEngine.setDangerHeartbeat(false);
+
     set({
       screen: 'playing',
+      rtGame: rt,
       game,
+      isPaused: false,
       floorEntrySnapshot: snap,
       chronicles: chron,
       hasSavedRun: true,
-      savedRunDifficulty: difficulty,
+      savedRunDifficulty: 'true',
       savedRunTurn: 0,
       modal: get().hideStartGuide ? 'none' : 'help',
       targetingMode: null,
+      lastEvents: [],
       versionTick: get().versionTick + 1,
     });
   },
@@ -398,24 +468,43 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!active) return;
     if (!active.community.chatMessages) active.community.chatMessages = [];
     if (!active.player.equippedActiveSkills) active.player.equippedActiveSkills = [null, null, null];
+    active.difficulty = 'true';
     active.player.appearance = normalizeAppearance(active.player.appearance);
     active.player.name = active.player.appearance.name;
     active.community.unreadCount = 0;
+
     let snap = await loadFloorEntrySnapshot();
     if (!snap || snap.floor !== active.floor) {
       snap = cloneGameState(active);
       await saveFloorEntrySnapshot(snap);
+    } else {
+      snap.difficulty = 'true';
     }
+
+    const rt = restoreRealtimeFromCore(active);
+    pendingRtVfx = [];
+    lastTrackedSector = rt.core.currentSector;
+    lastTrackedFloor = rt.core.floor;
+
     soundEngine.startAmbient();
-    soundEngine.setSector?.(active.currentSector);
-    const ad = computeDerivedStats(active.player);
-    soundEngine.setDangerHeartbeat(!active.isDead && (active.player.hp / Math.max(1, ad.maxHp) < 0.28 || active.player.pain >= 70));
+    soundEngine.setSector?.(rt.core.currentSector);
+    const ad = computeDerivedStats(rt.core.player);
+    soundEngine.setDangerHeartbeat(
+      !rt.core.isDead && (rt.core.player.hp / Math.max(1, ad.maxHp) < 0.28 || rt.core.player.pain >= 70)
+    );
+
     set({
       screen: 'playing',
-      game: active,
+      rtGame: rt,
+      game: rt.core,
+      isPaused: false,
       floorEntrySnapshot: snap,
+      hasSavedRun: true,
+      savedRunDifficulty: 'true',
+      savedRunTurn: rt.core.turn,
       modal: 'none',
       targetingMode: null,
+      lastEvents: [],
       versionTick: get().versionTick + 1,
     });
   },
@@ -425,19 +514,31 @@ export const useGameStore = create<GameStore>((set, get) => ({
     let snap = get().floorEntrySnapshot;
     if (!snap) snap = await loadFloorEntrySnapshot();
     if (!snap) return;
+
+    snap.difficulty = 'true';
     const rewound = prepareRewoundFloorState(snap, cur?.deathCause);
-    await saveActiveRun(rewound);
+    rewound.difficulty = 'true';
+    const rt = restoreRealtimeFromCore(rewound);
+    await saveActiveRun(serializeRealtimeSnapshot(rt));
+
+    pendingRtVfx = [];
+    lastTrackedSector = rt.core.currentSector;
+    lastTrackedFloor = rt.core.floor;
+
     soundEngine.startAmbient();
-    soundEngine.setSector?.(rewound.currentSector);
-    const rd = computeDerivedStats(rewound.player);
-    soundEngine.setDangerHeartbeat(rewound.player.hp / Math.max(1, rd.maxHp) < 0.28 || rewound.player.pain >= 70);
+    soundEngine.setSector?.(rt.core.currentSector);
+    const rd = computeDerivedStats(rt.core.player);
+    soundEngine.setDangerHeartbeat(rt.core.player.hp / Math.max(1, rd.maxHp) < 0.28 || rt.core.player.pain >= 70);
+
     set({
       screen: 'playing',
-      game: rewound,
+      rtGame: rt,
+      game: rt.core,
+      isPaused: false,
       floorEntrySnapshot: snap,
       hasSavedRun: true,
-      savedRunDifficulty: rewound.difficulty,
-      savedRunTurn: rewound.turn,
+      savedRunDifficulty: 'true',
+      savedRunTurn: rt.core.turn,
       modal: 'none',
       targetingMode: null,
       lastEvents: [],
@@ -446,24 +547,33 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   returnToTitle: async () => {
-    const g = get().game;
+    const rt = get().rtGame;
+    const g = rt ? rt.core : get().game;
     const snap = get().floorEntrySnapshot;
+
     if (g && (g.floorCleared || (g.isDead && !TEMP_REWIND_ON_DEATH)) && !g.leaderboardRecorded) {
       await get().submitRunToLeaderboard(null, false);
     }
     if (g && !g.isDead) {
-      await saveActiveRun(g);
+      await saveActiveRun(rt ? serializeRealtimeSnapshot(rt) : g);
     } else if (g?.isDead && TEMP_REWIND_ON_DEATH && snap) {
       await saveActiveRun(prepareRewoundFloorState(snap, g.deathCause));
     } else if (g?.isDead) {
       await eraseActiveRun();
       await eraseFloorEntrySnapshot();
     }
+
+    pendingRtVfx = [];
+    lastTrackedSector = null;
+    lastTrackedFloor = null;
     soundEngine.stopMusic?.();
+
     const [chron, active, lb] = await Promise.all([loadChronicles(), loadActiveRun(), loadLeaderboard()]);
     set({
       screen: 'title',
+      rtGame: null,
       game: null,
+      isPaused: false,
       floorEntrySnapshot: null,
       targetingMode: null,
       lastEvents: [],
@@ -471,12 +581,30 @@ export const useGameStore = create<GameStore>((set, get) => ({
       chronicles: chron,
       leaderboard: lb,
       hasSavedRun: !!active,
-      savedRunDifficulty: active?.difficulty ?? null,
+      savedRunDifficulty: active ? 'true' : null,
       savedRunTurn: active?.turn ?? 0,
     });
   },
 
   sendCommand: (cmd) => {
+    const rt = get().rtGame;
+    if (rt) {
+      const events = rtApplyCoreCommand(rt, cmd);
+      if (events.length > 0) {
+        pendingRtVfx.push(...events);
+        get().processRtEvents(events);
+      }
+      if (cmd.type !== 'DISMISS_TOAST' && !(rt.core.isDead || rt.core.floorCleared)) {
+        void saveActiveRun(serializeRealtimeSnapshot(rt));
+      }
+      set((s) => ({
+        game: rt.core,
+        versionTick: s.versionTick + 1,
+        targetingMode: null,
+      }));
+      return;
+    }
+
     const g = get().game;
     if (!g) return;
     const prevSector = g.currentSector;
@@ -486,6 +614,21 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   shootBow: (tx, ty) => {
+    const rt = get().rtGame;
+    if (rt) {
+      const events = rtApplyCoreCommand(rt, { type: 'USE_WEAPON_SKILL', targetX: tx, targetY: ty });
+      if (events.length > 0) {
+        pendingRtVfx.push(...events);
+        get().processRtEvents(events);
+      }
+      set((s) => ({
+        game: rt.core,
+        versionTick: s.versionTick + 1,
+        targetingMode: null,
+      }));
+      return;
+    }
+
     const g = get().game;
     if (!g) return;
     const prevSector = g.currentSector;
@@ -493,6 +636,52 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const res = fireBowAt(g, tx, ty);
     finalizeStoreTurn(g, prevSector, prevFloor, res, get, set);
   },
+
+  processRtEvents: (events) => {
+    const rt = get().rtGame;
+    if (!rt) return;
+    const core = rt.core;
+
+    for (const ev of events) {
+      if (ev.sfx) soundEngine.play(ev.sfx);
+    }
+
+    if (core.currentSector !== lastTrackedSector) {
+      lastTrackedSector = core.currentSector;
+      soundEngine.setSector?.(core.currentSector);
+    }
+
+    if (lastTrackedFloor !== null && core.floor !== lastTrackedFloor && !core.isDead) {
+      lastTrackedFloor = core.floor;
+      const nextSnap = cloneGameState(serializeRealtimeSnapshot(rt));
+      void saveFloorEntrySnapshot(nextSnap);
+      set({ floorEntrySnapshot: nextSnap });
+    } else if (lastTrackedFloor === null) {
+      lastTrackedFloor = core.floor;
+    }
+
+    const maxHp = Math.max(1, rt.playerMaxHpCached || computeDerivedStats(core.player).maxHp);
+    soundEngine.setDangerHeartbeat(
+      !core.isDead && (core.player.hp / maxHp < 0.28 || core.player.pain >= 70)
+    );
+
+    const finished = handleRunCompletionIfNeeded(
+      core,
+      () => serializeRealtimeSnapshot(rt),
+      get,
+      set
+    );
+
+    if (finished) {
+      set((s) => ({ game: core, versionTick: s.versionTick + 1 }));
+    } else if (shouldPersistImmediately(events) && !core.isDead && !core.floorCleared) {
+      void saveActiveRun(serializeRealtimeSnapshot(rt));
+    }
+  },
+
+  setPaused: (paused) => set({ isPaused: paused }),
+
+  bumpTick: () => set((s) => ({ versionTick: s.versionTick + 1 })),
 
   setModal: (m) => {
     if (m === 'community' && get().game) {

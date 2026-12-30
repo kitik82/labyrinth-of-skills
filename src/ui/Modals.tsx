@@ -4,7 +4,7 @@ import { ITEMS } from '../content/items.ts';
 import { BLACKSMITH_RECIPES } from '../content/recipes.ts';
 import { SKILLS, TITLES } from '../content/skills.ts';
 import { BODY_ZONE_LABELS, BODY_ZONES, getZoneSeverity } from '../core/combat/anatomy.ts';
-import { computeDerivedStats, EQUIP_SLOT_LABELS, EQUIP_SLOTS_ALL, getActiveWeapon, getPlayerMagicResistPct } from '../core/combat/stats.ts';
+import { computeDerivedStats, EQUIP_SLOT_LABELS, getActiveWeapon, getPlayerMagicResistPct } from '../core/combat/stats.ts';
 import { computeItemSellPrice } from '../core/combat/inventory.ts';
 import { getDialogueNodeFiltered, TEMP_REWIND_ON_DEATH } from '../core/engine/engine.ts';
 import {
@@ -23,14 +23,139 @@ import { HeroPortraitCanvas, HeroSpritePreview } from './CharacterCreationModal.
 import { SkillIcon } from './SkillIcon.tsx';
 import type { EquipmentSlot, GameState, ItemCategory, ItemDef, ItemInstance } from '../core/types/index.ts';
 
-function ModalBackdrop({ children, onClose, zIndex = 50, maxWidth = 880 }: { children: React.ReactNode; onClose?: () => void; zIndex?: number; maxWidth?: number }) {
+const ASSETS_BASE = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
+
+const KNOWN_ITEM_SPRITES = new Set([
+  'weapon_bow',
+  'weapon_dagger',
+  'weapon_heavy_greatsword',
+  'weapon_lakiratas_sword',
+  'weapon_lord_glaive',
+  'weapon_orc_cleaver',
+  'weapon_orc_war_spear',
+  'weapon_phalanx_shield',
+  'weapon_shield',
+  'weapon_shield_tower',
+  'weapon_shield_wood',
+  'weapon_spear',
+  'weapon_staff',
+  'weapon_sword',
+  'weapon_wand_spirits',
+  'proj_arrow_reg',
+  'proj_arrow_poison',
+  'proj_arrow_para',
+]);
+
+function resolveItemIconSprite(def: ItemDef): string | null {
+  if (KNOWN_ITEM_SPRITES.has(def.spriteKey)) {
+    return `${ASSETS_BASE}assets/sprites/${def.spriteKey}.png`;
+  }
+  if (def.category === 'arrow') {
+    const key =
+      def.arrowType === 'poison'
+        ? 'proj_arrow_poison'
+        : def.arrowType === 'paralysis'
+          ? 'proj_arrow_para'
+          : 'proj_arrow_reg';
+    return `${ASSETS_BASE}assets/sprites/${key}.png`;
+  }
+  if (def.id === 'heavy_tower_shield' || def.id === 'mine_shield') return `${ASSETS_BASE}assets/sprites/weapon_shield_tower.png`;
+  if (def.id === 'phalanx_war_shield') return `${ASSETS_BASE}assets/sprites/weapon_phalanx_shield.png`;
+  if (def.id === 'wooden_shield' || def.id === 'goblin_buckler') return `${ASSETS_BASE}assets/sprites/weapon_shield_wood.png`;
+  if (def.category === 'shield') return `${ASSETS_BASE}assets/sprites/weapon_shield.png`;
+  if (def.id === 'heavy_greatsword') return `${ASSETS_BASE}assets/sprites/weapon_heavy_greatsword.png`;
+  if (def.id === 'lakiratas_sword' || def.id === 'lakiratas_relic_sword') return `${ASSETS_BASE}assets/sprites/weapon_lakiratas_sword.png`;
+  if (def.id === 'goblin_lord_glaive') return `${ASSETS_BASE}assets/sprites/weapon_lord_glaive.png`;
+  if (def.id === 'orc_cleaver') return `${ASSETS_BASE}assets/sprites/weapon_orc_cleaver.png`;
+  if (def.id === 'orc_war_spear') return `${ASSETS_BASE}assets/sprites/weapon_orc_war_spear.png`;
+  if (def.id === 'wand_of_random_spirits') return `${ASSETS_BASE}assets/sprites/weapon_wand_spirits.png`;
+  if (def.weaponKind === 'bow' || def.category === 'bow') return `${ASSETS_BASE}assets/sprites/weapon_bow.png`;
+  if (def.weaponKind === 'staff' || def.category === 'staff') return `${ASSETS_BASE}assets/sprites/weapon_staff.png`;
+  if (def.weaponKind === 'dagger') return `${ASSETS_BASE}assets/sprites/weapon_dagger.png`;
+  if (def.weaponKind === 'spear') return `${ASSETS_BASE}assets/sprites/weapon_spear.png`;
+  if (def.weaponKind === 'sword' || def.category === 'weapon') return `${ASSETS_BASE}assets/sprites/weapon_sword.png`;
+  return null;
+}
+
+const VAULT_STONE_STYLE: React.CSSProperties = {
+  borderRadius: 12,
+  border: '1px solid rgba(198, 154, 78, 0.44)',
+  background:
+    'radial-gradient(ellipse at 50% 0%, rgba(212, 154, 68, 0.1) 0%, transparent 56%), linear-gradient(180deg, rgba(24, 20, 30, 0.98) 0%, rgba(11, 9, 15, 0.99) 100%)',
+  boxShadow: '0 26px 68px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 228, 168, 0.18)',
+};
+
+const VAULT_SYSTEM_STYLE: React.CSSProperties = {
+  borderRadius: 12,
+  border: '1px solid rgba(82, 188, 196, 0.44)',
+  background:
+    'radial-gradient(ellipse at 50% 0%, rgba(62, 182, 192, 0.12) 0%, transparent 58%), linear-gradient(180deg, rgba(14, 22, 32, 0.98) 0%, rgba(8, 11, 18, 0.99) 100%)',
+  boxShadow: '0 26px 68px rgba(0, 0, 0, 0.88), 0 0 36px rgba(50, 181, 184, 0.1), inset 0 1px 0 rgba(140, 242, 232, 0.22)',
+};
+
+const VAULT_GOLD_STYLE: React.CSSProperties = {
+  borderRadius: 14,
+  border: '1px solid rgba(235, 184, 82, 0.62)',
+  background:
+    'radial-gradient(ellipse at 50% 0%, rgba(245, 198, 86, 0.16) 0%, transparent 58%), linear-gradient(180deg, rgba(30, 22, 16, 0.98) 0%, rgba(12, 9, 9, 0.99) 100%)',
+  boxShadow: '0 28px 72px rgba(0, 0, 0, 0.9), 0 0 42px rgba(212, 152, 54, 0.18), inset 0 1px 0 rgba(255, 234, 170, 0.28)',
+};
+
+const HEADER_BAR_STYLE: React.CSSProperties = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  gap: 12,
+  padding: '14px 20px',
+  borderBottom: '1px solid rgba(212, 162, 78, 0.24)',
+  background: 'linear-gradient(180deg, rgba(255, 228, 168, 0.05) 0%, transparent 100%)',
+  flexShrink: 0,
+};
+
+const SYSTEM_HEADER_BAR_STYLE: React.CSSProperties = {
+  ...HEADER_BAR_STYLE,
+  borderBottom: '1px solid rgba(82, 188, 196, 0.24)',
+  background: 'linear-gradient(180deg, rgba(112, 226, 230, 0.06) 0%, transparent 100%)',
+};
+
+const MODAL_TITLE_STYLE: React.CSSProperties = {
+  fontSize: 19,
+  fontWeight: 700,
+  letterSpacing: '0.1em',
+  textTransform: 'uppercase',
+  color: '#f7dfa0',
+  lineHeight: 1.15,
+  textShadow: '0 2px 10px rgba(0, 0, 0, 0.85)',
+};
+
+const CLOSE_BTN_STYLE: React.CSSProperties = {
+  padding: '6px 13px',
+  borderRadius: 7,
+  fontSize: 12.5,
+  fontWeight: 600,
+  cursor: 'pointer',
+  flexShrink: 0,
+};
+
+function ModalBackdrop({
+  children,
+  onClose,
+  zIndex = 50,
+  maxWidth = 900,
+}: {
+  children: React.ReactNode;
+  onClose?: () => void;
+  zIndex?: number;
+  maxWidth?: number;
+}) {
   return (
     <div
       onClick={onClose}
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(6, 5, 10, 0.78)',
+        background: 'radial-gradient(ellipse at 50% 42%, rgba(20, 15, 26, 0.7) 0%, rgba(4, 3, 7, 0.9) 100%)',
+        backdropFilter: 'blur(6px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -38,118 +163,299 @@ function ModalBackdrop({ children, onClose, zIndex = 50, maxWidth = 880 }: { chi
         padding: 16,
       }}
     >
-      <div onClick={(e) => e.stopPropagation()} style={{ maxWidth, width: '100%', maxHeight: '88vh', display: 'flex', flexDirection: 'column' }}>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ maxWidth, width: '100%', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
+      >
         {children}
       </div>
     </div>
   );
 }
 
-const ITEM_CATEGORY_META: Record<ItemCategory, { label: string; border: string; tint: string }> = {
-  weapon: { label: 'Оружие', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
-  shield: { label: 'Щит', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
-  bow: { label: 'Лук', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
-  staff: { label: 'Посох', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
-  armor: { label: 'Броня', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
-  wrist: { label: 'Наручи', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
-  gloves: { label: 'Перчатки', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
-  belt: { label: 'Пояс', border: '#d4932a', tint: 'rgba(212, 147, 42, 0.18)' },
-  ring: { label: 'Кольцо', border: '#9a7438', tint: 'rgba(154, 116, 56, 0.16)' },
-  medical: { label: 'Медицина', border: '#3c9a68', tint: 'rgba(60, 154, 104, 0.16)' },
-  consumable: { label: 'Расходник', border: '#3c9aa0', tint: 'rgba(60, 154, 160, 0.16)' },
-  food: { label: 'Провизия', border: '#3c9aa0', tint: 'rgba(60, 154, 160, 0.14)' },
-  throwable: { label: 'Метательное', border: '#c45138', tint: 'rgba(196, 81, 56, 0.16)' },
-  arrow: { label: 'Стрелы', border: '#c45138', tint: 'rgba(196, 81, 56, 0.14)' },
-  loot: { label: 'Трофей', border: '#7d6b52', tint: 'rgba(125, 107, 82, 0.16)' },
+function GoldCrestPill({ gold }: { gold: number }) {
+  return (
+    <span
+      className="font-ui"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        fontSize: 13.5,
+        fontWeight: 700,
+        color: '#ffe08a',
+        background: 'linear-gradient(180deg, rgba(132, 94, 34, 0.34) 0%, rgba(46, 32, 14, 0.78) 100%)',
+        border: '1px solid rgba(226, 178, 78, 0.62)',
+        borderRadius: 999,
+        padding: '3px 11px',
+        boxShadow: 'inset 0 1px 0 rgba(255, 238, 176, 0.24), 0 2px 10px rgba(0, 0, 0, 0.45)',
+        fontVariantNumeric: 'tabular-nums',
+      }}
+    >
+      <span
+        style={{
+          width: 9,
+          height: 9,
+          borderRadius: '50%',
+          background: 'radial-gradient(circle at 35% 30%, #fff4b8 0%, #f0b63e 55%, #8f5a12 100%)',
+          boxShadow: '0 0 6px rgba(247, 212, 105, 0.7)',
+        }}
+      />
+      {gold} G
+    </span>
+  );
+}
+
+const ITEM_CATEGORY_META: Record<ItemCategory, { label: string; border: string; glow: string; tint: string }> = {
+  weapon: { label: 'Оружие', border: '#c49648', glow: 'rgba(196, 150, 72, 0.32)', tint: 'rgba(182, 134, 58, 0.2)' },
+  shield: { label: 'Щит', border: '#c49648', glow: 'rgba(196, 150, 72, 0.32)', tint: 'rgba(182, 134, 58, 0.2)' },
+  bow: { label: 'Лук', border: '#c49648', glow: 'rgba(196, 150, 72, 0.32)', tint: 'rgba(182, 134, 58, 0.2)' },
+  staff: { label: 'Посох', border: '#b894eb', glow: 'rgba(164, 126, 232, 0.34)', tint: 'rgba(136, 96, 206, 0.2)' },
+  armor: { label: 'Броня', border: '#c49648', glow: 'rgba(196, 150, 72, 0.3)', tint: 'rgba(168, 128, 62, 0.19)' },
+  wrist: { label: 'Наручи', border: '#c49648', glow: 'rgba(196, 150, 72, 0.28)', tint: 'rgba(168, 128, 62, 0.18)' },
+  gloves: { label: 'Перчатки', border: '#c49648', glow: 'rgba(196, 150, 72, 0.28)', tint: 'rgba(168, 128, 62, 0.18)' },
+  belt: { label: 'Пояс', border: '#e2a63a', glow: 'rgba(226, 166, 58, 0.38)', tint: 'rgba(212, 147, 42, 0.22)' },
+  ring: { label: 'Кольцо', border: '#dfb252', glow: 'rgba(223, 178, 82, 0.36)', tint: 'rgba(202, 152, 58, 0.2)' },
+  medical: { label: 'Медицина', border: '#4ab87e', glow: 'rgba(74, 184, 126, 0.32)', tint: 'rgba(60, 154, 104, 0.2)' },
+  consumable: { label: 'Зелье', border: '#4dc2cc', glow: 'rgba(77, 194, 204, 0.34)', tint: 'rgba(60, 154, 166, 0.2)' },
+  food: { label: 'Провизия', border: '#55b0b5', glow: 'rgba(85, 176, 181, 0.26)', tint: 'rgba(60, 146, 152, 0.18)' },
+  throwable: { label: 'Метательное', border: '#db6348', glow: 'rgba(219, 99, 72, 0.34)', tint: 'rgba(196, 81, 56, 0.2)' },
+  arrow: { label: 'Стрелы', border: '#d96e4c', glow: 'rgba(217, 110, 76, 0.28)', tint: 'rgba(196, 81, 56, 0.18)' },
+  loot: { label: 'Трофей', border: '#9c8c78', glow: 'rgba(156, 140, 120, 0.24)', tint: 'rgba(132, 116, 98, 0.18)' },
 };
 
-function getItemVisualMeta(def: ItemDef, inst?: ItemInstance | null): { label: string; border: string; tint: string } {
+function getItemVisualMeta(
+  def: ItemDef,
+  inst?: ItemInstance | null
+): { label: string; border: string; glow: string; tint: string; isRelic: boolean } {
   const base = ITEM_CATEGORY_META[def.category];
   if (inst?.spoiled) {
-    return { label: `${base.label} • Испорчено`, border: '#eb3b49', tint: 'rgba(235, 59, 73, 0.16)' };
+    return {
+      label: `${base.label} • Испорчено`,
+      border: '#eb3b49',
+      glow: 'rgba(235, 59, 73, 0.42)',
+      tint: 'rgba(235, 59, 73, 0.2)',
+      isRelic: false,
+    };
   }
-  return base;
+  const isRelic = def.tags.includes('relic') || def.tags.includes('secret_reward') || def.tags.includes('ash_relic');
+  if (isRelic) {
+    return {
+      ...base,
+      label: `${base.label} • Реликвия`,
+      border: '#f0be52',
+      glow: 'rgba(245, 198, 86, 0.42)',
+      tint: 'rgba(218, 162, 52, 0.22)',
+      isRelic: true,
+    };
+  }
+  return { ...base, isRelic: false };
 }
 
 function getShortSlotName(name: string): string {
-  if (name.length <= 15) return name;
+  if (name.length <= 14) return name;
   const words = name.split(' ');
   const first = words[0] ?? name;
-  if (first.length >= 13) return `${first.slice(0, 12)}…`;
+  if (first.length >= 12) return `${first.slice(0, 11)}…`;
   if (words.length >= 2) {
     const second = words[1] ?? '';
     const pair = `${first} ${second}`;
-    if (pair.length <= 15) return pair;
-    return `${first} ${second.slice(0, Math.max(1, 13 - first.length))}…`;
+    if (pair.length <= 14) return pair;
+    return `${first} ${second.slice(0, Math.max(1, 12 - first.length))}…`;
   }
-  return `${name.slice(0, 13)}…`;
+  return `${name.slice(0, 12)}…`;
 }
 
-function ItemGlyph({ def, color, size = 18 }: { def: ItemDef; color: string; size?: number }) {
+function ItemGlyph({ def, color, size = 22 }: { def: ItemDef; color: string; size?: number }) {
   const cat = def.category;
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      style={{ flexShrink: 0, filter: 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.72))' }}
+    >
       {(cat === 'weapon' || cat === 'staff') && def.weaponKind === 'staff' ? (
         <>
-          <path d="M5 16L13 6" stroke={color} strokeWidth="1.9" strokeLinecap="round" />
-          <circle cx="14.2" cy="4.8" r="2.2" fill={color} opacity="0.88" />
+          <path d="M6 20L15.5 7.5" stroke="#8a6c48" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M6 20L15.5 7.5" stroke={color} strokeWidth="1.2" strokeLinecap="round" />
+          <circle cx="17" cy="5.8" r="3.4" fill={color} fillOpacity="0.3" stroke={color} strokeWidth="1.5" />
+          <circle cx="17" cy="5.8" r="1.5" fill="#fff8d6" />
         </>
       ) : cat === 'weapon' ? (
         <>
-          <path d="M5 15L15 5" stroke={color} strokeWidth="2" strokeLinecap="round" />
-          <path d="M6.5 11.5L9.5 14.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M4.5 15.5L6.2 13.8" stroke="#f7d469" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M6 18L18.5 5.5" stroke="#eef3f8" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M6 18L18.5 5.5" stroke={color} strokeWidth="0.9" strokeLinecap="round" strokeOpacity="0.65" />
+          <path d="M7.5 13.5L11.5 17.5" stroke="#f0be52" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M4.8 19.2L7 17" stroke="#8a5e32" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="4.5" cy="19.5" r="1.2" fill="#f7d469" />
         </>
       ) : cat === 'shield' ? (
-        <path d="M10 3L16 5.5V10.5C16 14 13.4 16.3 10 17.5C6.6 16.3 4 14 4 10.5V5.5L10 3Z" stroke={color} strokeWidth="1.8" fill={color} fillOpacity="0.22" />
+        <>
+          <path
+            d="M12 3.2L19 6.2V12.2C19 16.5 16 19.3 12 21C8 19.3 5 16.5 5 12.2V6.2L12 3.2Z"
+            stroke={color}
+            strokeWidth="1.8"
+            fill={color}
+            fillOpacity="0.24"
+          />
+          <path d="M12 6.5V17.8M8 10.8H16" stroke="#fff2d0" strokeWidth="1.1" strokeOpacity="0.55" strokeLinecap="round" />
+          <circle cx="12" cy="10.8" r="1.5" fill="#f7d469" />
+        </>
       ) : cat === 'bow' ? (
         <>
-          <path d="M6 16C11 13.5 14 8.5 14 4" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M6 16L14 4" stroke="#efe4cc" strokeWidth="1" strokeOpacity="0.65" />
-          <path d="M5 11L15 9" stroke="#d4932a" strokeWidth="1.2" />
+          <path d="M7 19C13.5 16 17.5 10.2 17.5 4.8" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M7 19L17.5 4.8" stroke="#efe4cc" strokeWidth="1" strokeOpacity="0.7" />
+          <path d="M5.5 13.2L19 10.5" stroke="#f0be52" strokeWidth="1.4" strokeLinecap="round" />
         </>
-      ) : cat === 'armor' || cat === 'wrist' || cat === 'gloves' ? (
-        <path d="M6 4L10 6L14 4L16.5 7.5L14 9.5V16.5H6V9.5L3.5 7.5L6 4Z" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.2" strokeLinejoin="round" />
+      ) : cat === 'armor' ? (
+        <>
+          <path
+            d="M7.5 4.2L12 6.8L16.5 4.2L20 8.2L17 10.8V19.6H7V10.8L4 8.2L7.5 4.2Z"
+            stroke={color}
+            strokeWidth="1.7"
+            fill={color}
+            fillOpacity="0.24"
+            strokeLinejoin="round"
+          />
+          <path d="M12 7V19" stroke="#fff0c8" strokeWidth="1" strokeOpacity="0.45" />
+          <path d="M7.5 11.5H16.5" stroke={color} strokeWidth="1" strokeOpacity="0.7" />
+        </>
+      ) : cat === 'wrist' ? (
+        <>
+          <path d="M7.5 6.5H16.5L18 17.5H6L7.5 6.5Z" stroke={color} strokeWidth="1.8" fill={color} fillOpacity="0.24" strokeLinejoin="round" />
+          <path d="M7.2 10.5H16.8M6.6 14H17.4" stroke="#f7d469" strokeWidth="1.2" strokeOpacity="0.7" />
+        </>
+      ) : cat === 'gloves' ? (
+        <>
+          <path
+            d="M8.5 12V6.5C8.5 5.4 10.2 5.4 10.2 6.5V10M10.2 10V5.2C10.2 4.1 12.2 4.1 12.2 5.2V10M12.2 10V5.8C12.2 4.7 14.2 4.7 14.2 5.8V10.5M14.2 10.5V7.5C14.2 6.4 16 6.4 16 7.5V14.5C16 17.6 14 19.6 11.5 19.6H9.8C7.8 19.6 6.2 17.8 6.2 15.8V13.2C6.2 12 7.5 11.4 8.5 12Z"
+            stroke={color}
+            strokeWidth="1.6"
+            fill={color}
+            fillOpacity="0.24"
+            strokeLinejoin="round"
+          />
+          <path d="M7.5 16.5H14.8" stroke="#f7d469" strokeWidth="1.2" strokeLinecap="round" />
+        </>
       ) : cat === 'belt' ? (
         <>
-          <rect x="2.5" y="7.5" width="15" height="5" rx="1.2" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.22" />
-          <rect x="7.5" y="6.2" width="5" height="7.6" rx="1" stroke="#f7d469" strokeWidth="1.5" fill="rgba(247,212,105,0.2)" />
-          <circle cx="10" cy="10" r="1" fill="#fff2cc" />
+          <rect x="2.8" y="9" width="18.4" height="6" rx="2" stroke={color} strokeWidth="1.7" fill={color} fillOpacity="0.24" />
+          <rect x="9" y="7.2" width="6" height="9.6" rx="1.6" stroke="#f7d469" strokeWidth="1.7" fill="rgba(247,212,105,0.22)" />
+          <circle cx="12" cy="12" r="1.4" fill="#fff5cc" />
         </>
       ) : cat === 'ring' ? (
         <>
-          <circle cx="10" cy="11.5" r="4.5" stroke={color} strokeWidth="1.8" />
-          <path d="M8 6.5L10 4L12 6.5L10 8L8 6.5Z" fill="#f7d469" />
+          <circle cx="12" cy="14" r="5.5" stroke={color} strokeWidth="2.1" fill="none" />
+          <path d="M9.4 7.8L12 4.2L14.6 7.8L12 9.8L9.4 7.8Z" fill="#fff0a8" stroke={color} strokeWidth="1" />
         </>
       ) : cat === 'medical' ? (
         <>
-          <rect x="4" y="4" width="12" height="12" rx="2" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.2" />
-          <path d="M10 7V13M7 10H13" stroke="#d8ffe6" strokeWidth="2" strokeLinecap="round" />
+          <rect x="4.5" y="4.5" width="15" height="15" rx="3.2" stroke={color} strokeWidth="1.7" fill={color} fillOpacity="0.22" />
+          <path d="M12 8V16M8 12H16" stroke="#d8ffe6" strokeWidth="2.4" strokeLinecap="round" />
         </>
       ) : cat === 'consumable' ? (
         <>
-          <path d="M8.2 3.5H11.8V6.8L15 13C15.5 14.5 14.5 16.5 12.8 16.5H7.2C5.5 16.5 4.5 14.5 5 13L8.2 6.8V3.5Z" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.26" />
-          <path d="M7.3 12.5H12.7" stroke="#8cf2e8" strokeWidth="1.4" />
+          <path
+            d="M9.8 4H14.2V7.8L18.2 15.2C18.9 17 17.6 19.6 15.4 19.6H8.6C6.4 19.6 5.1 17 5.8 15.2L9.8 7.8V4Z"
+            stroke={color}
+            strokeWidth="1.7"
+            fill={color}
+            fillOpacity="0.28"
+            strokeLinejoin="round"
+          />
+          <path d="M8.8 3.6H15.2" stroke="#efe4cc" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M8 14.5H16" stroke="#b6fff9" strokeWidth="1.4" strokeOpacity="0.85" />
+          <circle cx="10.2" cy="16.4" r="1.1" fill="#e6fffc" opacity="0.85" />
         </>
       ) : cat === 'food' ? (
-        <path d="M5 12.5C5 8.5 7.8 5.5 11.8 5.5C14.2 5.5 16 7.1 16 9.5C16 13.5 12.5 15.5 8.2 15.5C6.2 15.5 5 14.2 5 12.5Z" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.25" />
+        <>
+          <path
+            d="M5.5 14.8C5.5 10 8.8 6.5 13.8 6.5C16.8 6.5 19 8.4 19 11.2C19 16 14.8 18.5 9.6 18.5C7 18.5 5.5 16.9 5.5 14.8Z"
+            stroke={color}
+            strokeWidth="1.7"
+            fill={color}
+            fillOpacity="0.26"
+          />
+          <path d="M10.5 10.5C12 9.5 14 9.5 15.2 10.5" stroke="#e4fdff" strokeWidth="1.2" strokeLinecap="round" opacity="0.7" />
+        </>
       ) : cat === 'throwable' ? (
         <>
-          <circle cx="9.5" cy="11.5" r="4.8" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.28" />
-          <path d="M12.5 7.2L15 4.5" stroke="#f7d469" strokeWidth="1.7" strokeLinecap="round" />
-          <circle cx="15.5" cy="4" r="1.2" fill="#ff8578" />
+          <circle cx="11" cy="14" r="5.8" stroke={color} strokeWidth="1.7" fill={color} fillOpacity="0.3" />
+          <path d="M14.8 8.8L18 5.4" stroke="#f7d469" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="18.6" cy="4.8" r="1.8" fill="#ff9478" />
+          <circle cx="8.8" cy="12" r="1.2" fill="#ffe4cc" opacity="0.6" />
         </>
       ) : cat === 'arrow' ? (
         <>
-          <path d="M4.5 15.5L14.5 5.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M11 5.5H14.5V9" stroke="#efe4cc" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M4 13L6.5 15.5M5.5 11.5L8 14" stroke="#b8a890" strokeWidth="1.2" />
+          <path d="M5 19L17.5 6.5" stroke={color} strokeWidth="2" strokeLinecap="round" />
+          <path d="M13 6.5H17.5V11" stroke="#efe4cc" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M4.6 15.6L8 19M6.6 13.6L10 17" stroke="#d4c6b0" strokeWidth="1.4" />
         </>
       ) : (
-        <path d="M10 3.5L15.5 8.5L10 16.5L4.5 8.5L10 3.5Z" stroke={color} strokeWidth="1.6" fill={color} fillOpacity="0.25" strokeLinejoin="round" />
+        <>
+          <path
+            d="M12 3.8L18.8 10L12 20.2L5.2 10L12 3.8Z"
+            stroke={color}
+            strokeWidth="1.7"
+            fill={color}
+            fillOpacity="0.26"
+            strokeLinejoin="round"
+          />
+          <path d="M8.5 10L12 16.5L15.5 10" stroke="#fff0d2" strokeWidth="1" strokeOpacity="0.55" />
+        </>
       )}
     </svg>
   );
+}
+
+function ItemIcon({
+  def,
+  color,
+  size = 30,
+}: {
+  def: ItemDef;
+  color: string;
+  size?: number;
+}) {
+  const spriteSrc = resolveItemIconSprite(def);
+  const [broken, setBroken] = useState(false);
+
+  useEffect(() => {
+    setBroken(false);
+  }, [spriteSrc]);
+
+  if (spriteSrc && !broken) {
+    return (
+      <img
+        src={spriteSrc}
+        alt=""
+        width={size}
+        height={size}
+        onError={() => setBroken(true)}
+        style={{
+          width: size,
+          height: size,
+          objectFit: 'contain',
+          flexShrink: 0,
+          filter: 'drop-shadow(0 3px 5px rgba(0, 0, 0, 0.82))',
+          pointerEvents: 'none',
+        }}
+      />
+    );
+  }
+  return <ItemGlyph def={def} color={color} size={Math.round(size * 0.86)} />;
+}
+
+function formatPrimaryStatChip(def: ItemDef): string | null {
+  if (def.attackBonus > 0) return `+${def.attackBonus} АТК`;
+  if (def.defenseBonus > 0) return `+${def.defenseBonus} ЗАЩ`;
+  if (def.hpBonus > 0) return `+${def.hpBonus} HP`;
+  if (def.mpBonus > 0) return `+${def.mpBonus} MP`;
+  if (def.magicResistPct && def.magicResistPct > 0) return `+${def.magicResistPct}% МАГ`;
+  return null;
 }
 
 function renderEquipDelta(player: GameState['player'], itemId: string, large = false) {
@@ -157,6 +463,7 @@ function renderEquipDelta(player: GameState['player'], itemId: string, large = f
   if (!def?.slot) return null;
   const curInst = player.equipment[def.slot];
   const curDef = curInst ? ITEMS[curInst.itemId] : null;
+  const isSlotEmpty = !curDef;
   const diffs: Array<{ label: string; val: number; suffix?: string }> = [
     { label: 'АТК', val: def.attackBonus - (curDef?.attackBonus ?? 0) },
     { label: 'ЗАЩ', val: def.defenseBonus - (curDef?.defenseBonus ?? 0) },
@@ -167,23 +474,43 @@ function renderEquipDelta(player: GameState['player'], itemId: string, large = f
     { label: 'ДАЛ', val: (def.range ?? 1) - (curDef?.range ?? 1) },
     { label: 'СОПР. МАГ', val: (def.magicResistPct ?? 0) - (curDef?.magicResistPct ?? 0), suffix: '%' },
   ].filter((x) => x.val !== 0);
-  if (diffs.length === 0) return null;
+  if (diffs.length === 0 && !isSlotEmpty) return null;
   return (
-    <div style={{ display: 'flex', gap: large ? 8 : 5, flexWrap: 'wrap', fontSize: large ? 12 : 10.5, fontWeight: 700, marginTop: large ? 4 : 2 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: large ? 7 : 5, flexWrap: 'wrap', fontSize: large ? 12 : 10.5, fontWeight: 700, marginTop: large ? 6 : 3 }}>
       {diffs.map((x) => (
         <span
           key={x.label}
+          className="font-ui"
           style={{
-            color: x.val > 0 ? '#88d47c' : '#ff8288',
-            background: x.val > 0 ? 'rgba(60, 154, 104, 0.14)' : 'rgba(235, 59, 73, 0.14)',
-            border: `1px solid ${x.val > 0 ? 'rgba(136, 212, 124, 0.4)' : 'rgba(255, 130, 136, 0.4)'}`,
-            borderRadius: 2,
-            padding: large ? '2px 6px' : '1px 4px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 3,
+            color: x.val > 0 ? '#69e097' : '#ff8e96',
+            background: x.val > 0 ? 'rgba(42, 168, 102, 0.2)' : 'rgba(235, 59, 73, 0.18)',
+            border: `1px solid ${x.val > 0 ? 'rgba(105, 224, 151, 0.52)' : 'rgba(255, 130, 138, 0.48)'}`,
+            borderRadius: 999,
+            padding: large ? '2px 9px' : '1px 6px',
           }}
         >
+          <span aria-hidden="true" style={{ fontSize: large ? 9.5 : 8.5, lineHeight: 1 }}>
+            {x.val > 0 ? '▲' : '▼'}
+          </span>
           {x.label} {x.val > 0 ? `+${x.val}` : x.val}{x.suffix ?? ''}
         </span>
       ))}
+      {isSlotEmpty && (
+        <span
+          className="font-ui"
+          style={{
+            fontSize: large ? 11.5 : 10,
+            fontWeight: 600,
+            color: 'rgba(105, 224, 151, 0.88)',
+            letterSpacing: '0.01em',
+          }}
+        >
+          в пустой слот
+        </span>
+      )}
     </div>
   );
 }
@@ -200,6 +527,438 @@ function needsDestroyConfirm(def: ItemDef): boolean {
   );
 }
 
+const LEFT_PAPER_DOLL_SLOTS: EquipmentSlot[] = ['mainHand', 'offHand', 'beltQuick', 'gloves'];
+const RIGHT_PAPER_DOLL_SLOTS: EquipmentSlot[] = ['armor', 'wristGuard', 'ring1', 'ring2'];
+
+const SHORT_EQUIP_LABELS: Record<EquipmentSlot, string> = {
+  mainHand: 'Осн. рука',
+  offHand: 'Лев. рука',
+  beltQuick: 'Зап. ор. [Q]',
+  belt: 'Пояс',
+  armor: 'Броня',
+  wristGuard: 'Наручи',
+  gloves: 'Перчатки',
+  ring1: 'Кольцо I',
+  ring2: 'Кольцо II',
+};
+
+function EmptySlotIcon({ slot }: { slot: EquipmentSlot }) {
+  const stroke = 'rgba(176, 156, 124, 0.28)';
+  return (
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      {slot === 'mainHand' || slot === 'beltQuick' ? (
+        <path d="M6 18L18 6M8 13L11 16" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" />
+      ) : slot === 'offHand' ? (
+        <path d="M12 4L18 6.8V12.2C18 16 15.4 18.6 12 20C8.6 18.6 6 16 6 12.2V6.8L12 4Z" stroke={stroke} strokeWidth="1.6" />
+      ) : slot === 'belt' ? (
+        <>
+          <rect x="3.5" y="9.5" width="17" height="5" rx="1.6" stroke={stroke} strokeWidth="1.5" />
+          <rect x="9.5" y="8" width="5" height="8" rx="1.2" stroke={stroke} strokeWidth="1.5" />
+        </>
+      ) : slot === 'armor' ? (
+        <path d="M7.5 4.8L12 7L16.5 4.8L19.5 8.5L16.8 11V19H7.2V11L4.5 8.5L7.5 4.8Z" stroke={stroke} strokeWidth="1.5" strokeLinejoin="round" />
+      ) : slot === 'wristGuard' ? (
+        <path d="M8 7H16L17.2 17H6.8L8 7Z" stroke={stroke} strokeWidth="1.5" strokeLinejoin="round" />
+      ) : slot === 'gloves' ? (
+        <path d="M9 12V6.5C9 5.5 11 5.5 11 6.5V10M11 10V5.5C11 4.5 13 4.5 13 5.5V10M13 10V6.5C13 5.5 15 5.5 15 6.5V14.5C15 17 13.5 19 11 19H10C8 19 7 17.5 7 15.5V13Z" stroke={stroke} strokeWidth="1.4" />
+      ) : (
+        <>
+          <circle cx="12" cy="14" r="5" stroke={stroke} strokeWidth="1.6" />
+          <path d="M10 8.5L12 5.5L14 8.5Z" stroke={stroke} strokeWidth="1.3" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function PaperDollTile({
+  slot,
+  item,
+  onUnequip,
+  isActiveWeaponSlot,
+  layout = 'vertical',
+}: {
+  slot: EquipmentSlot;
+  item: ItemInstance | null;
+  onUnequip: (slot: EquipmentSlot) => void;
+  isActiveWeaponSlot?: boolean;
+  layout?: 'vertical' | 'horizontal';
+}) {
+  const [hovered, setHovered] = useState(false);
+  const def = item ? ITEMS[item.itemId] ?? null : null;
+  const meta = def ? getItemVisualMeta(def, item) : null;
+  const statChip = def ? formatPrimaryStatChip(def) : null;
+  const isHorizontal = layout === 'horizontal';
+
+  return (
+    <button
+      type="button"
+      data-testid={`equip-slot-${slot}`}
+      disabled={!def}
+      onClick={() => def && onUnequip(slot)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      title={
+        def
+          ? `${EQUIP_SLOT_LABELS[slot]}: ${def.name}\n${def.description}\n\nНажмите, чтобы снять.`
+          : `${EQUIP_SLOT_LABELS[slot]}: пусто`
+      }
+      style={{
+        position: 'relative',
+        width: '100%',
+        height: isHorizontal ? 48 : 68,
+        padding: isHorizontal ? '6px 10px' : '6px 6px 5px',
+        borderRadius: 9,
+        cursor: def ? 'pointer' : 'default',
+        display: 'flex',
+        flexDirection: isHorizontal ? 'row' : 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: isHorizontal ? 8 : 2,
+        textAlign: isHorizontal ? 'left' : 'center',
+        background: meta
+          ? hovered
+            ? `radial-gradient(ellipse at 50% 25%, ${meta.glow} 0%, rgba(28, 22, 30, 0.98) 85%)`
+            : `linear-gradient(180deg, ${meta.tint} 0%, rgba(16, 13, 22, 0.97) 100%)`
+          : 'linear-gradient(180deg, rgba(16, 14, 22, 0.72) 0%, rgba(10, 9, 15, 0.85) 100%)',
+        border: `1.5px solid ${
+          hovered && def
+            ? '#f7d469'
+            : meta
+              ? meta.border
+              : 'rgba(130, 114, 96, 0.24)'
+        }`,
+        boxShadow:
+          hovered && def
+            ? `0 0 14px rgba(247, 212, 105, 0.36), inset 0 1px 0 rgba(255, 240, 198, 0.28)`
+            : meta
+              ? `0 0 10px ${meta.glow}, inset 0 1px 0 rgba(255, 238, 196, 0.14)`
+              : 'inset 0 2px 6px rgba(0, 0, 0, 0.5)',
+        transition: 'border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease',
+        transform: hovered && def ? 'translateY(-1px)' : 'none',
+      }}
+    >
+      {isActiveWeaponSlot && def && (
+        <span
+          title="Активно в руках"
+          style={{
+            position: 'absolute',
+            top: 4,
+            left: 5,
+            width: 6,
+            height: 6,
+            borderRadius: '50%',
+            background: '#f7d469',
+            boxShadow: '0 0 6px #f7d469',
+          }}
+        />
+      )}
+
+      {hovered && def && (
+        <span
+          className="font-ui"
+          style={{
+            position: 'absolute',
+            top: 2,
+            right: 5,
+            fontSize: 10,
+            fontWeight: 700,
+            color: '#ffe0a0',
+            opacity: 0.9,
+          }}
+        >
+          ×
+        </span>
+      )}
+
+      {isHorizontal ? (
+        def && meta ? (
+          <>
+            <ItemIcon def={def} color={meta.border} size={24} />
+            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1, gap: 1 }}>
+              <span
+                className="font-ui"
+                style={{
+                  fontSize: 9.5,
+                  fontWeight: 700,
+                  letterSpacing: '0.03em',
+                  color: '#b8a688',
+                  lineHeight: 1.05,
+                }}
+              >
+                {SHORT_EQUIP_LABELS[slot]}
+              </span>
+              <span
+                className="font-ui"
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 600,
+                  color: '#efe4cc',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  lineHeight: 1.12,
+                }}
+              >
+                {statChip ? `${statChip} · ${def.name}` : def.name}
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            <EmptySlotIcon slot={slot} />
+            <span
+              className="font-ui"
+              style={{
+                fontSize: 10.5,
+                fontWeight: 600,
+                color: 'rgba(166, 152, 130, 0.62)',
+                lineHeight: 1.1,
+              }}
+            >
+              {SHORT_EQUIP_LABELS[slot]}
+            </span>
+          </>
+        )
+      ) : def && meta ? (
+        <>
+          <ItemIcon def={def} color={meta.border} size={28} />
+          <span
+            className="font-ui"
+            style={{
+              fontSize: 9.5,
+              fontWeight: 700,
+              letterSpacing: '0.02em',
+              color: '#b8a688',
+              lineHeight: 1.05,
+              maxWidth: '100%',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {SHORT_EQUIP_LABELS[slot]}
+          </span>
+          {statChip ? (
+            <span
+              className="font-ui"
+              style={{
+                fontSize: 9.5,
+                fontWeight: 700,
+                color: '#fff2cc',
+                background: 'rgba(10, 9, 14, 0.72)',
+                border: `1px solid ${meta.border}`,
+                borderRadius: 999,
+                padding: '0 5px',
+                lineHeight: '13px',
+              }}
+            >
+              {statChip}
+            </span>
+          ) : (
+            <span
+              className="font-ui"
+              style={{
+                fontSize: 9.5,
+                color: '#efe4cc',
+                maxWidth: '100%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                lineHeight: 1.1,
+              }}
+            >
+              {getShortSlotName(def.name)}
+            </span>
+          )}
+        </>
+      ) : (
+        <>
+          <EmptySlotIcon slot={slot} />
+          <span
+            className="font-ui"
+            style={{
+              fontSize: 9.5,
+              fontWeight: 600,
+              color: 'rgba(166, 152, 130, 0.56)',
+              lineHeight: 1.1,
+              maxWidth: '100%',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {SHORT_EQUIP_LABELS[slot]}
+          </span>
+        </>
+      )}
+    </button>
+  );
+}
+
+function BackpackSlotButton({
+  idx,
+  item,
+  isSelected,
+  onSelect,
+}: {
+  idx: number;
+  item: ItemInstance | null;
+  isSelected: boolean;
+  onSelect: (idx: number) => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const def = item ? ITEMS[item.itemId] ?? null : null;
+  const meta = def && item ? getItemVisualMeta(def, item) : null;
+
+  return (
+    <button
+      type="button"
+      data-testid={`inv-slot-${idx}`}
+      onClick={() => onSelect(idx)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      title={
+        def && item
+          ? `${def.name}${item.count > 1 ? ` ×${item.count}` : ''}${item.quality !== undefined ? ` (${item.quality}%)` : ''}${item.spoiled ? ' — ИСПОРЧЕНО!' : ''}`
+          : 'Пустой слот'
+      }
+      style={{
+        position: 'relative',
+        height: 82,
+        padding: '6px 5px 5px',
+        borderRadius: 9,
+        cursor: 'pointer',
+        textAlign: 'center',
+        background: isSelected
+          ? 'radial-gradient(ellipse at 50% 25%, rgba(245, 200, 82, 0.34) 0%, rgba(36, 28, 18, 0.98) 85%)'
+          : meta
+            ? hovered
+              ? `radial-gradient(ellipse at 50% 28%, ${meta.glow} 0%, rgba(24, 20, 30, 0.97) 88%)`
+              : `linear-gradient(180deg, ${meta.tint} 0%, rgba(15, 13, 21, 0.97) 100%)`
+            : hovered
+              ? 'rgba(26, 22, 34, 0.88)'
+              : 'rgba(12, 10, 17, 0.78)',
+        border: `1.5px solid ${
+          isSelected
+            ? '#f7d469'
+            : hovered && meta
+              ? '#e5bc66'
+              : meta
+                ? meta.border
+                : hovered
+                  ? 'rgba(164, 142, 106, 0.34)'
+                  : 'rgba(92, 82, 78, 0.28)'
+        }`,
+        boxShadow: isSelected
+          ? '0 0 16px rgba(245, 204, 83, 0.45), inset 0 0 12px rgba(245, 204, 83, 0.16)'
+          : meta
+            ? `0 0 8px ${meta.glow.replace(/0\.\d+/, '0.18')}, inset 0 1px 0 rgba(255, 240, 200, 0.1)`
+            : 'inset 0 2px 6px rgba(0, 0, 0, 0.5)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 3,
+        minWidth: 0,
+        transform: isSelected || (hovered && meta) ? 'translateY(-1px)' : 'none',
+        transition: 'border-color 130ms ease, box-shadow 130ms ease, transform 120ms ease, background 130ms ease',
+      }}
+    >
+      {def && item && meta ? (
+        <>
+          {/* Quality % dot/chip (top-right) */}
+          {item.quality !== undefined && (
+            <span
+              className="font-ui"
+              style={{
+                position: 'absolute',
+                top: 3,
+                right: 3,
+                fontSize: 9,
+                fontWeight: 700,
+                lineHeight: '11px',
+                padding: '0 4px',
+                borderRadius: 999,
+                background: 'rgba(8, 7, 12, 0.9)',
+                color: item.quality >= 80 ? '#f7d469' : item.quality >= 50 ? '#d8c9b0' : '#ff948b',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+              }}
+            >
+              {item.quality}%
+            </span>
+          )}
+
+          {/* Spoiled warning dot (top-left) */}
+          {item.spoiled && (
+            <span
+              title="Испорчено"
+              style={{
+                position: 'absolute',
+                top: 4,
+                left: 4,
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: '#eb3b49',
+                boxShadow: '0 0 8px #eb3b49',
+              }}
+            />
+          )}
+
+          <ItemIcon def={def} color={item.spoiled ? '#ff8288' : meta.border} size={28} />
+
+          <span
+            className="font-ui"
+            style={{
+              fontSize: 10.5,
+              fontWeight: 600,
+              lineHeight: 1.15,
+              color: item.spoiled ? '#ff948b' : '#f2e6cf',
+              maxWidth: '100%',
+              maxHeight: '2.3em',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflowWrap: 'anywhere',
+              wordBreak: 'break-word',
+            }}
+          >
+            {def.name}
+          </span>
+
+          {/* Stack count pill (bottom-right) */}
+          {item.count > 1 && (
+            <span
+              className="font-ui"
+              style={{
+                position: 'absolute',
+                bottom: 3,
+                right: 3,
+                fontSize: 10,
+                fontWeight: 800,
+                lineHeight: '13px',
+                padding: '0 5px',
+                borderRadius: 999,
+                background: 'rgba(8, 7, 12, 0.94)',
+                color: '#fff4d0',
+                border: `1px solid ${meta.border}`,
+                boxShadow: '0 2px 5px rgba(0, 0, 0, 0.65)',
+              }}
+            >
+              ×{item.count}
+            </span>
+          )}
+        </>
+      ) : (
+        <span style={{ color: 'rgba(130, 118, 108, 0.24)', fontSize: 14 }}>✦</span>
+      )}
+    </button>
+  );
+}
+
 export function InventoryModal({ game }: { game: GameState }) {
   const { sendCommand, setModal, setTargetingMode } = useGameStore();
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
@@ -211,508 +970,771 @@ export function InventoryModal({ game }: { game: GameState }) {
     setConfirmDestroySlot(null);
   }, [selectedSlot]);
 
+  useEffect(() => {
+    if (selectedSlot !== null && !p.inventory[selectedSlot]) {
+      setSelectedSlot(null);
+      setConfirmDestroySlot(null);
+    }
+  }, [selectedSlot, p.inventory]);
+
   const usedCount = p.inventory.reduce((acc, it) => acc + (it ? 1 : 0), 0);
   const selItem = selectedSlot !== null ? (p.inventory[selectedSlot] ?? null) : null;
   const selDef = selItem ? (ITEMS[selItem.itemId] ?? null) : null;
   const selMeta = selDef ? getItemVisualMeta(selDef, selItem) : null;
+  const mrPct = getPlayerMagicResistPct(p);
 
-  const getEquipBorder = (slot: EquipmentSlot): string => {
-    const it = p.equipment[slot];
-    const def = it ? ITEMS[it.itemId] : null;
-    if (!def) return '#2c2933';
-    return getItemVisualMeta(def, it).border;
+  const statCrests: Array<{ label: string; value: string; accent: string }> = [
+    { label: 'HP', value: `${Math.round(p.hp)}/${d.maxHp}`, accent: '#ff7d88' },
+    { label: 'MP', value: `${Math.round(p.mp)}/${d.maxMp}`, accent: '#7cf0e4' },
+    { label: 'АТК', value: `${d.attackPower}`, accent: '#f7d469' },
+    { label: 'ЗАЩ', value: `${d.defense}`, accent: '#c9d6e6' },
+    { label: 'СИЛ', value: `${d.strength}`, accent: '#f0a65a' },
+    { label: 'ЛОВ', value: `${d.agility}`, accent: '#8ad880' },
+    { label: 'ИНТ', value: `${d.intelligence}`, accent: '#9cc8ff' },
+    { label: 'СОПР. МАГ', value: `${mrPct}%`, accent: '#c7a4f7' },
+  ];
+
+  const handleUnequip = (slot: EquipmentSlot) => {
+    sendCommand({ type: 'UNEQUIP_ITEM', slot });
   };
 
   return (
-    <ModalBackdrop onClose={() => setModal('none')} maxWidth={960}>
-      <div className="panel-stone scroll-dark" style={{ padding: '15px 17px', overflowY: 'auto' }} data-testid="inventory-modal">
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-            <span className="font-display" style={{ fontSize: 22, color: '#f7d469', letterSpacing: '0.02em' }}>
-              Рюкзак • Экипировка
+    <ModalBackdrop onClose={() => setModal('none')} maxWidth={1020}>
+      <div
+        className="panel-stone"
+        style={{
+          ...VAULT_STONE_STYLE,
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '90vh',
+          overflow: 'hidden',
+        }}
+        data-testid="inventory-modal"
+      >
+        {/* Pinned Sleek Header */}
+        <div style={HEADER_BAR_STYLE}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 13, flexWrap: 'wrap' }}>
+            <span className="font-ui" style={MODAL_TITLE_STYLE}>
+              Рюкзак и экипировка
             </span>
+            <GoldCrestPill gold={p.gold} />
             <span
               className="font-ui"
               style={{
-                fontSize: 13.5,
-                fontWeight: 700,
-                color: '#f5cc53',
-                background: 'rgba(154, 116, 56, 0.18)',
-                border: '1px solid #9a7438',
-                borderRadius: 3,
-                padding: '2px 9px',
+                fontSize: 12,
+                fontWeight: 600,
+                color: '#b8a890',
+                background: 'rgba(16, 14, 22, 0.78)',
+                border: '1px solid rgba(164, 142, 108, 0.28)',
+                borderRadius: 999,
+                padding: '2px 10px',
               }}
             >
-              {p.gold} G
+              Ур. {p.level} • {usedCount}/20 слотов
             </span>
           </div>
-          <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+          <button
+            type="button"
+            className="btn-stone font-ui"
+            onClick={() => setModal('none')}
+            style={CLOSE_BTN_STYLE}
+          >
             <span className="kbd-key">[Esc]</span>Закрыть
           </button>
         </div>
 
-        {/* 38% / 62% split */}
-        <div className="modal-grid-inv" style={{ display: 'grid', gridTemplateColumns: 'minmax(265px, 38fr) minmax(0, 62fr)', gap: 14, alignItems: 'start' }}>
-          {/* LEFT PANEL (~38%): Hero Preview + 8-Slot Equipment + Attack Breakdown */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-            {/* Hero Preview Card */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 11,
-                padding: '9px 10px',
-                background: 'linear-gradient(180deg, rgba(28, 24, 34, 0.96) 0%, rgba(16, 14, 22, 0.98) 100%)',
-                border: '1px solid #6b5842',
-                borderRadius: 3,
-                boxShadow: 'inset 0 1px 0 rgba(247, 212, 105, 0.14)',
-              }}
-            >
-              <HeroSpritePreview
-                appearance={p.appearance}
-                width={82}
-                height={98}
-                gear={{
-                  activeWeaponId: getActiveWeapon(p)?.itemId ?? null,
-                  secondaryWeaponId:
-                    (p.activeWeaponSet === 'main' ? p.equipment.beltQuick?.itemId : p.equipment.mainHand?.itemId) ?? null,
-                  offHandId: p.equipment.offHand?.itemId ?? null,
+        {/* Scrollable Inner Vault */}
+        <div className="scroll-dark" style={{ flex: 1, overflowY: 'auto', padding: '16px 20px 18px' }}>
+          <div
+            className="modal-grid-inv"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(330px, 46fr) minmax(0, 54fr)',
+              gap: 18,
+              alignItems: 'start',
+            }}
+          >
+            {/* LEFT COLUMN (46%): Symmetrical Paper-Doll Altar + Hero Stat Crests + Attack Breakdown */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div
+                style={{
+                  borderRadius: 12,
+                  padding: '13px 11px 11px',
+                  border: '1px solid rgba(196, 152, 74, 0.34)',
+                  background:
+                    'radial-gradient(ellipse at 50% 34%, rgba(226, 168, 76, 0.16) 0%, rgba(16, 13, 22, 0.96) 68%)',
+                  boxShadow: 'inset 0 1px 0 rgba(255, 232, 178, 0.14), 0 10px 26px rgba(0, 0, 0, 0.5)',
                 }}
-              />
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div className="font-display" style={{ fontSize: 17, color: '#fff4d0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {p.name}
-                </div>
-                <div className="font-ui" style={{ fontSize: 11.5, color: '#cbbba0', marginBottom: 5 }}>
-                  Ур. {p.level} • {getOutfitLabel(p.appearance.outfit)}
-                </div>
-                <div className="font-ui" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 8px', fontSize: 12 }}>
-                  <span style={{ color: '#ff8a92', fontWeight: 600 }}>HP {Math.round(p.hp)}/{d.maxHp}</span>
-                  <span style={{ color: '#7cf0e4', fontWeight: 600 }}>MP {Math.round(p.mp)}/{d.maxMp}</span>
-                  <span style={{ color: '#f7d469', fontWeight: 600 }}>АТК {d.attackPower}</span>
-                  <span style={{ color: '#c8d2de', fontWeight: 600 }}>ЗАЩ {d.defense}</span>
-                </div>
-                <div className="font-ui" style={{ fontSize: 12, color: '#d4932a', fontWeight: 700, marginTop: 4 }}>
-                  Золото: <span style={{ color: '#f7d469' }}>{p.gold} G</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Compact 9-Slot Equipment List */}
-            <div>
-              <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.06em', color: '#84f0e6', marginBottom: 5 }}>
-                ЭКИПИРОВКА ({EQUIP_SLOTS_ALL.length} СЛОТОВ)
-              </div>
-              <div style={{ display: 'grid', gap: 4 }}>
-                {EQUIP_SLOTS_ALL.map((slot) => {
-                  const it = p.equipment[slot];
-                  const def = it ? ITEMS[it.itemId] : null;
-                  const bCol = getEquipBorder(slot);
-                  return (
-                    <div
-                      key={slot}
-                      title={def ? `${def.name}\n${def.description}` : `${EQUIP_SLOT_LABELS[slot]}: пусто`}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 6,
-                        padding: '4px 8px',
-                        background: def ? 'rgba(22, 19, 28, 0.96)' : '#121017',
-                        border: `1px solid ${bCol}`,
-                        borderLeft: `3px solid ${bCol}`,
-                        borderRadius: 2,
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
-                        {def ? <ItemGlyph def={def} color={bCol} size={15} /> : <span style={{ width: 15, textAlign: 'center', color: '#453f4a', fontSize: 11 }}>·</span>}
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div className="font-ui" style={{ fontSize: 10.5, color: '#9e917d', lineHeight: 1.15 }}>
-                            {EQUIP_SLOT_LABELS[slot]}
-                          </div>
-                          <div
-                            className="font-ui"
-                            style={{
-                              fontSize: 12,
-                              color: def ? '#efe4cc' : '#6b645e',
-                              fontWeight: def ? 600 : 400,
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                              lineHeight: 1.25,
-                            }}
-                          >
-                            {def ? def.name : 'Пусто'}
-                            {def && (
-                              <span style={{ color: '#cbbba0', fontWeight: 400, fontSize: 11 }}>
-                                {def.attackBonus ? ` +${def.attackBonus}А` : ''}
-                                {def.defenseBonus ? ` +${def.defenseBonus}З` : ''}
-                                {def.hpBonus ? ` +${def.hpBonus}HP` : ''}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      {def && (
-                        <button
-                          className="btn-stone font-ui"
-                          onClick={() => sendCommand({ type: 'UNEQUIP_ITEM', slot })}
-                          style={{ fontSize: 11, padding: '2px 7px', cursor: 'pointer', flexShrink: 0 }}
-                        >
-                          Снять
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Compact Attack Breakdown Card (Iyrak!) */}
-            <div className="panel-system" style={{ padding: '8px 10px', fontSize: 12 }}>
-              <div className="font-ui" style={{ fontWeight: 700, color: d.iyrakActive ? '#f7d469' : '#84f0e6', marginBottom: 4, fontSize: 11.5 }}>
-                РАСЧЁТ АТАКИ: {d.attackPower} {d.iyrakActive ? '★ Айрак!' : ''}
-              </div>
-              {d.attackBreakdown.map((part, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#cbbba0', fontSize: 11.5, marginBottom: 1.5 }}>
-                  <span>{part.source}</span>
-                  <span style={{ color: '#f7d469', fontWeight: 700 }}>+{part.bonus}</span>
-                </div>
-              ))}
-              {!d.iyrakActive && (
-                <div style={{ fontSize: 11, color: '#9e917d', marginTop: 3 }}>
-                  Без Техники Айрак учитывается только активное оружие.
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* RIGHT PANEL (~62%): 5×4 Backpack Grid + Selected Item Inspector Card + Anatomy */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <div className="font-ui" style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6' }}>
-                РЮКЗАК ({usedCount}/20) <span style={{ color: '#9e917d', fontWeight: 500 }}>• стак до 20</span>
-              </div>
-              <div className="font-ui" style={{ display: 'flex', gap: 8, fontSize: 10.5, color: '#b8ab95', flexWrap: 'wrap' }}>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, background: '#9a7438', borderRadius: 1, marginRight: 3 }} />Снаряж.</span>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, background: '#3c9a68', borderRadius: 1, marginRight: 3 }} />Мед.</span>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, background: '#3c9aa0', borderRadius: 1, marginRight: 3 }} />Зелья</span>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, background: '#c45138', borderRadius: 1, marginRight: 3 }} />Брос.</span>
-                <span><i style={{ display: 'inline-block', width: 7, height: 7, background: '#7d6b52', borderRadius: 1, marginRight: 3 }} />Лут</span>
-              </div>
-            </div>
-
-            {/* Clean 5×4 Backpack Grid (20 slots) */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
-              {p.inventory.map((it, idx) => {
-                const def = it ? (ITEMS[it.itemId] ?? null) : null;
-                const meta = def && it ? getItemVisualMeta(def, it) : null;
-                const isSelected = selectedSlot === idx;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    data-testid={`inv-slot-${idx}`}
-                    onClick={() => setSelectedSlot(idx)}
-                    title={def && it ? `${def.name}${it.count > 1 ? ` ×${it.count}` : ''}${it.quality !== undefined ? ` (${it.quality}%)` : ''}${it.spoiled ? ' — ИСПОРЧЕНО!' : ''}` : 'Пустой слот'}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: 9,
+                    padding: '0 4px',
+                  }}
+                >
+                  <span
+                    className="font-ui"
+                    style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#dcc496' }}
+                  >
+                    СНАРЯЖЕНИЕ ГЕРОЯ
+                  </span>
+                  <span
+                    className="font-ui"
                     style={{
-                      position: 'relative',
-                      height: 70,
-                      padding: '5px 4px',
-                      borderRadius: 3,
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                      background: isSelected
-                        ? 'linear-gradient(180deg, rgba(64, 52, 28, 0.96) 0%, rgba(28, 22, 16, 0.98) 100%)'
-                        : meta
-                          ? `linear-gradient(180deg, ${meta.tint} 0%, rgba(18, 16, 24, 0.96) 100%)`
-                          : 'rgba(14, 12, 19, 0.85)',
-                      border: `1.5px solid ${isSelected ? '#f5cc53' : meta ? meta.border : '#292630'}`,
-                      boxShadow: isSelected
-                        ? '0 0 12px rgba(245, 204, 83, 0.48), inset 0 0 10px rgba(245, 204, 83, 0.16)'
-                        : 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 3,
-                      minWidth: 0,
-                      transition: 'border-color 120ms ease, box-shadow 120ms ease',
+                      fontSize: 10.5,
+                      color: '#a89a84',
                     }}
                   >
-                    {def && it && meta ? (
-                      <>
-                        {/* Quality % badge (top-right) */}
-                        {it.quality !== undefined && (
-                          <span
-                            className="font-ui"
-                            style={{
-                              position: 'absolute',
-                              top: 2,
-                              right: 2,
-                              fontSize: 9.5,
-                              fontWeight: 700,
-                              lineHeight: '11px',
-                              padding: '0px 3px',
-                              borderRadius: 2,
-                              background: 'rgba(10, 9, 14, 0.88)',
-                              color: it.quality >= 80 ? '#f7d469' : it.quality >= 50 ? '#d6c8ad' : '#ff948b',
-                              border: '1px solid rgba(255,255,255,0.12)',
-                            }}
-                          >
-                            {it.quality}%
-                          </span>
-                        )}
+                    Нажмите на слот, чтобы снять
+                  </span>
+                </div>
 
-                        {/* Spoiled indicator dot (top-left) */}
-                        {it.spoiled && (
-                          <span
-                            title="Испорчено"
-                            style={{
-                              position: 'absolute',
-                              top: 3,
-                              left: 3,
-                              width: 7,
-                              height: 7,
-                              borderRadius: '50%',
-                              background: '#eb3b49',
-                              boxShadow: '0 0 5px #eb3b49',
-                            }}
-                          />
-                        )}
+                {/* Symmetrical 3-Column Paper-Doll Altar */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(74px, 1fr) 152px minmax(74px, 1fr)',
+                    gap: 8,
+                    alignItems: 'start',
+                  }}
+                >
+                  {/* Left Wing (4 equipment tiles) */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                    {LEFT_PAPER_DOLL_SLOTS.map((slot) => (
+                      <PaperDollTile
+                        key={slot}
+                        slot={slot}
+                        item={p.equipment[slot]}
+                        onUnequip={handleUnequip}
+                        isActiveWeaponSlot={
+                          (p.activeWeaponSet === 'main' && slot === 'mainHand') ||
+                          (p.activeWeaponSet === 'belt' && slot === 'beltQuick')
+                        }
+                      />
+                    ))}
+                  </div>
 
-                        <ItemGlyph def={def} color={it.spoiled ? '#ff8288' : meta.border} size={20} />
+                  {/* Center Sculpted Obsidian & Brass Pedestal + Belt */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                    <div
+                      style={{
+                        position: 'relative',
+                        borderRadius: 12,
+                        padding: '8px 4px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        border: '1px solid rgba(212, 162, 78, 0.36)',
+                        background:
+                          'radial-gradient(ellipse at 50% 34%, rgba(232, 174, 80, 0.24) 0%, rgba(74, 48, 22, 0.14) 48%, rgba(8, 7, 12, 0.94) 84%)',
+                        boxShadow:
+                          'inset 0 1px 0 rgba(255, 232, 176, 0.2), inset 0 -16px 28px rgba(0, 0, 0, 0.7), 0 8px 20px rgba(0, 0, 0, 0.6)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {/* Subtle etched rune circle */}
+                      <svg
+                        viewBox="0 0 150 150"
+                        aria-hidden="true"
+                        style={{
+                          position: 'absolute',
+                          width: 140,
+                          height: 140,
+                          top: 10,
+                          left: '50%',
+                          transform: 'translateX(-50%)',
+                          opacity: 0.28,
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        <circle cx="75" cy="75" r="64" fill="none" stroke="#e5ba68" strokeWidth="0.9" strokeDasharray="3 5" />
+                        <circle cx="75" cy="75" r="49" fill="none" stroke="#c89238" strokeWidth="0.7" />
+                        <path d="M75 6 L75 18 M75 132 L75 144 M6 75 L18 75 M132 75 L144 75" stroke="#f0c86e" strokeWidth="0.8" />
+                      </svg>
 
-                        <span
+                      <HeroSpritePreview
+                        appearance={p.appearance}
+                        width={142}
+                        height={162}
+                        embedded
+                        gear={{
+                          activeWeaponId: getActiveWeapon(p)?.itemId ?? null,
+                          secondaryWeaponId:
+                            (p.activeWeaponSet === 'main' ? p.equipment.beltQuick?.itemId : p.equipment.mainHand?.itemId) ?? null,
+                          offHandId: p.equipment.offHand?.itemId ?? null,
+                        }}
+                      />
+
+                      {/* Engraved Brass Nameplate */}
+                      <div
+                        style={{
+                          marginTop: 2,
+                          textAlign: 'center',
+                          maxWidth: '94%',
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          border: '1px solid rgba(212, 162, 78, 0.34)',
+                          background: 'rgba(10, 8, 14, 0.85)',
+                        }}
+                      >
+                        <div
                           className="font-ui"
                           style={{
-                            fontSize: 10.5,
-                            fontWeight: 600,
-                            lineHeight: 1.15,
-                            color: it.spoiled ? '#ff948b' : '#efe4cc',
-                            maxWidth: '100%',
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            color: '#fff2d2',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {getShortSlotName(def.name)}
-                        </span>
+                          {p.name}
+                        </div>
+                        <div className="font-ui" style={{ fontSize: 10, color: '#bfb094', lineHeight: 1.1 }}>
+                          {getOutfitLabel(p.appearance.outfit)}
+                        </div>
+                      </div>
 
-                        {/* Stack count pill (bottom-right) */}
-                        {it.count > 1 && (
+                      <div
+                        className="font-ui"
+                        style={{
+                          marginTop: 5,
+                          fontSize: 9.5,
+                          fontWeight: 700,
+                          letterSpacing: '0.06em',
+                          color: p.activeWeaponSet === 'main' ? '#f7d469' : '#84f0e6',
+                        }}
+                      >
+                        {p.activeWeaponSet === 'main' ? 'АКТИВНО: ОСНОВНОЕ' : 'АКТИВНО: ЗАПАСНОЕ [Q]'}
+                      </div>
+                    </div>
+
+                    <PaperDollTile
+                      slot="belt"
+                      item={p.equipment.belt}
+                      onUnequip={handleUnequip}
+                      layout="horizontal"
+                    />
+                  </div>
+
+                  {/* Right Wing (4 equipment tiles) */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                    {RIGHT_PAPER_DOLL_SLOTS.map((slot) => (
+                      <PaperDollTile
+                        key={slot}
+                        slot={slot}
+                        item={p.equipment[slot]}
+                        onUnequip={handleUnequip}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Hero Stat Crest Grid (4×2) */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                  gap: 6,
+                }}
+              >
+                {statCrests.map((st) => (
+                  <div
+                    key={st.label}
+                    style={{
+                      padding: '6px 7px',
+                      borderRadius: 8,
+                      textAlign: 'center',
+                      background: 'linear-gradient(180deg, rgba(24, 20, 32, 0.9) 0%, rgba(12, 10, 17, 0.95) 100%)',
+                      border: `1px solid ${st.accent}3d`,
+                      boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.06)',
+                    }}
+                  >
+                    <div
+                      className="font-ui"
+                      style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.06em', color: '#a89a84' }}
+                    >
+                      {st.label}
+                    </div>
+                    <div
+                      className="font-ui"
+                      style={{ fontSize: 13.5, fontWeight: 800, color: st.accent, lineHeight: 1.25 }}
+                    >
+                      {st.value}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Sleek Attack Breakdown Strip */}
+              <details
+                style={{
+                  borderRadius: 9,
+                  border: `1px solid ${d.iyrakActive ? 'rgba(245, 204, 83, 0.45)' : 'rgba(82, 188, 196, 0.32)'}`,
+                  background: 'linear-gradient(180deg, rgba(16, 22, 32, 0.88) 0%, rgba(10, 12, 19, 0.95) 100%)',
+                  padding: '8px 12px',
+                }}
+              >
+                <summary
+                  className="font-ui"
+                  style={{
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                    color: d.iyrakActive ? '#f7d469' : '#84f0e6',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    listStyle: 'none',
+                  }}
+                >
+                  <span>
+                    РАСЧЁТ АТАКИ: <strong style={{ color: '#fff3d4' }}>{d.attackPower}</strong>
+                    {d.iyrakActive && <span style={{ color: '#f7d469', marginLeft: 7 }}>★ Айрак</span>}
+                  </span>
+                  <span style={{ fontSize: 11, color: '#9e9382', fontWeight: 600 }}>подробнее ▾</span>
+                </summary>
+                <div style={{ marginTop: 8, paddingTop: 7, borderTop: '1px solid rgba(255,255,255,0.08)', display: 'grid', gap: 3 }}>
+                  {d.attackBreakdown.map((part, i) => (
+                    <div
+                      key={i}
+                      className="font-ui"
+                      style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#d0c0a6' }}
+                    >
+                      <span>{part.source}</span>
+                      <span style={{ color: '#f7d469', fontWeight: 700 }}>+{part.bonus}</span>
+                    </div>
+                  ))}
+                  {!d.iyrakActive && (
+                    <div className="font-ui" style={{ fontSize: 11, color: '#948876', marginTop: 3 }}>
+                      Без Техники Айрак учитывается только активное оружие.
+                    </div>
+                  )}
+                </div>
+              </details>
+            </div>
+
+            {/* RIGHT COLUMN (54%): 5×4 Backpack Grid + Rich Inspector Card + 6-Zone Anatomy */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+              {/* Legend Row */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.1em', color: '#84f0e6' }}>
+                  ХРАНИЛИЩЕ РЮКЗАКА <span style={{ color: '#9e917d', fontWeight: 500, letterSpacing: '0.02em' }}>• стак до 20</span>
+                </span>
+                <div className="font-ui" style={{ display: 'flex', gap: 9, fontSize: 10.5, color: '#b8ab95', flexWrap: 'wrap' }}>
+                  {[
+                    { c: '#c49648', l: 'Снаряж.' },
+                    { c: '#4ab87e', l: 'Мед.' },
+                    { c: '#4dc2cc', l: 'Расходн.' },
+                    { c: '#db6348', l: 'Брос.' },
+                    { c: '#9c8c78', l: 'Трофеи' },
+                  ].map((it) => (
+                    <span key={it.l} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <i style={{ width: 7, height: 7, borderRadius: '50%', background: it.c, boxShadow: `0 0 6px ${it.c}` }} />
+                      {it.l}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* 5×4 Backpack Grid (20 slots) */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+                  gap: 7,
+                  padding: 9,
+                  borderRadius: 11,
+                  background: 'rgba(10, 8, 15, 0.72)',
+                  border: '1px solid rgba(164, 134, 82, 0.22)',
+                  boxShadow: 'inset 0 2px 10px rgba(0, 0, 0, 0.6)',
+                }}
+              >
+                {p.inventory.map((it, idx) => (
+                  <BackpackSlotButton
+                    key={`${idx}-${it?.uid ?? 'empty'}`}
+                    idx={idx}
+                    item={it}
+                    isSelected={selectedSlot === idx && Boolean(it)}
+                    onSelect={(slot) => setSelectedSlot(p.inventory[slot] ? slot : null)}
+                  />
+                ))}
+              </div>
+
+              {/* Rich Item Inspector Card */}
+              <div
+                data-testid="inv-inspector"
+                style={{
+                  minHeight: 152,
+                  padding: '13px 15px',
+                  borderRadius: 11,
+                  background: selMeta
+                    ? `radial-gradient(ellipse at 12% 18%, ${selMeta.glow.replace(/0\.\d+/, '0.2')} 0%, rgba(15, 13, 21, 0.98) 65%)`
+                    : 'linear-gradient(180deg, rgba(20, 17, 27, 0.92) 0%, rgba(12, 10, 17, 0.96) 100%)',
+                  border: `1px solid ${selMeta ? selMeta.border : 'rgba(130, 118, 108, 0.28)'}`,
+                  boxShadow: selMeta
+                    ? `0 0 20px ${selMeta.glow.replace(/0\.\d+/, '0.18')}, inset 0 1px 0 rgba(255, 240, 200, 0.14)`
+                    : 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                {selItem && selDef && selMeta && selectedSlot !== null ? (
+                  <>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                          <div
+                            style={{
+                              width: 52,
+                              height: 52,
+                              borderRadius: 10,
+                              background: `radial-gradient(circle at 50% 35%, ${selMeta.glow} 0%, rgba(12, 10, 18, 0.96) 90%)`,
+                              border: `1.5px solid ${selMeta.border}`,
+                              boxShadow: `0 4px 14px rgba(0, 0, 0, 0.55), 0 0 12px ${selMeta.glow.replace(/0\.\d+/, '0.22')}`,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <ItemIcon def={selDef} color={selItem.spoiled ? '#ff8288' : selMeta.border} size={38} />
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div
+                              className="font-ui"
+                              style={{
+                                fontSize: 17.5,
+                                fontWeight: 700,
+                                color: selItem.spoiled ? '#ff948b' : '#fff3d4',
+                                lineHeight: 1.18,
+                              }}
+                            >
+                              {selDef.name}
+                              {selItem.count > 1 && (
+                                <span style={{ fontSize: 13.5, color: '#f7d469', marginLeft: 7 }}>×{selItem.count}</span>
+                              )}
+                            </div>
+                            <div
+                              className="font-ui"
+                              style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  padding: '1px 8px',
+                                  borderRadius: 999,
+                                  color: selMeta.isRelic ? '#fff2b8' : '#efe4cc',
+                                  border: `1px solid ${selMeta.border}`,
+                                  background: selMeta.tint,
+                                }}
+                              >
+                                {selMeta.label}
+                              </span>
+                              {selItem.quality !== undefined && (
+                                <span
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    padding: '1px 8px',
+                                    borderRadius: 999,
+                                    color: selItem.quality >= 80 ? '#f7d469' : '#d8c9b0',
+                                    background: 'rgba(12, 10, 18, 0.72)',
+                                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                                  }}
+                                >
+                                  Качество: {selItem.quality}%
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        {selDef.sellPrice > 0 && (
                           <span
                             className="font-ui"
                             style={{
-                              position: 'absolute',
-                              bottom: 2,
-                              right: 2,
-                              fontSize: 10,
-                              fontWeight: 800,
-                              lineHeight: '12px',
-                              padding: '0px 4px',
-                              borderRadius: 3,
-                              background: 'rgba(10, 9, 14, 0.92)',
-                              color: '#fff4d0',
-                              border: `1px solid ${meta.border}`,
+                              fontSize: 12.5,
+                              color: '#f5cc66',
+                              fontWeight: 700,
+                              flexShrink: 0,
+                              padding: '3px 9px',
+                              borderRadius: 999,
+                              background: 'rgba(132, 94, 34, 0.24)',
+                              border: '1px solid rgba(212, 162, 78, 0.45)',
                             }}
                           >
-                            ×{it.count}
+                            ~{selDef.sellPrice} G
                           </span>
                         )}
-                      </>
-                    ) : (
-                      <span style={{ color: '#383340', fontSize: 13 }}>·</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                      </div>
 
-            {/* Selected Item Inspector Card */}
-            <div
-              data-testid="inv-inspector"
-              style={{
-                minHeight: 134,
-                padding: '11px 13px',
-                background: 'linear-gradient(180deg, rgba(22, 20, 29, 0.96) 0%, rgba(14, 12, 19, 0.98) 100%)',
-                border: `1px solid ${selMeta ? selMeta.border : '#3a3440'}`,
-                borderRadius: 3,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 8,
-              }}
-            >
-              {selItem && selDef && selMeta && selectedSlot !== null ? (
-                <>
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                      <p className="font-ui" style={{ fontSize: 13, lineHeight: 1.48, color: '#d4c5ac', margin: '9px 0 0' }}>
+                        {selDef.description}
+                      </p>
+
+                      {selItem.spoiled && (
                         <div
+                          className="font-ui"
                           style={{
-                            width: 34,
-                            height: 34,
-                            borderRadius: 3,
-                            background: selMeta.tint,
-                            border: `1px solid ${selMeta.border}`,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexShrink: 0,
+                            fontSize: 12,
+                            fontWeight: 700,
+                            color: '#ff8a92',
+                            marginTop: 7,
+                            padding: '4px 10px',
+                            borderRadius: 6,
+                            background: 'rgba(196, 36, 48, 0.18)',
+                            border: '1px solid rgba(235, 59, 73, 0.4)',
                           }}
                         >
-                          <ItemGlyph def={selDef} color={selItem.spoiled ? '#ff8288' : selMeta.border} size={20} />
+                          Испорчено — употребление опасно для здоровья!
                         </div>
-                        <div style={{ minWidth: 0 }}>
-                          <div className="font-display" style={{ fontSize: 17, color: selItem.spoiled ? '#ff948b' : '#fff4d0', lineHeight: 1.15 }}>
-                            {selDef.name}
-                            {selItem.count > 1 && <span className="font-ui" style={{ fontSize: 13, color: '#f7d469', marginLeft: 6 }}>×{selItem.count}</span>}
-                          </div>
-                          <div className="font-ui" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
-                            <span
-                              style={{
-                                fontSize: 11,
-                                fontWeight: 700,
-                                padding: '1px 6px',
-                                borderRadius: 2,
-                                color: '#efe4cc',
-                                border: `1px solid ${selMeta.border}`,
-                                background: selMeta.tint,
-                              }}
-                            >
-                              {selMeta.label}
-                            </span>
-                            {selItem.quality !== undefined && (
-                              <span style={{ fontSize: 11.5, color: selItem.quality >= 80 ? '#f7d469' : '#d6c8ad', fontWeight: 600 }}>
-                                Качество: {selItem.quality}%
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      {selDef.sellPrice > 0 && (
-                        <span className="font-ui" style={{ fontSize: 12, color: '#d4932a', fontWeight: 600, flexShrink: 0 }}>
-                          ~{selDef.sellPrice} G
-                        </span>
                       )}
+
+                      {selDef.slot && renderEquipDelta(p, selDef.id, true)}
                     </div>
 
-                    <p className="font-ui" style={{ fontSize: 12.5, lineHeight: 1.45, color: '#cbbba0', margin: '7px 0 0' }}>
-                      {selDef.description}
-                    </p>
-
-                    {selItem.spoiled && (
-                      <div className="font-ui" style={{ fontSize: 12, fontWeight: 700, color: '#ff7d87', marginTop: 5 }}>
-                        ⚠ Испорчено — употребление опасно для здоровья!
-                      </div>
-                    )}
-
-                    {selDef.slot && renderEquipDelta(p, selDef.id, true)}
-                  </div>
-
-                  {/* Action Buttons */}
-                  <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', borderTop: '1px solid rgba(255,255,255,0.07)', paddingTop: 8 }}>
-                    {selDef.slot && (
-                      <button
-                        type="button"
-                        className="btn-stone font-ui"
-                        data-testid="inv-btn-equip"
-                        onClick={() => sendCommand({ type: 'EQUIP_ITEM', slotIndex: selectedSlot })}
-                        style={{ padding: '6px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', borderColor: '#d4932a', color: '#fff4d0' }}
-                      >
-                        Надеть
-                      </button>
-                    )}
-                    {(selDef.category === 'consumable' || selDef.category === 'food' || selDef.category === 'medical') && (
-                      <button
-                        type="button"
-                        className="btn-stone font-ui"
-                        data-testid="inv-btn-use"
-                        onClick={() => sendCommand({ type: 'USE_ITEM', slotIndex: selectedSlot })}
-                        style={{ padding: '6px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', borderColor: '#3c9aa0', color: '#d8fffb' }}
-                      >
-                        Использовать
-                      </button>
-                    )}
-                    {selDef.category === 'throwable' && (
-                      <button
-                        type="button"
-                        className="btn-stone font-ui"
-                        data-testid="inv-btn-throw"
-                        onClick={() => {
-                          setModal('none');
-                          setTargetingMode({ kind: 'throw', slotIndex: selectedSlot });
-                        }}
-                        style={{ padding: '6px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', borderColor: '#c45138', color: '#ffd9cc' }}
-                      >
-                        Бросить
-                      </button>
-                    )}
-                    {(() => {
-                      const requiresConfirm = needsDestroyConfirm(selDef);
-                      const isConfirming = requiresConfirm && confirmDestroySlot === selectedSlot;
-                      return (
+                    {/* Action Buttons */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                        paddingTop: 10,
+                      }}
+                    >
+                      {selDef.slot && (
                         <button
                           type="button"
                           className="btn-stone font-ui"
-                          data-testid="inv-btn-destroy"
+                          data-testid="inv-btn-equip"
                           onClick={() => {
-                            if (requiresConfirm && confirmDestroySlot !== selectedSlot) {
-                              setConfirmDestroySlot(selectedSlot);
-                              return;
-                            }
-                            sendCommand({ type: 'DESTROY_ITEM', slotIndex: selectedSlot });
-                            setConfirmDestroySlot(null);
+                            sendCommand({ type: 'EQUIP_ITEM', slotIndex: selectedSlot });
                             setSelectedSlot(null);
                           }}
-                          title={
-                            isConfirming
-                              ? 'Нажмите ещё раз, чтобы безвозвратно уничтожить предмет'
-                              : 'Безвозвратно уничтожить предмет (весь стак)'
-                          }
                           style={{
-                            marginLeft: 'auto',
-                            padding: '6px 12px',
-                            fontSize: 12.5,
+                            padding: '7px 16px',
+                            borderRadius: 7,
+                            fontSize: 13,
                             fontWeight: 700,
                             cursor: 'pointer',
-                            background: isConfirming ? 'rgba(186, 30, 44, 0.85)' : 'rgba(130, 24, 34, 0.45)',
-                            borderColor: isConfirming ? '#ff6b74' : '#eb3b49',
-                            color: isConfirming ? '#fff4f0' : '#ff9ca3',
-                            boxShadow: isConfirming ? '0 0 12px rgba(235, 59, 73, 0.55)' : undefined,
+                            background: 'linear-gradient(180deg, rgba(118, 86, 36, 0.65) 0%, rgba(48, 34, 18, 0.94) 100%)',
+                            borderColor: '#e5b85c',
+                            color: '#fff4d6',
                           }}
                         >
-                          {isConfirming ? 'Точно уничтожить?' : 'Уничтожить'}
+                          Надеть
                         </button>
-                      );
-                    })()}
-                  </div>
-                </>
-              ) : (
-                <div className="font-ui" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, fontSize: 12.5, color: '#8f8578', textAlign: 'center', padding: '12px 0' }}>
-                  Выберите занятый слот в рюкзаке, чтобы осмотреть предмет, использовать его или уничтожить.
-                </div>
-              )}
-            </div>
-
-            {/* Compact 6-Zone Detailed Anatomy */}
-            <div style={{ padding: '8px 10px', background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
-              <div className="font-ui" style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', color: '#d6c8ad', marginBottom: 5 }}>
-                СОСТОЯНИЕ ЧАСТЕЙ ТЕЛА
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5, fontSize: 11.5 }}>
-                {BODY_ZONES.map((z) => {
-                  const zs = p.anatomy[z];
-                  const sev = getZoneSeverity(zs.integrity);
-                  const col = sev === 'severe' ? '#ff6b74' : sev === 'moderate' ? '#e07b47' : sev === 'mild' ? '#e5a93c' : '#76b868';
-                  return (
-                    <div key={z} style={{ padding: '3px 7px', border: `1px solid ${col}`, borderRadius: 2, color: col, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {BODY_ZONE_LABELS[z]}: {zs.integrity}%{zs.bleeding > 0 ? ' 🩸' : ''}
+                      )}
+                      {(selDef.category === 'consumable' || selDef.category === 'food' || selDef.category === 'medical') && (
+                        <button
+                          type="button"
+                          className="btn-stone font-ui"
+                          data-testid="inv-btn-use"
+                          onClick={() => sendCommand({ type: 'USE_ITEM', slotIndex: selectedSlot })}
+                          style={{
+                            padding: '7px 16px',
+                            borderRadius: 7,
+                            fontSize: 13,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: 'linear-gradient(180deg, rgba(32, 112, 118, 0.65) 0%, rgba(18, 48, 54, 0.94) 100%)',
+                            borderColor: '#58d2d8',
+                            color: '#e0fffc',
+                          }}
+                        >
+                          Использовать
+                        </button>
+                      )}
+                      {selDef.category === 'throwable' && (
+                        <button
+                          type="button"
+                          className="btn-stone font-ui"
+                          data-testid="inv-btn-throw"
+                          onClick={() => {
+                            setModal('none');
+                            setTargetingMode({ kind: 'throw', slotIndex: selectedSlot });
+                          }}
+                          style={{
+                            padding: '7px 16px',
+                            borderRadius: 7,
+                            fontSize: 13,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: 'linear-gradient(180deg, rgba(132, 48, 32, 0.65) 0%, rgba(56, 22, 16, 0.94) 100%)',
+                            borderColor: '#e06c4c',
+                            color: '#ffe0d4',
+                          }}
+                        >
+                          Бросить
+                        </button>
+                      )}
+                      {(() => {
+                        const requiresConfirm = needsDestroyConfirm(selDef);
+                        const isConfirming = requiresConfirm && confirmDestroySlot === selectedSlot;
+                        return (
+                          <button
+                            type="button"
+                            className="btn-stone font-ui"
+                            data-testid="inv-btn-destroy"
+                            onClick={() => {
+                              if (requiresConfirm && confirmDestroySlot !== selectedSlot) {
+                                setConfirmDestroySlot(selectedSlot);
+                                return;
+                              }
+                              sendCommand({ type: 'DESTROY_ITEM', slotIndex: selectedSlot });
+                              setConfirmDestroySlot(null);
+                              setSelectedSlot(null);
+                            }}
+                            title={
+                              isConfirming
+                                ? 'Нажмите ещё раз, чтобы безвозвратно уничтожить предмет'
+                                : 'Безвозвратно уничтожить предмет (весь стак)'
+                            }
+                            style={{
+                              marginLeft: 'auto',
+                              padding: '7px 13px',
+                              borderRadius: 7,
+                              fontSize: 12.5,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              background: isConfirming
+                                ? 'linear-gradient(180deg, rgba(206, 36, 52, 0.92) 0%, rgba(122, 18, 28, 0.96) 100%)'
+                                : 'rgba(130, 24, 34, 0.42)',
+                              borderColor: isConfirming ? '#ff7d86' : '#d63b48',
+                              color: isConfirming ? '#fff5f2' : '#ffa4ab',
+                              boxShadow: isConfirming ? '0 0 14px rgba(235, 59, 73, 0.55)' : undefined,
+                            }}
+                          >
+                            {isConfirming ? 'Точно уничтожить?' : 'Уничтожить'}
+                          </button>
+                        );
+                      })()}
                     </div>
-                  );
-                })}
+                  </>
+                ) : (
+                  <div
+                    className="font-ui"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flex: 1,
+                      fontSize: 13,
+                      color: '#918678',
+                      textAlign: 'center',
+                      padding: '20px 12px',
+                    }}
+                  >
+                    Выберите ячейку рюкзака, чтобы осмотреть предмет, сравнить характеристики, использовать его или уничтожить.
+                  </div>
+                )}
+              </div>
+
+              {/* Refined 6-Zone Anatomy Bar */}
+              <div
+                style={{
+                  padding: '10px 12px 11px',
+                  borderRadius: 10,
+                  background: 'rgba(13, 11, 19, 0.85)',
+                  border: '1px solid rgba(154, 134, 110, 0.24)',
+                }}
+              >
+                <div
+                  className="font-ui"
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    letterSpacing: '0.1em',
+                    color: '#d4c2a2',
+                    marginBottom: 7,
+                  }}
+                >
+                  СОСТОЯНИЕ ЧАСТЕЙ ТЕЛА
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+                  {BODY_ZONES.map((z) => {
+                    const zs = p.anatomy[z];
+                    const sev = getZoneSeverity(zs.integrity);
+                    const pct = Math.max(0, Math.min(100, Math.round(zs.integrity)));
+                    const accent =
+                      sev === 'severe'
+                        ? '#ff6b74'
+                        : sev === 'moderate'
+                          ? '#e88248'
+                          : sev === 'mild'
+                            ? '#e6b242'
+                            : '#5ec97e';
+                    const fillGrad =
+                      sev === 'severe'
+                        ? 'linear-gradient(90deg, #991a26 0%, #ff5c66 100%)'
+                        : sev === 'moderate'
+                          ? 'linear-gradient(90deg, #a8421d 0%, #f09446 100%)'
+                          : sev === 'mild'
+                            ? 'linear-gradient(90deg, #9e721a 0%, #f5cb52 100%)'
+                            : 'linear-gradient(90deg, #2b7c54 0%, #6ee08e 100%)';
+                    return (
+                      <div
+                        key={z}
+                        style={{
+                          padding: '5px 8px 6px',
+                          borderRadius: 7,
+                          background: 'rgba(18, 16, 26, 0.92)',
+                          border: `1px solid ${zs.bleeding > 0 ? 'rgba(235, 59, 73, 0.72)' : `${accent}44`}`,
+                          boxShadow: zs.bleeding > 0 ? '0 0 10px rgba(235, 59, 73, 0.25)' : 'none',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginBottom: 4 }}>
+                          <span
+                            className="font-ui"
+                            style={{ fontSize: 11, fontWeight: 600, color: '#e6d8c0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                          >
+                            {BODY_ZONE_LABELS[z]}
+                          </span>
+                          <span className="font-ui" style={{ fontSize: 11, fontWeight: 800, color: accent }}>
+                            {pct}%
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            height: 5,
+                            borderRadius: 999,
+                            background: 'rgba(0, 0, 0, 0.65)',
+                            overflow: 'hidden',
+                            border: '1px solid rgba(255, 255, 255, 0.06)',
+                          }}
+                        >
+                          <div style={{ width: `${pct}%`, height: '100%', background: fillGrad, borderRadius: 999 }} />
+                        </div>
+                        {zs.bleeding > 0 && (
+                          <div
+                            className="font-ui"
+                            style={{
+                              marginTop: 4,
+                              fontSize: 9.5,
+                              fontWeight: 700,
+                              color: '#ff969e',
+                              letterSpacing: '0.03em',
+                              textShadow: '0 0 6px rgba(235, 59, 73, 0.7)',
+                            }}
+                          >
+                            Кровоточит
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
@@ -735,307 +1757,481 @@ export function SkillsModal({ game }: { game: GameState }) {
     rawSlots[2] ?? null,
   ];
 
+  const activeUnlocked = unlocked.filter(([id]) => {
+    const def = SKILLS[id];
+    return def && (def.skillMode === 'active' || def.skillMode === 'hybrid');
+  });
+  const passiveUnlocked = unlocked.filter(([id]) => {
+    const def = SKILLS[id];
+    return def && def.skillMode === 'passive';
+  });
+
   const getModeMeta = (mode: 'passive' | 'active' | 'hybrid') => {
     if (mode === 'active') {
-      return {
-        label: 'Активный',
-        color: '#7cf0e4',
-        border: '#3c9aa0',
-        bg: 'rgba(27, 110, 120, 0.28)',
-      };
+      return { label: 'Активный', color: '#84f4ea', border: '#48b8c0', bg: 'rgba(27, 110, 120, 0.32)' };
     }
     if (mode === 'hybrid') {
-      return {
-        label: 'Пассивный + Активный',
-        color: '#f7d469',
-        border: '#d4932a',
-        bg: 'rgba(212, 147, 42, 0.16)',
-      };
+      return { label: 'Пассивный + Активный', color: '#f7d469', border: '#d8a23c', bg: 'rgba(212, 147, 42, 0.2)' };
     }
-    return {
-      label: 'Пассивный',
-      color: '#93c9a7',
-      border: '#4f7a62',
-      bg: 'rgba(62, 102, 79, 0.22)',
-    };
+    return { label: 'Пассивный', color: '#9de0b4', border: '#54916f', bg: 'rgba(62, 118, 86, 0.24)' };
   };
 
-  return (
-    <ModalBackdrop onClose={() => setModal('none')}>
-      <div className="panel-system scroll-dark" style={{ padding: 16, overflowY: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <span className="font-display" style={{ fontSize: 22, color: '#84f0e6' }}>
-            Навыки и зачатки ({unlocked.length} открыто)
-          </span>
-          <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-            <span className="kbd-key">[Esc]</span>Закрыть
-          </button>
+  const renderSkillCard = ([id, prog]: (typeof unlocked)[number]) => {
+    const def = SKILLS[id];
+    if (!def) return null;
+    const modeMeta = getModeMeta(def.skillMode);
+    const isWeaponBound = id === 'random_spirit_attack' || id === 'crimson_cleave' || id === 'heavy_sweep';
+    const isSlottable = !isWeaponBound && (def.skillMode === 'active' || def.skillMode === 'hybrid');
+    const sourceCount =
+      prog.status === 'unlocked'
+        ? Object.keys(prog.masterySources ?? {}).filter((k) => !k.startsWith('__')).length
+        : 0;
+    const masteryPct = prog.status === 'absorbed' ? 100 : Math.max(0, Math.min(100, Math.round(prog.mastery)));
+    const borderCol =
+      def.category === 'supreme'
+        ? 'rgba(245, 204, 83, 0.68)'
+        : isSlottable
+          ? 'rgba(72, 182, 190, 0.48)'
+          : 'rgba(130, 142, 152, 0.32)';
+
+    return (
+      <div
+        key={id}
+        style={{
+          padding: 13,
+          borderRadius: 10,
+          background:
+            def.category === 'supreme'
+              ? 'radial-gradient(ellipse at 0% 0%, rgba(245, 196, 78, 0.14) 0%, rgba(16, 15, 24, 0.96) 72%)'
+              : 'linear-gradient(180deg, rgba(20, 24, 34, 0.94) 0%, rgba(12, 13, 21, 0.97) 100%)',
+          border: `1px solid ${borderCol}`,
+          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 20px rgba(0, 0, 0, 0.4)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 11 }}>
+          <SkillIcon skillId={id} size={42} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+              <span
+                className="font-ui"
+                style={{
+                  fontSize: 15.5,
+                  fontWeight: 700,
+                  color: def.category === 'supreme' ? '#ffe086' : '#fff4d4',
+                }}
+              >
+                {def.name}
+              </span>
+              <span
+                className="font-ui"
+                style={{
+                  fontSize: 12,
+                  fontWeight: 800,
+                  color: prog.status === 'absorbed' ? '#f0b848' : '#84f0e6',
+                  flexShrink: 0,
+                }}
+              >
+                {prog.status === 'absorbed' ? 'Интегрирован' : `${masteryPct}%`}
+              </span>
+            </div>
+
+            {/* Smooth Mastery Shimmer Bar */}
+            <div
+              style={{
+                marginTop: 5,
+                height: 5,
+                borderRadius: 999,
+                background: 'rgba(0, 0, 0, 0.62)',
+                overflow: 'hidden',
+                border: '1px solid rgba(255, 255, 255, 0.06)',
+              }}
+            >
+              <div
+                style={{
+                  width: `${masteryPct}%`,
+                  height: '100%',
+                  borderRadius: 999,
+                  background:
+                    def.category === 'supreme' || prog.status === 'absorbed'
+                      ? 'linear-gradient(90deg, #b87c18 0%, #ffe078 100%)'
+                      : 'linear-gradient(90deg, #257d8a 0%, #86f7ee 100%)',
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, flexWrap: 'wrap' }}>
+              <span
+                className="font-ui"
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  color: modeMeta.color,
+                  border: `1px solid ${modeMeta.border}`,
+                  background: modeMeta.bg,
+                }}
+              >
+                {modeMeta.label}
+              </span>
+              {prog.status === 'unlocked' && (
+                <span
+                  className="font-ui"
+                  title="Разные враги и ловушки ускоряют рост мастерства — один и тот же противник быстро перестаёт давать опыт."
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    color: '#d8c8ad',
+                    border: '1px solid rgba(180, 166, 146, 0.34)',
+                    background: 'rgba(16, 14, 22, 0.85)',
+                    cursor: 'help',
+                  }}
+                >
+                  Источников освоено: {sourceCount}
+                </span>
+              )}
+              {isSlottable && def.manaCost > 0 && (
+                <span className="font-ui" style={{ fontSize: 11.5, color: '#8cf2e8', fontWeight: 700 }}>
+                  {def.manaCost} MP
+                </span>
+              )}
+              {isSlottable && def.cooldownTurns > 0 && (
+                <span className="font-ui" style={{ fontSize: 11.5, color: '#c4b59d' }}>
+                  КД {def.cooldownTurns} х.
+                </span>
+              )}
+            </div>
+          </div>
         </div>
 
-        {/* Equipped Active Bar Strip */}
-        <div
-          style={{
-            marginBottom: 14,
-            padding: '10px 12px',
-            background: 'linear-gradient(180deg, rgba(16, 22, 32, 0.92) 0%, rgba(12, 11, 18, 0.95) 100%)',
-            border: '1px solid rgba(212, 147, 42, 0.45)',
-            borderRadius: 3,
-          }}
-        >
+        <p className="font-ui" style={{ fontSize: 13, lineHeight: 1.48, color: '#d4c6ae', margin: 0 }}>
+          {def.description}
+        </p>
+
+        {def.activeDescription && (
           <div
             className="font-ui"
             style={{
               fontSize: 12,
-              fontWeight: 700,
-              letterSpacing: '0.07em',
-              color: '#f7d469',
-              marginBottom: 8,
+              lineHeight: 1.42,
+              color: '#98f6ee',
+              padding: '6px 10px',
+              background: 'rgba(27, 110, 120, 0.18)',
+              borderLeft: '2.5px solid #56d4de',
+              borderRadius: '0 6px 6px 0',
             }}
           >
-            АКТИВНАЯ ПАНЕЛЬ (макс. 3 слота)
+            {def.activeDescription}
           </div>
-          <div className="modal-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-            {([0, 1, 2] as const).map((slotIndex) => {
-              const slotSkillId = equippedSlots[slotIndex];
-              const slotDef = slotSkillId ? SKILLS[slotSkillId] : null;
+        )}
+
+        {isSlottable && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 'auto', paddingTop: 3 }}>
+            <span className="font-ui" style={{ fontSize: 11.5, color: '#bfa98c', marginRight: 2 }}>
+              Слот:
+            </span>
+            {([0, 1, 2] as const).map((sIdx) => {
+              const isEquippedHere = equippedSlots[sIdx] === id;
               return (
-                <div
-                  key={slotIndex}
+                <button
+                  key={sIdx}
+                  type="button"
+                  className="btn-stone font-ui"
+                  onClick={() =>
+                    sendCommand({
+                      type: 'SET_ACTIVE_SKILL_SLOT',
+                      slotIndex: sIdx,
+                      skillId: isEquippedHere ? null : id,
+                    })
+                  }
+                  title={isEquippedHere ? `Снять со слота [${sIdx + 1}]` : `Поместить в слот [${sIdx + 1}]`}
                   style={{
-                    minHeight: 54,
-                    padding: '7px 9px',
-                    borderRadius: 3,
-                    background: slotDef ? '#14121a' : 'rgba(14, 13, 20, 0.55)',
-                    border: slotDef ? '1px solid #b88d42' : '1px dashed #3d4854',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 9,
+                    padding: '3px 11px',
+                    borderRadius: 6,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    color: isEquippedHere ? '#fff4d0' : '#cbbba0',
+                    borderColor: isEquippedHere ? '#f5cc53' : 'rgba(130, 120, 118, 0.42)',
+                    background: isEquippedHere
+                      ? 'linear-gradient(180deg, rgba(212, 147, 42, 0.48) 0%, rgba(27, 110, 120, 0.5) 100%)'
+                      : 'rgba(22, 20, 30, 0.9)',
+                    boxShadow: isEquippedHere ? '0 0 10px rgba(245, 204, 83, 0.36)' : undefined,
                   }}
                 >
-                  <span
-                    className="font-ui"
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: 800,
-                      color: slotDef ? '#f7d469' : '#7a8594',
-                      flexShrink: 0,
-                    }}
-                  >
-                    [{slotIndex + 1}]
-                  </span>
-                  {slotDef && slotSkillId ? (
-                    <>
-                      <SkillIcon skillId={slotSkillId} size={32} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div
-                          className="font-display"
-                          style={{
-                            fontSize: 13.5,
-                            color: '#fff4d0',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {slotDef.name}
-                        </div>
-                        {slotDef.manaCost > 0 && (
-                          <div className="font-ui" style={{ fontSize: 12, color: '#84f0e6' }}>
-                            {slotDef.manaCost} MP
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className="btn-stone font-ui"
-                        onClick={() => sendCommand({ type: 'SET_ACTIVE_SKILL_SLOT', slotIndex, skillId: null })}
-                        style={{
-                          padding: '3px 7px',
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                          color: '#ff9d96',
-                          borderColor: '#6b363c',
-                        }}
-                      >
-                        Снять
-                      </button>
-                    </>
-                  ) : (
-                    <span className="font-ui" style={{ fontSize: 12, lineHeight: 1.35, color: '#b4bcc8' }}>
-                      Пусто — выберите активный навык ниже
-                    </span>
-                  )}
-                </div>
+                  [{sIdx + 1}]
+                </button>
               );
             })}
           </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <ModalBackdrop onClose={() => setModal('none')} maxWidth={940}>
+      <div
+        className="panel-system"
+        style={{
+          ...VAULT_SYSTEM_STYLE,
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '90vh',
+          overflow: 'hidden',
+        }}
+        data-testid="skills-modal"
+      >
+        {/* Pinned Header */}
+        <div style={SYSTEM_HEADER_BAR_STYLE}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span className="font-ui" style={{ ...MODAL_TITLE_STYLE, color: '#9cf5ec' }}>
+              Навыки и зачатки
+            </span>
+            <span
+              className="font-ui"
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#d8fffb',
+                background: 'rgba(27, 110, 120, 0.32)',
+                border: '1px solid rgba(90, 210, 216, 0.48)',
+                borderRadius: 999,
+                padding: '2px 10px',
+              }}
+            >
+              Открыто: {unlocked.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-stone font-ui"
+            onClick={() => setModal('none')}
+            style={CLOSE_BTN_STYLE}
+          >
+            <span className="kbd-key">[Esc]</span>Закрыть
+          </button>
         </div>
 
-        {unlocked.length === 0 && budding.length === 0 && (
-          <p style={{ color: '#cbbba0', fontSize: 14, lineHeight: 1.55 }}>
-            Пока ни одно умение не пробудилось. Экспериментируйте в бою: наблюдайте за крысами, держите блок, исследуйте стены и глубины Источника жизни.
-          </p>
-        )}
-
-        <div className="modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
-          {unlocked.map(([id, prog]) => {
-            const def = SKILLS[id];
-            if (!def) return null;
-            const modeMeta = getModeMeta(def.skillMode);
-            const isWeaponBound = id === 'random_spirit_attack' || id === 'crimson_cleave';
-            const isSlottable = !isWeaponBound && (def.skillMode === 'active' || def.skillMode === 'hybrid');
-            const sourceCount =
-              prog.status === 'unlocked'
-                ? Object.keys(prog.masterySources ?? {}).filter((k) => !k.startsWith('__')).length
-                : 0;
-            return (
-              <div
-                key={id}
-                style={{
-                  padding: 12,
-                  background: '#14121a',
-                  border: `1px solid ${def.category === 'supreme' ? '#f5cc53' : isSlottable ? '#3c9aa0' : '#524b4c'}`,
-                  borderRadius: 3,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 7,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                  <SkillIcon skillId={id} size={36} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                      <span className="font-display" style={{ fontSize: 16, color: def.category === 'supreme' ? '#f7d469' : '#fff4d0' }}>
-                        {def.name}
-                      </span>
-                      <span className="font-ui" style={{ fontSize: 12, fontWeight: 600, color: prog.status === 'absorbed' ? '#e5a93c' : '#84f0e6', flexShrink: 0 }}>
-                        {prog.status === 'absorbed' ? 'Интегрирован' : `${prog.mastery}%`}
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                      <span
-                        className="font-ui"
-                        style={{
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          padding: '2px 7px',
-                          borderRadius: 2,
-                          color: modeMeta.color,
-                          border: `1px solid ${modeMeta.border}`,
-                          background: modeMeta.bg,
-                        }}
-                      >
-                        {modeMeta.label}
-                      </span>
-                      {prog.status === 'unlocked' && (
-                        <span
-                          className="font-ui"
-                          title="Разные враги и ловушки ускоряют рост мастерства — один и тот же противник быстро перестаёт давать опыт."
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 600,
-                            padding: '2px 7px',
-                            borderRadius: 2,
-                            color: '#d6c8ad',
-                            border: '1px solid #4a4550',
-                            background: 'rgba(20, 18, 26, 0.85)',
-                            cursor: 'help',
-                          }}
-                        >
-                          Источников освоено: {sourceCount}
-                        </span>
-                      )}
-                      {isSlottable && def.manaCost > 0 && (
-                        <span className="font-ui" style={{ fontSize: 12, color: '#8cf2e8', fontWeight: 600 }}>
-                          {def.manaCost} MP
-                        </span>
-                      )}
-                      {isSlottable && def.cooldownTurns > 0 && (
-                        <span className="font-ui" style={{ fontSize: 12, color: '#cbbba0' }}>
-                          КД {def.cooldownTurns} х.
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <p style={{ fontSize: 13, lineHeight: 1.48, color: '#d6c8ad', margin: 0 }}>{def.description}</p>
-
-                {def.activeDescription && (
-                  <div
-                    className="font-ui"
+        {/* Scrollable Body */}
+        <div className="scroll-dark" style={{ flex: 1, overflowY: 'auto', padding: '16px 20px 20px' }}>
+          {/* Active Quick-Slot Altar [1] [2] [3] */}
+          <div
+            style={{
+              marginBottom: 18,
+              padding: '13px 15px',
+              borderRadius: 12,
+              background:
+                'radial-gradient(ellipse at 50% 0%, rgba(226, 174, 72, 0.14) 0%, rgba(12, 16, 26, 0.96) 72%)',
+              border: '1px solid rgba(218, 168, 72, 0.46)',
+              boxShadow: 'inset 0 1px 0 rgba(255, 232, 172, 0.18), 0 10px 24px rgba(0, 0, 0, 0.45)',
+            }}
+          >
+            <div
+              className="font-ui"
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                color: '#f7d469',
+                marginBottom: 10,
+              }}
+            >
+              АКТИВНАЯ ПАНЕЛЬ БЫСТРОГО ДОСТУПА
+            </div>
+            <div className="modal-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+              {([0, 1, 2] as const).map((slotIndex) => {
+                const slotSkillId = equippedSlots[slotIndex];
+                const slotDef = slotSkillId ? SKILLS[slotSkillId] : null;
+                return (
+                  <button
+                    key={slotIndex}
+                    type="button"
+                    disabled={!slotDef}
+                    onClick={() =>
+                      slotDef && sendCommand({ type: 'SET_ACTIVE_SKILL_SLOT', slotIndex, skillId: null })
+                    }
+                    title={slotDef ? `Нажмите, чтобы снять «${slotDef.name}»` : `Слот [${slotIndex + 1}] пуст`}
                     style={{
-                      fontSize: 12,
-                      lineHeight: 1.42,
-                      color: '#8cf2e8',
-                      padding: '5px 8px',
-                      background: 'rgba(27, 110, 120, 0.16)',
-                      borderLeft: '2px solid #48c4d6',
-                      borderRadius: 2,
+                      minHeight: 62,
+                      padding: '8px 11px',
+                      borderRadius: 10,
+                      cursor: slotDef ? 'pointer' : 'default',
+                      textAlign: 'left',
+                      background: slotDef
+                        ? 'linear-gradient(135deg, rgba(64, 48, 22, 0.44) 0%, rgba(16, 20, 30, 0.96) 100%)'
+                        : 'rgba(10, 12, 19, 0.55)',
+                      border: slotDef
+                        ? '1.5px solid rgba(232, 182, 82, 0.72)'
+                        : '1px dashed rgba(98, 122, 140, 0.45)',
+                      boxShadow: slotDef ? '0 0 14px rgba(212, 152, 54, 0.22)' : 'none',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
                     }}
                   >
-                    {def.activeDescription}
-                  </div>
-                )}
-
-                {isSlottable && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
-                    <span className="font-ui" style={{ fontSize: 12, color: '#cbbba0', marginRight: 2 }}>
-                      Слот:
+                    <span
+                      className="font-ui"
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: '50%',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        color: slotDef ? '#fff4cc' : '#8a97a6',
+                        border: `1.5px solid ${slotDef ? '#f5cc53' : 'rgba(110, 126, 140, 0.45)'}`,
+                        background: slotDef ? 'rgba(112, 74, 24, 0.6)' : 'rgba(18, 22, 32, 0.7)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {slotIndex + 1}
                     </span>
-                    {([0, 1, 2] as const).map((sIdx) => {
-                      const isEquippedHere = equippedSlots[sIdx] === id;
-                      return (
-                        <button
-                          key={sIdx}
-                          type="button"
-                          className="btn-stone font-ui"
-                          onClick={() =>
-                            sendCommand({
-                              type: 'SET_ACTIVE_SKILL_SLOT',
-                              slotIndex: sIdx,
-                              skillId: isEquippedHere ? null : id,
-                            })
-                          }
-                          title={isEquippedHere ? `Снять со слота [${sIdx + 1}]` : `Поместить в слот [${sIdx + 1}]`}
-                          style={{
-                            padding: '3px 10px',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            color: isEquippedHere ? '#fff4d0' : '#cbbba0',
-                            borderColor: isEquippedHere ? '#f5cc53' : '#4f4a52',
-                            background: isEquippedHere
-                              ? 'linear-gradient(180deg, rgba(212,147,42,0.42) 0%, rgba(27,110,120,0.45) 100%)'
-                              : '#1a1822',
-                            boxShadow: isEquippedHere ? '0 0 8px rgba(245,204,83,0.35)' : undefined,
-                          }}
-                        >
-                          [{sIdx + 1}]
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                    {slotDef && slotSkillId ? (
+                      <>
+                        <SkillIcon skillId={slotSkillId} size={36} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div
+                            className="font-ui"
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: 700,
+                              color: '#fff4d4',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {slotDef.name}
+                          </div>
+                          <div className="font-ui" style={{ fontSize: 11.5, color: '#84f0e6' }}>
+                            {slotDef.manaCost > 0 ? `${slotDef.manaCost} MP • ` : ''}нажмите, чтобы снять
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <span className="font-ui" style={{ fontSize: 12, lineHeight: 1.3, color: '#9ca8b8' }}>
+                        Пусто — выберите активный навык ниже
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-          {budding.map(([id, prog]) => {
-            const def = SKILLS[id];
-            if (!def) return null;
-            return (
-              <div key={id} style={{ padding: 12, background: 'rgba(13,17,26,0.78)', border: '1px dashed #3c9aa0', borderRadius: 3 }}>
-                <div className="font-display" style={{ fontSize: 16, color: '#84f0e6' }}>
-                  {def.buddingLabel} (???)
-                </div>
-                <p style={{ fontSize: 13, lineHeight: 1.48, color: '#c4bfb4', margin: '6px 0' }}>{def.buddingHint}</p>
-                <div className="font-ui" style={{ fontSize: 12, color: '#a89d8a' }}>Прогресс ощущения: {prog.progress}/{def.unlockGoal}</div>
+          {unlocked.length === 0 && budding.length === 0 && (
+            <div
+              className="font-ui"
+              style={{
+                padding: '24px 18px',
+                borderRadius: 10,
+                background: 'rgba(12, 16, 26, 0.7)',
+                border: '1px solid rgba(72, 182, 190, 0.25)',
+                color: '#d0c2aa',
+                fontSize: 14,
+                lineHeight: 1.55,
+                textAlign: 'center',
+              }}
+            >
+              Пока ни одно умение не пробудилось. Экспериментируйте в бою: наблюдайте за врагами, держите блок, исследуйте стены и глубины Источника жизни.
+            </div>
+          )}
+
+          {activeUnlocked.length > 0 && (
+            <div style={{ marginBottom: 16 }}>
+              <div
+                className="font-ui"
+                style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#8cf2e8', marginBottom: 8 }}
+              >
+                АКТИВНЫЕ И ГИБРИДНЫЕ НАВЫКИ
               </div>
-            );
-          })}
+              <div className="modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
+                {activeUnlocked.map(renderSkillCard)}
+              </div>
+            </div>
+          )}
+
+          {passiveUnlocked.length > 0 && (
+            <div style={{ marginBottom: budding.length > 0 ? 16 : 0 }}>
+              <div
+                className="font-ui"
+                style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#9de0b4', marginBottom: 8 }}
+              >
+                ПАССИВНЫЕ НАВЫКИ
+              </div>
+              <div className="modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
+                {passiveUnlocked.map(renderSkillCard)}
+              </div>
+            </div>
+          )}
+
+          {budding.length > 0 && (
+            <div>
+              <div
+                className="font-ui"
+                style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#d4be96', marginBottom: 8 }}
+              >
+                ЗАЧАТКИ И ПРОБУЖДАЮЩИЕСЯ ОЩУЩЕНИЯ
+              </div>
+              <div className="modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
+                {budding.map(([id, prog]) => {
+                  const def = SKILLS[id];
+                  if (!def) return null;
+                  const pct = Math.min(100, Math.round((prog.progress / Math.max(1, def.unlockGoal)) * 100));
+                  return (
+                    <div
+                      key={id}
+                      style={{
+                        padding: 13,
+                        borderRadius: 10,
+                        background: 'rgba(13, 18, 28, 0.78)',
+                        border: '1px dashed rgba(82, 188, 196, 0.5)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                        <span className="font-ui" style={{ fontSize: 15, fontWeight: 700, color: '#9cf5ec' }}>
+                          {def.buddingLabel} (???)
+                        </span>
+                        <span className="font-ui" style={{ fontSize: 12, fontWeight: 700, color: '#84f0e6' }}>
+                          {pct}%
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          marginTop: 6,
+                          height: 5,
+                          borderRadius: 999,
+                          background: 'rgba(0, 0, 0, 0.6)',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${pct}%`,
+                            height: '100%',
+                            borderRadius: 999,
+                            background: 'linear-gradient(90deg, #2b6f84 0%, #86f2ea 100%)',
+                          }}
+                        />
+                      </div>
+                      <p className="font-ui" style={{ fontSize: 12.5, lineHeight: 1.48, color: '#c4bfb4', margin: '8px 0 0' }}>
+                        {def.buddingHint}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </ModalBackdrop>
@@ -1048,82 +2244,244 @@ export function StatusModal({ game }: { game: GameState }) {
   const d = computeDerivedStats(p);
   const t = p.telemetry;
   const wSum = Math.max(1, t.strActions + t.agiActions + t.intActions);
+  const strPct = Math.round((t.strActions / wSum) * 100);
+  const agiPct = Math.round((t.agiActions / wSum) * 100);
+  const intPct = Math.round((t.intActions / wSum) * 100);
+  const fatiguePct = Math.max(0, Math.min(100, Math.round(p.mentalFatigue)));
 
   return (
-    <ModalBackdrop onClose={() => setModal('none')}>
-      <div className="panel-system scroll-dark" style={{ padding: 16, overflowY: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <span className="font-display" style={{ fontSize: 22, color: '#84f0e6' }}>
+    <ModalBackdrop onClose={() => setModal('none')} maxWidth={860}>
+      <div
+        className="panel-system"
+        style={{
+          ...VAULT_SYSTEM_STYLE,
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '90vh',
+          overflow: 'hidden',
+        }}
+      >
+        <div style={SYSTEM_HEADER_BAR_STYLE}>
+          <span className="font-ui" style={{ ...MODAL_TITLE_STYLE, color: '#9cf5ec' }}>
             {p.name} — Статус
           </span>
-          <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+          <button type="button" className="btn-stone font-ui" onClick={() => setModal('none')} style={CLOSE_BTN_STYLE}>
             <span className="kbd-key">[Esc]</span>Закрыть
           </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 12, padding: 12, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <HeroPortraitCanvas
-              appearance={p.appearance}
-              size={64}
-              borderColor="#594a38"
-            />
-            <div>
-              <div className="font-display" style={{ fontSize: 20, color: '#fff4d0' }}>{p.name}</div>
-              <div style={{ fontSize: 13, color: '#b8ab95' }}>
-                {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • {getOutfitLabel(p.appearance.outfit)} • Уровень {p.level} • {game.difficulty === 'true' ? 'Настоящая' : 'Обычная'}
+        <div className="scroll-dark" style={{ flex: 1, overflowY: 'auto', padding: '16px 20px 20px' }}>
+          {/* Hero Crest Banner */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 14,
+              marginBottom: 14,
+              padding: '13px 15px',
+              borderRadius: 11,
+              background:
+                'radial-gradient(ellipse at 10% 50%, rgba(212, 162, 72, 0.14) 0%, rgba(14, 18, 28, 0.94) 65%)',
+              border: '1px solid rgba(196, 152, 74, 0.36)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <HeroPortraitCanvas appearance={p.appearance} size={72} borderColor="#d49c48" borderRadius={10} />
+              <div>
+                <div className="font-ui" style={{ fontSize: 21, fontWeight: 700, color: '#fff3d4' }}>
+                  {p.name}
+                </div>
+                <div className="font-ui" style={{ fontSize: 13, color: '#c4b49c', marginTop: 2 }}>
+                  {p.appearance.gender === 'female' ? 'Женский' : 'Мужской'} • {getOutfitLabel(p.appearance.outfit)} • Уровень {p.level}
+                </div>
+                <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                  <span
+                    className="font-ui"
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: '2px 9px',
+                      borderRadius: 999,
+                      color: '#ffd68a',
+                      background: 'rgba(182, 118, 32, 0.22)',
+                      border: '1px solid rgba(226, 174, 68, 0.5)',
+                    }}
+                  >
+                    Настоящая
+                  </span>
+                  <span
+                    className="font-ui"
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: '2px 9px',
+                      borderRadius: 999,
+                      color: '#9cf5ec',
+                      background: 'rgba(27, 110, 120, 0.26)',
+                      border: '1px solid rgba(82, 188, 196, 0.42)',
+                    }}
+                  >
+                    Опыт {p.exp}/{p.expToNext}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-stone font-ui"
+              onClick={() => setModal('character')}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 8,
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: 'pointer',
+                borderColor: '#d8a23c',
+                color: '#f7d469',
+              }}
+            >
+              Внешность
+            </button>
+          </div>
+
+          <div className="modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 13 }}>
+            {/* Stats Vault */}
+            <div
+              style={{
+                background: 'rgba(14, 17, 26, 0.9)',
+                border: '1px solid rgba(196, 152, 74, 0.28)',
+                borderRadius: 10,
+                padding: '13px 15px',
+              }}
+            >
+              <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.1em', color: '#f7d469', marginBottom: 10 }}>
+                ХАРАКТЕРИСТИКИ
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
+                {[
+                  { l: 'Здоровье', v: `${Math.round(p.hp)}/${d.maxHp}`, c: '#ff8a92' },
+                  { l: 'Мана (MP)', v: `${Math.round(p.mp)}/${d.maxMp}`, c: '#7cf0e4' },
+                  { l: 'Сила (СИЛ)', v: `${d.strength}`, c: '#f7d469' },
+                  { l: 'Ловкость (ЛОВ)', v: `${d.agility}`, c: '#8ad880' },
+                  { l: 'Интеллект (ИНТ)', v: `${d.intelligence}`, c: '#9cc8ff' },
+                  { l: 'Атака / Защита', v: `+${d.attackPower} / +${d.defense}`, c: '#fff2d2' },
+                  { l: 'Точность / Уклон.', v: `${d.accuracy}% / ${d.evasion}%`, c: '#e0d2ba' },
+                  { l: 'Сопр. магии', v: `${getPlayerMagicResistPct(p)}%`, c: '#c7a4f7' },
+                ].map((row) => (
+                  <div
+                    key={row.l}
+                    style={{
+                      padding: '6px 9px',
+                      borderRadius: 7,
+                      background: 'rgba(10, 11, 18, 0.72)',
+                      border: '1px solid rgba(255, 255, 255, 0.06)',
+                    }}
+                  >
+                    <div className="font-ui" style={{ fontSize: 10.5, color: '#9e9484' }}>{row.l}</div>
+                    <div className="font-ui" style={{ fontSize: 14, fontWeight: 700, color: row.c }}>{row.v}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Growth Meters */}
+            <div
+              style={{
+                background: 'rgba(14, 17, 26, 0.9)',
+                border: '1px solid rgba(82, 188, 196, 0.28)',
+                borderRadius: 10,
+                padding: '13px 15px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.1em', color: '#84f0e6' }}>
+                ТЕНДЕНЦИЯ РОСТА ПРИ АПЕ
+              </div>
+              <p className="font-ui" style={{ fontSize: 12.5, lineHeight: 1.45, color: '#b8aa94', margin: 0 }}>
+                Характеристики растут от действий, которые вы реально используете в бою:
+              </p>
+              {[
+                { label: 'СИЛ (блок / тяжёлые удары)', pct: strPct, grad: 'linear-gradient(90deg, #9c5a18, #f7c858)', col: '#f7d469' },
+                { label: 'ЛОВ (уклонения / лук / стрелы)', pct: agiPct, grad: 'linear-gradient(90deg, #2b7a48, #8ce086)', col: '#8ad880' },
+                { label: 'ИНТ (наблюдение / осмотр / магия)', pct: intPct, grad: 'linear-gradient(90deg, #266c8e, #84f0e6)', col: '#84f0e6' },
+              ].map((m) => (
+                <div key={m.label}>
+                  <div className="font-ui" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
+                    <span style={{ color: '#dfd2bc' }}>{m.label}</span>
+                    <strong style={{ color: m.col }}>{m.pct}%</strong>
+                  </div>
+                  <div style={{ height: 6, borderRadius: 999, background: 'rgba(0,0,0,0.65)', overflow: 'hidden' }}>
+                    <div style={{ width: `${m.pct}%`, height: '100%', background: m.grad, borderRadius: 999 }} />
+                  </div>
+                </div>
+              ))}
+              <div style={{ marginTop: 4, paddingTop: 9, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                <div className="font-ui" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
+                  <span style={{ color: '#d6c8ad' }}>Ментальная усталость</span>
+                  <strong style={{ color: fatiguePct > 85 ? '#ff7d86' : '#e6d8c0' }}>
+                    {fatiguePct}% {fatiguePct > 85 ? '(блокирует навыки!)' : ''}
+                  </strong>
+                </div>
+                <div style={{ height: 6, borderRadius: 999, background: 'rgba(0,0,0,0.65)', overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${fatiguePct}%`,
+                      height: '100%',
+                      borderRadius: 999,
+                      background:
+                        fatiguePct > 85
+                          ? 'linear-gradient(90deg, #991a26, #ff5e6c)'
+                          : 'linear-gradient(90deg, #4b4875, #b49ef5)',
+                    }}
+                  />
+                </div>
               </div>
             </div>
           </div>
-          <button
-            className="btn-stone font-ui"
-            onClick={() => setModal('character')}
-            style={{ padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer', borderColor: '#d4932a', color: '#f7d469' }}
+
+          {/* Titles */}
+          <div
+            style={{
+              marginTop: 13,
+              background: 'rgba(14, 17, 26, 0.9)',
+              border: '1px solid rgba(212, 162, 78, 0.28)',
+              borderRadius: 10,
+              padding: '13px 15px',
+            }}
           >
-            Внешность
-          </button>
-        </div>
-
-        <div className="modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13.5, lineHeight: 1.65 }}>
-          <div style={{ background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2, padding: 12 }}>
-            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#f7d469', marginBottom: 6 }}>ХАРАКТЕРИСТИКИ</div>
-            <div>Уровень: {p.level} (Опыт {p.exp}/{p.expToNext})</div>
-            <div>Здоровье: {p.hp}/{d.maxHp} • MP: {p.mp}/{d.maxMp}</div>
-            <div>Сила (СИЛ): <span style={{ color: '#f7d469', fontWeight: 700 }}>{d.strength}</span></div>
-            <div>Интеллект (ИНТ): <span style={{ color: '#84f0e6', fontWeight: 700 }}>{d.intelligence}</span></div>
-            <div>Ловкость (ЛОВ): <span style={{ color: '#88c474', fontWeight: 700 }}>{d.agility}</span></div>
-            <div>Атака: +{d.attackPower} • Защита: +{d.defense}</div>
-            <div>Точность: {d.accuracy}% • Уклонение: {d.evasion}% • Обзор: {d.fovRadius}</div>
-            <div>Сопр. магии: <span style={{ color: '#84f0e6', fontWeight: 700 }}>{getPlayerMagicResistPct(p)}%</span></div>
-          </div>
-
-          <div style={{ background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2, padding: 12 }}>
-            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 6 }}>ТЕНДЕНЦИЯ РОСТА ПРИ АПЕ</div>
-            <p style={{ fontSize: 12.5, lineHeight: 1.45, color: '#b5a892', marginTop: 0 }}>
-              Характеристики растут от действий, которые вы реально используете в бою:
-            </p>
-            <div>СИЛ (блок / тяжёлые удары): <strong>{Math.round((t.strActions / wSum) * 100)}%</strong></div>
-            <div>ЛОВ (уклонения / лук / стрелы): <strong>{Math.round((t.agiActions / wSum) * 100)}%</strong></div>
-            <div>ИНТ (наблюдение / осмотр / магия): <strong>{Math.round((t.intActions / wSum) * 100)}%</strong></div>
-            <div style={{ marginTop: 8, fontSize: 12.5, color: '#d6c8ad' }}>
-              Ментальная усталость: <strong>{Math.round(p.mentalFatigue)}%</strong> {p.mentalFatigue > 85 ? '(блокирует новые навыки!)' : ''}
+            <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.1em', color: '#f7d469', marginBottom: 8 }}>
+              ТИТУЛЫ
             </div>
+            {p.titles.length === 0 ? (
+              <span className="font-ui" style={{ color: '#9c9180', fontSize: 13 }}>
+                Пока нет титулов.
+              </span>
+            ) : (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {p.titles.map((id) => (
+                  <div
+                    key={id}
+                    className="font-ui"
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 8,
+                      background: 'linear-gradient(180deg, rgba(84, 62, 26, 0.34) 0%, rgba(20, 16, 18, 0.94) 100%)',
+                      border: '1px solid rgba(226, 174, 68, 0.55)',
+                      fontSize: 13,
+                    }}
+                  >
+                    <strong style={{ color: '#ffe086' }}>{TITLES[id]?.name}</strong>
+                    <span style={{ color: '#cbbba0' }}> — {TITLES[id]?.description}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
-
-        <div style={{ marginTop: 12, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2, padding: 12 }}>
-          <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#f7d469', marginBottom: 6 }}>ТИТУЛЫ</div>
-          {p.titles.length === 0 ? (
-            <span style={{ color: '#a89d8a', fontSize: 13 }}>Пока нет титулов.</span>
-          ) : (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {p.titles.map((id) => (
-                <div key={id} style={{ padding: '5px 11px', border: '1px solid #d4932a', borderRadius: 2, fontSize: 13 }}>
-                  <strong style={{ color: '#f7d469' }}>{TITLES[id]?.name}</strong> — <span style={{ color: '#cbbba0' }}>{TITLES[id]?.description}</span>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       </div>
     </ModalBackdrop>
@@ -1270,27 +2628,46 @@ export function CommunityModal({ game }: { game: GameState }) {
           : null;
 
   return (
-    <ModalBackdrop onClose={() => setModal('none')}>
+    <ModalBackdrop onClose={() => setModal('none')} maxWidth={760}>
       <div
         className="panel-system"
-        style={{ padding: 16, display: 'flex', flexDirection: 'column', maxHeight: '76vh', minHeight: 420 }}
+        style={{
+          ...VAULT_SYSTEM_STYLE,
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '78vh',
+          minHeight: 440,
+          overflow: 'hidden',
+        }}
         data-testid="community-chat-modal"
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 10 }}>
-            <span className="font-display" style={{ fontSize: 22, color: '#84f0e6' }}>
+        <div style={SYSTEM_HEADER_BAR_STYLE}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <span className="font-ui" style={{ ...MODAL_TITLE_STYLE, color: '#9cf5ec' }}>
               Общий чат
             </span>
             <span className="font-ui" style={{ fontSize: 12.5, color: '#9e9382' }}>
-              • День {game.community.day}
+              День {game.community.day}
             </span>
             {statusMeta && (
-              <span className="font-ui" style={{ fontSize: 12, color: statusMeta.color, fontWeight: 600 }}>
-                • {statusMeta.label}
+              <span
+                className="font-ui"
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: statusMeta.color,
+                  background: 'rgba(10, 14, 22, 0.85)',
+                  border: `1px solid ${statusMeta.color}66`,
+                  borderRadius: 999,
+                  padding: '2px 9px',
+                }}
+              >
+                {statusMeta.label}
               </span>
             )}
           </div>
-          <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+          <button type="button" className="btn-stone font-ui" onClick={() => setModal('none')} style={CLOSE_BTN_STYLE}>
             <span className="kbd-key">[Esc]</span>Закрыть
           </button>
         </div>
@@ -1302,14 +2679,11 @@ export function CommunityModal({ game }: { game: GameState }) {
           style={{
             flex: 1,
             overflowY: 'auto',
-            background: '#0d0f16',
-            border: '1px solid #2b3a44',
-            borderRadius: 3,
-            padding: 14,
+            background: 'rgba(8, 10, 16, 0.88)',
+            padding: 16,
             display: 'flex',
             flexDirection: 'column',
-            gap: 8,
-            marginBottom: 10,
+            gap: 9,
           }}
         >
           {messages.length === 0 ? (
@@ -1317,11 +2691,10 @@ export function CommunityModal({ game }: { game: GameState }) {
               style={{
                 flex: 1,
                 display: 'flex',
-                flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
                 textAlign: 'center',
-                color: '#7c8291',
+                color: '#7f8998',
                 padding: '32px 16px',
               }}
             >
@@ -1341,72 +2714,87 @@ export function CommunityModal({ game }: { game: GameState }) {
                   style={{
                     alignSelf: isMine ? 'flex-end' : 'flex-start',
                     maxWidth: '82%',
-                    padding: '8px 12px',
-                    background: isMine ? 'rgba(27, 110, 120, 0.24)' : 'rgba(30, 32, 44, 0.85)',
-                    border: isMine ? '1px solid #3c9aa0' : '1px solid #384452',
-                    borderRadius: 3,
+                    padding: '9px 13px',
+                    background: isMine
+                      ? 'linear-gradient(135deg, rgba(28, 114, 124, 0.34) 0%, rgba(16, 36, 44, 0.9) 100%)'
+                      : 'linear-gradient(135deg, rgba(32, 34, 48, 0.9) 0%, rgba(18, 19, 28, 0.95) 100%)',
+                    border: isMine ? '1px solid rgba(90, 212, 218, 0.55)' : '1px solid rgba(110, 122, 138, 0.32)',
+                    borderRadius: isMine ? '12px 12px 3px 12px' : '12px 12px 12px 3px',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, fontSize: 11.5, color: isMine ? '#84f0e6' : '#f0c674', marginBottom: 3 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, fontSize: 11.5, color: isMine ? '#8cf2e8' : '#f2c872', marginBottom: 3 }}>
                     <strong>{m.author}</strong>
                     <span style={{ color: '#8d96a6' }}>{timeLabel}</span>
                   </div>
-                  <div style={{ fontSize: 14, lineHeight: 1.48, color: '#efe4cc', wordBreak: 'break-word' }}>{m.text}</div>
+                  <div className="font-ui" style={{ fontSize: 14, lineHeight: 1.48, color: '#efe4cc', wordBreak: 'break-word' }}>
+                    {m.text}
+                  </div>
                 </div>
               );
             })
           )}
         </div>
 
-        {chatError && (
-          <div className="font-ui" style={{ fontSize: 12.5, color: '#f0a268', marginBottom: 8 }}>
-            {chatError}
+        {/* Input footer */}
+        <div
+          style={{
+            padding: '12px 16px 14px',
+            borderTop: '1px solid rgba(82, 188, 196, 0.22)',
+            background: 'rgba(10, 12, 19, 0.92)',
+            flexShrink: 0,
+          }}
+        >
+          {chatError && (
+            <div className="font-ui" style={{ fontSize: 12.5, color: '#f2a46c', marginBottom: 7 }}>
+              {chatError}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              type="text"
+              value={draft}
+              maxLength={220}
+              data-testid="chat-input"
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              placeholder="Написать сообщение..."
+              style={{
+                flex: 1,
+                padding: '10px 14px',
+                background: 'rgba(16, 14, 22, 0.94)',
+                border: '1px solid rgba(82, 188, 196, 0.45)',
+                borderRadius: 8,
+                color: '#fff4d0',
+                fontSize: 14,
+                outline: 'none',
+                boxShadow: 'inset 0 2px 6px rgba(0, 0, 0, 0.55)',
+              }}
+            />
+            <button
+              type="button"
+              className="btn-stone font-ui"
+              data-testid="chat-send-btn"
+              onClick={handleSend}
+              disabled={!draft.trim() || sending}
+              style={{
+                padding: '10px 20px',
+                borderRadius: 8,
+                fontSize: 13.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                borderColor: '#7cf0e4',
+                background: 'linear-gradient(180deg, #21818c 0%, #144d56 100%)',
+                color: '#fff4d0',
+              }}
+            >
+              Отправить
+            </button>
           </div>
-        )}
-
-        {/* Input row */}
-        <div style={{ display: 'flex', gap: 8 }}>
-          <input
-            type="text"
-            value={draft}
-            maxLength={220}
-            data-testid="chat-input"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                handleSend();
-              }
-            }}
-            placeholder="Написать сообщение..."
-            style={{
-              flex: 1,
-              padding: '9px 12px',
-              background: '#14121a',
-              border: '1px solid #3c9aa0',
-              borderRadius: 3,
-              color: '#fff4d0',
-              fontSize: 14,
-              outline: 'none',
-            }}
-          />
-          <button
-            className="btn-stone font-ui"
-            data-testid="chat-send-btn"
-            onClick={handleSend}
-            disabled={!draft.trim() || sending}
-            style={{
-              padding: '9px 18px',
-              fontSize: 13.5,
-              fontWeight: 700,
-              cursor: 'pointer',
-              borderColor: '#7cf0e4',
-              background: '#1b6e78',
-              color: '#fff4d0',
-            }}
-          >
-            Отправить
-          </button>
         </div>
       </div>
     </ModalBackdrop>
@@ -1418,55 +2806,152 @@ export function DialogueModal({ game }: { game: GameState }) {
   const data = getDialogueNodeFiltered(game);
   if (!data) return null;
 
-  const assetsBase = (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
   const portrait =
     data.npc.id === 'ainshar'
-      ? `${assetsBase}assets/portraits/portrait_ainshar.png`
+      ? `${ASSETS_BASE}assets/portraits/portrait_ainshar.png`
       : data.npc.id === 'lost_king_dwarf'
-        ? `${assetsBase}assets/portraits/portrait_dwarf.png`
+        ? `${ASSETS_BASE}assets/portraits/portrait_dwarf.png`
         : data.npc.id === 'captive_blacksmith'
-          ? `${assetsBase}assets/portraits/portrait_blacksmith.png`
+          ? `${ASSETS_BASE}assets/portraits/portrait_blacksmith.png`
           : data.npc.id === 'lakiratas_altar'
-            ? `${assetsBase}assets/tiles/altar_lakiratas.png`
+            ? `${ASSETS_BASE}assets/tiles/altar_lakiratas.png`
             : data.npc.id === 'balthazar_altar'
-              ? `${assetsBase}assets/tiles/altar_balthazar.png`
+              ? `${ASSETS_BASE}assets/tiles/altar_balthazar.png`
               : data.npc.id === 'balthazar_herald'
-                ? `${assetsBase}assets/portraits/portrait_balthazar_herald.png`
-                : `${assetsBase}assets/portraits/portrait_broken_man.png`;
+                ? `${ASSETS_BASE}assets/portraits/portrait_balthazar_herald.png`
+                : `${ASSETS_BASE}assets/portraits/portrait_broken_man.png`;
+
+  const isCrimsonAltar = data.npc.id === 'lakiratas_altar';
+  const frameColor = isCrimsonAltar ? '#d94848' : data.npc.id === 'balthazar_altar' ? '#e8a23c' : '#d8a246';
 
   return (
-    <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_DIALOGUE' })}>
-      <div className="panel-stone scroll-dark" style={{ padding: 18, overflowY: 'auto' }}>
-        <div style={{ display: 'flex', gap: 16 }}>
+    <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_DIALOGUE' })} maxWidth={800}>
+      <div
+        className="panel-stone scroll-dark"
+        role="dialog"
+        aria-modal="true"
+        aria-label={data.node.speaker}
+        data-testid="dialogue-modal"
+        style={{
+          ...VAULT_STONE_STYLE,
+          borderColor: isCrimsonAltar ? 'rgba(218, 72, 72, 0.52)' : 'rgba(206, 160, 78, 0.48)',
+          background: isCrimsonAltar
+            ? 'radial-gradient(ellipse at 14% 28%, rgba(204, 42, 48, 0.16) 0%, transparent 56%), linear-gradient(180deg, rgba(24, 16, 22, 0.98) 0%, rgba(10, 8, 12, 0.99) 100%)'
+            : 'radial-gradient(ellipse at 14% 28%, rgba(226, 164, 72, 0.16) 0%, transparent 56%), linear-gradient(180deg, rgba(24, 20, 30, 0.98) 0%, rgba(11, 9, 15, 0.99) 100%)',
+          padding: '22px 24px',
+          overflowY: 'auto',
+        }}
+      >
+        <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           {data.npc.id !== 'ancient_stele' && (
-            <img
-              src={portrait}
-              alt={data.npc.name}
-              className="pixelated"
+            <div
               style={{
-                width: 96,
-                height: 96,
-                border: `2px solid ${data.npc.id === 'lakiratas_altar' ? '#c93b3b' : '#d4932a'}`,
-                background: '#14121a',
+                padding: 3,
+                borderRadius: 12,
+                background: `linear-gradient(135deg, ${frameColor} 0%, rgba(56, 38, 22, 0.7) 55%, ${frameColor} 100%)`,
+                boxShadow: `0 10px 26px rgba(0, 0, 0, 0.7), 0 0 24px ${frameColor}33`,
                 flexShrink: 0,
               }}
-            />
-          )}
-          <div style={{ flex: 1 }}>
-            <div className="font-display" style={{ fontSize: 20, color: '#f7d469', marginBottom: 8 }}>
-              {data.node.speaker} <span className="font-ui" style={{ fontSize: 13, fontWeight: 400, color: '#b8ab95' }}>• {data.npc.title}</span>
+            >
+              <img
+                src={portrait}
+                alt={data.npc.name}
+                style={{
+                  width: 118,
+                  height: 118,
+                  display: 'block',
+                  borderRadius: 10,
+                  objectFit: 'cover',
+                  background: '#120f18',
+                  border: '1px solid rgba(12, 10, 16, 0.9)',
+                }}
+              />
             </div>
-            <p style={{ fontSize: 15, lineHeight: 1.6, color: '#f2e7d2', marginTop: 0 }}>{data.node.text}</p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 14 }}>
-              {data.node.choices.map((c) => (
+          )}
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+              <span
+                className="font-ui"
+                style={{
+                  fontSize: 19,
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: isCrimsonAltar ? '#ff9692' : '#f7dfa0',
+                }}
+              >
+                {data.node.speaker}
+              </span>
+              <span
+                className="font-ui"
+                style={{
+                  fontSize: 12,
+                  color: '#c2b096',
+                  padding: '2px 9px',
+                  borderRadius: 999,
+                  background: 'rgba(12, 10, 18, 0.72)',
+                  border: '1px solid rgba(182, 152, 102, 0.28)',
+                }}
+              >
+                {data.npc.title}
+              </span>
+            </div>
+
+            <div
+              style={{
+                padding: '12px 16px',
+                borderRadius: 10,
+                background: 'rgba(10, 8, 15, 0.68)',
+                borderLeft: `3px solid ${frameColor}`,
+                boxShadow: 'inset 0 2px 10px rgba(0, 0, 0, 0.45)',
+              }}
+            >
+              <p className="font-ui" style={{ fontSize: 16.5, lineHeight: 1.62, color: '#f2e7d2', margin: 0 }}>
+                {data.node.text}
+              </p>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
+              {data.node.choices.map((c, idx) => (
                 <button
                   key={c.id}
+                  type="button"
                   data-testid={`dlg-${c.id}`}
                   className="btn-stone font-ui"
                   onClick={() => sendCommand({ type: 'DIALOGUE_CHOICE', choiceId: c.id })}
-                  style={{ textAlign: 'left', padding: '9px 14px', fontSize: 14, cursor: 'pointer' }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    textAlign: 'left',
+                    padding: '10px 15px',
+                    borderRadius: 9,
+                    fontSize: 14,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    background: 'linear-gradient(90deg, rgba(46, 36, 28, 0.72) 0%, rgba(20, 17, 26, 0.92) 100%)',
+                    border: '1px solid rgba(196, 152, 74, 0.34)',
+                  }}
                 >
-                  ▸ {c.text}
+                  <span
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: '50%',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 11.5,
+                      fontWeight: 800,
+                      color: '#f7d469',
+                      border: '1px solid rgba(232, 182, 82, 0.55)',
+                      background: 'rgba(18, 14, 18, 0.9)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {idx + 1}
+                  </span>
+                  <span>{c.text}</span>
                 </button>
               ))}
             </div>
@@ -1482,66 +2967,223 @@ export function ShopModal({ game }: { game: GameState }) {
   if (!game.activeShopNpcId) return null;
 
   return (
-    <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_SHOP' })}>
-      <div className="panel-stone scroll-dark" style={{ padding: 16, overflowY: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <span className="font-display" style={{ fontSize: 22, color: '#f7d469' }}>
-            Лавка Потерянного короля • <span className="font-ui" style={{ fontSize: 18 }}>{game.player.gold} G</span>
-          </span>
-          <button className="btn-stone font-ui" onClick={() => sendCommand({ type: 'CLOSE_SHOP' })} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-            Закрыть
+    <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_SHOP' })} maxWidth={940}>
+      <div
+        className="panel-stone"
+        style={{
+          ...VAULT_STONE_STYLE,
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '90vh',
+          overflow: 'hidden',
+        }}
+      >
+        {/* Merchant Header */}
+        <div style={HEADER_BAR_STYLE}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 13, flexWrap: 'wrap' }}>
+            <img
+              src={`${ASSETS_BASE}assets/portraits/portrait_dwarf.png`}
+              alt="Потерянный король"
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 10,
+                objectFit: 'cover',
+                border: '1.5px solid #d49c48',
+                boxShadow: '0 4px 14px rgba(0, 0, 0, 0.65)',
+              }}
+            />
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span className="font-ui" style={MODAL_TITLE_STYLE}>
+                  Лавка Потерянного короля
+                </span>
+                <GoldCrestPill gold={game.player.gold} />
+              </div>
+              <div className="font-ui" style={{ fontSize: 12, color: '#b5a68e', marginTop: 1 }}>
+                Купля снаряжения и скупка трофеев из Лабиринта
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn-stone font-ui"
+            onClick={() => sendCommand({ type: 'CLOSE_SHOP' })}
+            style={CLOSE_BTN_STYLE}
+          >
+            <span className="kbd-key">[Esc]</span>Закрыть
           </button>
         </div>
 
-        <div className="modal-grid-shop" style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 16 }}>
-          <div>
-            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>КУПИТЬ</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              {game.shopStock.filter((s) => s.count > 0).map((s) => {
-                const def = ITEMS[s.itemId];
-                if (!def) return null;
-                return (
-                  <div key={s.itemId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', background: '#14121a', border: '1px solid #2f2c36', borderRadius: 2, fontSize: 13 }}>
-                    <div>
-                      <div style={{ color: '#efe4cc', fontWeight: 500 }}>{def.name} ({s.count} шт.)</div>
-                      <div style={{ fontSize: 12, color: '#b5a892', marginTop: 2 }}>{def.description}</div>
-                      {def.slot && renderEquipDelta(game.player, def.id)}
+        {/* Split Merchant Vault */}
+        <div className="scroll-dark" style={{ flex: 1, overflowY: 'auto', padding: '16px 20px 20px' }}>
+          <div className="modal-grid-shop" style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 16 }}>
+            {/* BUY */}
+            <div>
+              <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.1em', color: '#84f0e6', marginBottom: 8 }}>
+                КУПИТЬ
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {game.shopStock.filter((s) => s.count > 0).map((s) => {
+                  const def = ITEMS[s.itemId];
+                  if (!def) return null;
+                  const meta = getItemVisualMeta(def);
+                  const canAfford = game.player.gold >= s.price;
+                  return (
+                    <div
+                      key={s.itemId}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '9px 11px',
+                        borderRadius: 10,
+                        background: `linear-gradient(90deg, ${meta.tint.replace(/0\.\d+/, '0.14')} 0%, rgba(15, 13, 21, 0.96) 55%)`,
+                        border: `1px solid ${meta.border}66`,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: 8,
+                            background: 'rgba(10, 8, 15, 0.85)',
+                            border: `1px solid ${meta.border}`,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <ItemIcon def={def} color={meta.border} size={28} />
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span className="font-ui" style={{ fontSize: 13.5, fontWeight: 700, color: '#fff3d4' }}>
+                              {def.name}
+                            </span>
+                            <span
+                              className="font-ui"
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                color: '#d4c6b0',
+                                background: 'rgba(12, 10, 18, 0.85)',
+                                border: '1px solid rgba(255,255,255,0.12)',
+                                borderRadius: 999,
+                                padding: '0 6px',
+                              }}
+                            >
+                              ×{s.count}
+                            </span>
+                          </div>
+                          <div className="font-ui" style={{ fontSize: 11.5, color: '#b8a992', marginTop: 2, lineHeight: 1.38 }}>
+                            {def.description}
+                          </div>
+                          {def.slot && renderEquipDelta(game.player, def.id)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-stone font-ui"
+                        disabled={!canAfford}
+                        onClick={() => sendCommand({ type: 'SHOP_BUY', itemId: s.itemId, count: 1 })}
+                        style={{
+                          padding: '7px 13px',
+                          borderRadius: 8,
+                          fontSize: 13,
+                          fontWeight: 700,
+                          cursor: canAfford ? 'pointer' : 'not-allowed',
+                          flexShrink: 0,
+                          color: canAfford ? '#ffe086' : '#80766c',
+                          borderColor: canAfford ? '#d8a23c' : 'rgba(120, 110, 100, 0.3)',
+                        }}
+                      >
+                        {s.price} G
+                      </button>
                     </div>
-                    <button
-                      className="btn-stone font-ui"
-                      disabled={game.player.gold < s.price}
-                      onClick={() => sendCommand({ type: 'SHOP_BUY', itemId: s.itemId, count: 1 })}
-                      style={{ padding: '5px 10px', fontSize: 13, fontWeight: 700, cursor: 'pointer', flexShrink: 0, marginLeft: 10, color: '#f7d469' }}
-                    >
-                      {s.price} G
-                    </button>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
 
-          <div>
-            <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#f7d469', marginBottom: 7 }}>ПРОДАТЬ ИЗ РЮКЗАКА</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              {game.player.inventory.map((it, idx) => {
-                if (!it) return null;
-                const def = ITEMS[it.itemId];
-                if (!def || def.sellPrice <= 0) return null;
-                const price = computeItemSellPrice(it, 1);
-                return (
-                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', background: '#14121a', border: '1px solid #2f2c36', borderRadius: 2, fontSize: 13 }}>
-                    <span style={{ color: '#efe4cc' }}>{def.name} ×{it.count} {it.quality ? `(${it.quality}%)` : ''}</span>
-                    <button
-                      className="btn-stone font-ui"
-                      onClick={() => sendCommand({ type: 'SHOP_SELL', slotIndex: idx, count: 1 })}
-                      style={{ padding: '5px 10px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: '#88c474' }}
+            {/* SELL */}
+            <div>
+              <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.1em', color: '#f7d469', marginBottom: 8 }}>
+                ПРОДАТЬ ИЗ РЮКЗАКА
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {game.player.inventory.map((it, idx) => {
+                  if (!it) return null;
+                  const def = ITEMS[it.itemId];
+                  if (!def || def.sellPrice <= 0) return null;
+                  const meta = getItemVisualMeta(def, it);
+                  const price = computeItemSellPrice(it, 1);
+                  return (
+                    <div
+                      key={idx}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 9,
+                        padding: '8px 10px',
+                        borderRadius: 10,
+                        background: 'rgba(15, 13, 21, 0.94)',
+                        border: `1px solid ${meta.border}55`,
+                      }}
                     >
-                      +{price} G
-                    </button>
-                  </div>
-                );
-              })}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                        <div
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 7,
+                            background: 'rgba(10, 8, 15, 0.85)',
+                            border: `1px solid ${meta.border}`,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <ItemIcon def={def} color={meta.border} size={24} />
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="font-ui" style={{ fontSize: 13, fontWeight: 600, color: '#efe4cc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {def.name} <span style={{ color: '#f7d469' }}>×{it.count}</span>
+                          </div>
+                          {it.quality !== undefined && (
+                            <div className="font-ui" style={{ fontSize: 11, color: '#a89a84' }}>
+                              Качество: {it.quality}%
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-stone font-ui"
+                        onClick={() => sendCommand({ type: 'SHOP_SELL', slotIndex: idx, count: 1 })}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 8,
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                          color: '#93e88c',
+                          borderColor: 'rgba(104, 198, 118, 0.55)',
+                        }}
+                      >
+                        +{price} G
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -1553,62 +3195,109 @@ export function ShopModal({ game }: { game: GameState }) {
 export function ChroniclesModal() {
   const { chronicles, setModal } = useGameStore();
   return (
-    <ModalBackdrop onClose={() => setModal('none')}>
-      <div className="panel-system scroll-dark" style={{ padding: 18, overflowY: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <span className="font-display" style={{ fontSize: 24, color: '#f7d469' }}>
+    <ModalBackdrop onClose={() => setModal('none')} maxWidth={860}>
+      <div
+        className="panel-system"
+        style={{
+          ...VAULT_SYSTEM_STYLE,
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '90vh',
+          overflow: 'hidden',
+        }}
+      >
+        <div style={SYSTEM_HEADER_BAR_STYLE}>
+          <span className="font-ui" style={{ ...MODAL_TITLE_STYLE, color: '#f7dfa0' }}>
             Хроники Лабиринта
           </span>
-          <button className="btn-stone font-ui" onClick={() => setModal('none')} style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-            Закрыть
+          <button type="button" className="btn-stone font-ui" onClick={() => setModal('none')} style={CLOSE_BTN_STYLE}>
+            <span className="kbd-key">[Esc]</span>Закрыть
           </button>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 16, textAlign: 'center' }}>
-          <div style={{ padding: 10, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
-            <div className="font-ui" style={{ fontSize: 22, fontWeight: 700, color: '#84f0e6' }}>{chronicles.totalAttempts}</div>
-            <div style={{ fontSize: 12, color: '#b8ab95' }}>Всего попыток</div>
-          </div>
-          <div style={{ padding: 10, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
-            <div className="font-ui" style={{ fontSize: 22, fontWeight: 700, color: '#ff8a82' }}>{chronicles.totalDeaths}</div>
-            <div style={{ fontSize: 12, color: '#b8ab95' }}>Смертей</div>
-          </div>
-          <div style={{ padding: 10, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
-            <div className="font-ui" style={{ fontSize: 22, fontWeight: 700, color: '#f7d469' }}>{chronicles.totalClears}</div>
-            <div style={{ fontSize: 12, color: '#b8ab95' }}>Прохождений</div>
-          </div>
-          <div style={{ padding: 10, background: '#14121a', border: '1px solid #3f3a44', borderRadius: 2 }}>
-            <div className="font-ui" style={{ fontSize: 22, fontWeight: 700, color: '#84f0e6' }}>{chronicles.bestFloor1Turns ?? '—'}</div>
-            <div style={{ fontSize: 12, color: '#b8ab95' }}>Рекорд ходов (1 эт.)</div>
-          </div>
-        </div>
 
-        <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#84f0e6', marginBottom: 7 }}>
-          ОТКРЫТЫЕ ЗА ВСЁ ВРЕМЯ НАВЫКИ ({chronicles.discoveredSkillIds.length})
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
-          {chronicles.discoveredSkillIds.length === 0 ? (
-            <span style={{ color: '#a89d8a', fontSize: 13 }}>Ещё не открыто ни одного навыка.</span>
-          ) : (
-            chronicles.discoveredSkillIds.map((id) => (
-              <span key={id} style={{ padding: '3px 9px', background: '#14121a', border: '1px solid #3c9aa0', borderRadius: 2, fontSize: 12.5, color: '#efe4cc' }}>
-                {SKILLS[id]?.name ?? id}
+        <div className="scroll-dark" style={{ flex: 1, overflowY: 'auto', padding: '16px 20px 20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, marginBottom: 18, textAlign: 'center' }}>
+            {[
+              { val: chronicles.totalAttempts, label: 'Всего попыток', col: '#84f0e6' },
+              { val: chronicles.totalDeaths, label: 'Смертей', col: '#ff8a88' },
+              { val: chronicles.totalClears, label: 'Прохождений', col: '#f7d469' },
+              { val: chronicles.bestFloor1Turns ?? '—', label: 'Лучший счёт (1 эт.)', col: '#9cf5ec' },
+            ].map((m) => (
+              <div
+                key={m.label}
+                style={{
+                  padding: '12px 10px',
+                  borderRadius: 10,
+                  background: 'linear-gradient(180deg, rgba(20, 24, 34, 0.92) 0%, rgba(11, 13, 21, 0.96) 100%)',
+                  border: `1px solid ${m.col}38`,
+                }}
+              >
+                <div className="font-ui" style={{ fontSize: 24, fontWeight: 800, color: m.col }}>
+                  {m.val}
+                </div>
+                <div className="font-ui" style={{ fontSize: 11.5, color: '#b8ab95', marginTop: 2 }}>
+                  {m.label}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.1em', color: '#84f0e6', marginBottom: 8 }}>
+            ОТКРЫТЫЕ ЗА ВСЁ ВРЕМЯ НАВЫКИ ({chronicles.discoveredSkillIds.length})
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginBottom: 18 }}>
+            {chronicles.discoveredSkillIds.length === 0 ? (
+              <span className="font-ui" style={{ color: '#9c9180', fontSize: 13 }}>
+                Ещё не открыто ни одного навыка.
               </span>
-            ))
+            ) : (
+              chronicles.discoveredSkillIds.map((id) => (
+                <span
+                  key={id}
+                  className="font-ui"
+                  style={{
+                    padding: '4px 11px',
+                    background: 'rgba(18, 28, 36, 0.9)',
+                    border: '1px solid rgba(72, 182, 190, 0.45)',
+                    borderRadius: 999,
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    color: '#efe4cc',
+                  }}
+                >
+                  {SKILLS[id]?.name ?? id}
+                </span>
+              ))
+            )}
+          </div>
+
+          <div className="font-ui" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.1em', color: '#ff8a88', marginBottom: 8 }}>
+            ЖУРНАЛ СМЕРТЕЙ
+          </div>
+          {chronicles.deathLog.length === 0 ? (
+            <div className="font-ui" style={{ color: '#9c9180', fontSize: 13 }}>
+              Пока никто не пал…
+            </div>
+          ) : (
+            <div style={{ borderRadius: 10, border: '1px solid rgba(180, 96, 96, 0.28)', overflow: 'hidden', background: 'rgba(12, 10, 17, 0.85)' }}>
+              {chronicles.deathLog.map((d, i) => (
+                <div
+                  key={i}
+                  className="font-ui"
+                  style={{
+                    padding: '9px 13px',
+                    borderBottom: i < chronicles.deathLog.length - 1 ? '1px solid rgba(255, 255, 255, 0.06)' : 'none',
+                    fontSize: 13,
+                    color: '#efe4cc',
+                  }}
+                >
+                  <strong style={{ color: '#ff9692' }}>#{d.attempt}</strong> • Настоящая • {d.cause}
+                </div>
+              ))}
+            </div>
           )}
         </div>
-
-        <div className="font-ui" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', color: '#ff8a82', marginBottom: 7 }}>
-          ЖУРНАЛ СМЕРТЕЙ
-        </div>
-        {chronicles.deathLog.length === 0 ? (
-          <div style={{ color: '#a89d8a', fontSize: 13 }}>Пока никто не пал…</div>
-        ) : (
-          chronicles.deathLog.map((d, i) => (
-            <div key={i} style={{ padding: '7px 10px', background: '#14121a', borderBottom: '1px solid #2c2933', fontSize: 13, color: '#efe4cc' }}>
-              <strong style={{ color: '#ff948b' }}>#{d.attempt}</strong> ({d.difficulty === 'true' ? 'Настоящая' : 'Обычная'}) • Ход {d.turn} • {d.cause}
-            </div>
-          ))
-        )}
       </div>
     </ModalBackdrop>
   );
@@ -1648,10 +3337,10 @@ function EndRunLeaderboardSection({ game }: { game: GameState }) {
           margin: '16px auto 0',
           maxWidth: 460,
           textAlign: 'left',
-          padding: '14px 16px',
-          background: '#14121a',
-          border: '1px solid #8c6a38',
-          borderRadius: 3,
+          padding: '15px 17px',
+          background: 'rgba(14, 12, 20, 0.92)',
+          border: '1px solid rgba(212, 162, 78, 0.5)',
+          borderRadius: 10,
         }}
       >
         <div
@@ -1664,10 +3353,10 @@ function EndRunLeaderboardSection({ game }: { game: GameState }) {
             marginBottom: 6,
           }}
         >
-          <span style={{ fontSize: 13.5, fontWeight: 700, color: '#f7d469' }}>
+          <span style={{ fontSize: 14, fontWeight: 700, color: '#f7d469' }}>
             Записать результат в лидерборд
           </span>
-          <span style={{ fontSize: 12, fontWeight: 600, color: '#84f0e6', fontVariantNumeric: 'tabular-nums' }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#84f0e6', fontVariantNumeric: 'tabular-nums' }}>
             Этаж: {reachedFloor}
           </span>
         </div>
@@ -1689,10 +3378,10 @@ function EndRunLeaderboardSection({ game }: { game: GameState }) {
           placeholder="Введите никнейм..."
           style={{
             width: '100%',
-            padding: '8px 11px',
-            background: '#0e0c13',
-            border: '1px solid #594e43',
-            borderRadius: 3,
+            padding: '9px 12px',
+            background: '#0b0910',
+            border: '1px solid rgba(186, 148, 82, 0.42)',
+            borderRadius: 8,
             color: '#fff4d0',
             fontSize: 13.5,
             outline: 'none',
@@ -1710,10 +3399,11 @@ function EndRunLeaderboardSection({ game }: { game: GameState }) {
               flex: 1,
               minWidth: 140,
               padding: '8px 12px',
+              borderRadius: 8,
               fontSize: 13,
               fontWeight: 700,
               cursor: !draft.trim() || submitting ? 'not-allowed' : 'pointer',
-              borderColor: '#d4932a',
+              borderColor: '#d8a23c',
               color: '#f7d469',
             }}
           >
@@ -1729,6 +3419,7 @@ function EndRunLeaderboardSection({ game }: { game: GameState }) {
               flex: 1,
               minWidth: 150,
               padding: '8px 12px',
+              borderRadius: 8,
               fontSize: 13,
               fontWeight: 600,
               cursor: submitting ? 'not-allowed' : 'pointer',
@@ -1752,10 +3443,10 @@ function EndRunLeaderboardSection({ game }: { game: GameState }) {
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 12,
-        padding: '9px 13px',
-        background: '#14121a',
-        border: '1px solid #3f3a44',
-        borderRadius: 3,
+        padding: '10px 14px',
+        background: 'rgba(14, 12, 20, 0.9)',
+        border: '1px solid rgba(196, 152, 74, 0.3)',
+        borderRadius: 10,
         fontSize: 13,
       }}
     >
@@ -1768,7 +3459,7 @@ function EndRunLeaderboardSection({ game }: { game: GameState }) {
         className="btn-stone font-ui"
         data-testid="btn-open-leaderboard"
         onClick={() => setModal('leaderboard')}
-        style={{ padding: '5px 11px', fontSize: 12, fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
+        style={{ padding: '5px 12px', borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
       >
         Лидерборд
       </button>
@@ -1779,7 +3470,12 @@ function EndRunLeaderboardSection({ game }: { game: GameState }) {
 export function LeaderboardModal() {
   const { leaderboard, leaderboardStatus, refreshLeaderboard, characterProfile, setModal } = useGameStore();
   const activeKey = normalizeLeaderboardKey(characterProfile.name);
-  const rankColor = (idx: number) => (idx === 0 ? '#f7d469' : idx === 1 ? '#d2dae4' : idx === 2 ? '#cf8c54' : '#9e9382');
+  const rankBadgeStyle = (idx: number): React.CSSProperties => {
+    if (idx === 0) return { color: '#1e1608', background: 'linear-gradient(135deg, #fff0a8, #d4932a)', boxShadow: '0 0 10px rgba(247,212,105,0.5)' };
+    if (idx === 1) return { color: '#181c22', background: 'linear-gradient(135deg, #f0f4f8, #9eaab8)' };
+    if (idx === 2) return { color: '#1e120a', background: 'linear-gradient(135deg, #f2be8e, #a86432)' };
+    return { color: '#a89c88', background: 'rgba(255,255,255,0.06)' };
+  };
   const onlineMode = isOnlineApiConfigured();
 
   useEffect(() => {
@@ -1796,111 +3492,141 @@ export function LeaderboardModal() {
           : null;
 
   return (
-    <ModalBackdrop onClose={() => setModal('none')} zIndex={60}>
+    <ModalBackdrop onClose={() => setModal('none')} zIndex={60} maxWidth={560}>
       <div
-        className="panel-stone scroll-dark"
+        className="panel-stone"
         data-testid="leaderboard-modal"
-        style={{ padding: 18, maxWidth: 520, width: '100%', margin: '0 auto', overflowY: 'auto' }}
+        style={{
+          ...VAULT_STONE_STYLE,
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '86vh',
+          overflow: 'hidden',
+        }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-            <span className="font-display" style={{ fontSize: 24, color: '#f7d469' }}>
+        <div style={HEADER_BAR_STYLE}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span className="font-ui" style={MODAL_TITLE_STYLE}>
               Лидерборд
             </span>
             {statusMeta && (
-              <span className="font-ui" style={{ fontSize: 12, color: statusMeta.color, fontWeight: 600 }}>
-                • {statusMeta.label}
+              <span
+                className="font-ui"
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: statusMeta.color,
+                  border: `1px solid ${statusMeta.color}66`,
+                  borderRadius: 999,
+                  padding: '2px 9px',
+                }}
+              >
+                {statusMeta.label}
               </span>
             )}
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 7 }}>
             {onlineMode && (
               <button
+                type="button"
                 className="btn-stone font-ui"
                 onClick={() => void refreshLeaderboard()}
                 disabled={leaderboardStatus === 'loading'}
-                style={{ padding: '6px 10px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
+                style={{ padding: '6px 11px', borderRadius: 7, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
               >
                 Обновить
               </button>
             )}
-            <button
-              className="btn-stone font-ui"
-              onClick={() => setModal('none')}
-              style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
-            >
+            <button type="button" className="btn-stone font-ui" onClick={() => setModal('none')} style={CLOSE_BTN_STYLE}>
               <span className="kbd-key">[Esc]</span>Закрыть
             </button>
           </div>
         </div>
 
-        {leaderboard.length === 0 ? (
-          <div
-            className="font-ui"
-            style={{
-              padding: '22px 16px',
-              textAlign: 'center',
-              background: '#14121a',
-              border: '1px solid #2f2c36',
-              borderRadius: 3,
-              fontSize: 13.5,
-              color: '#a89d8a',
-            }}
-          >
-            В рейтинге пока нет записей. Завершите забег, чтобы попасть в таблицу.
-          </div>
-        ) : (
-          <div style={{ border: '1px solid #3a343a', borderRadius: 3, overflow: 'hidden', background: '#14121a' }}>
+        <div className="scroll-dark" style={{ flex: 1, overflowY: 'auto', padding: '16px 20px 20px' }}>
+          {leaderboard.length === 0 ? (
             <div
               className="font-ui"
               style={{
-                display: 'grid',
-                gridTemplateColumns: '48px 1fr 112px',
-                padding: '8px 12px',
-                fontSize: 11.5,
-                fontWeight: 700,
-                letterSpacing: '0.06em',
-                color: '#a89a84',
-                borderBottom: '1px solid #2e2a34',
-                background: 'rgba(255, 240, 210, 0.03)',
+                padding: '26px 18px',
+                textAlign: 'center',
+                background: 'rgba(12, 10, 17, 0.8)',
+                border: '1px solid rgba(130, 118, 108, 0.25)',
+                borderRadius: 10,
+                fontSize: 13.5,
+                color: '#a89d8a',
               }}
             >
-              <span>#</span>
-              <span>ИМЯ</span>
-              <span style={{ textAlign: 'right' }}>МАКС. ЭТАЖ</span>
+              В рейтинге пока нет записей. Завершите забег, чтобы попасть в таблицу.
             </div>
-            {leaderboard.map((entry, idx) => {
-              const isMe = normalizeLeaderboardKey(entry.name) === activeKey;
-              return (
-                <div
-                  key={normalizeLeaderboardKey(entry.name)}
-                  data-testid={`lb-row-${idx}`}
-                  className="font-ui"
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '48px 1fr 112px',
-                    alignItems: 'center',
-                    padding: '9px 12px',
-                    fontSize: 13.5,
-                    borderBottom: idx < leaderboard.length - 1 ? '1px solid #24212b' : 'none',
-                    background: isMe ? 'rgba(212, 147, 42, 0.12)' : 'transparent',
-                    color: isMe ? '#fff4d0' : '#e6dac2',
-                  }}
-                >
-                  <span style={{ fontWeight: 700, color: rankColor(idx), fontVariantNumeric: 'tabular-nums' }}>
-                    {idx + 1}
-                  </span>
-                  <span style={{ fontWeight: isMe ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {entry.name}
-                  </span>
-                  <span style={{ textAlign: 'right', fontWeight: 700, color: '#84f0e6', fontVariantNumeric: 'tabular-nums' }}>
-                    {entry.maxFloor}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
+          ) : (
+            <div style={{ border: '1px solid rgba(196, 152, 74, 0.28)', borderRadius: 10, overflow: 'hidden', background: 'rgba(12, 10, 17, 0.88)' }}>
+              <div
+                className="font-ui"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '52px 1fr 112px',
+                  padding: '9px 14px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.1em',
+                  color: '#bfa988',
+                  borderBottom: '1px solid rgba(212, 162, 78, 0.2)',
+                  background: 'rgba(255, 236, 192, 0.04)',
+                }}
+              >
+                <span>#</span>
+                <span>ИМЯ</span>
+                <span style={{ textAlign: 'right' }}>МАКС. ЭТАЖ</span>
+              </div>
+              {leaderboard.map((entry, idx) => {
+                const isMe = normalizeLeaderboardKey(entry.name) === activeKey;
+                return (
+                  <div
+                    key={normalizeLeaderboardKey(entry.name)}
+                    data-testid={`lb-row-${idx}`}
+                    className="font-ui"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '52px 1fr 112px',
+                      alignItems: 'center',
+                      padding: '10px 14px',
+                      fontSize: 13.5,
+                      borderBottom: idx < leaderboard.length - 1 ? '1px solid rgba(255, 255, 255, 0.05)' : 'none',
+                      background: isMe ? 'rgba(212, 147, 42, 0.14)' : 'transparent',
+                      color: isMe ? '#fff4d0' : '#e6dac2',
+                    }}
+                  >
+                    <span>
+                      <span
+                        style={{
+                          width: 24,
+                          height: 24,
+                          borderRadius: '50%',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: 12,
+                          fontWeight: 800,
+                          ...rankBadgeStyle(idx),
+                        }}
+                      >
+                        {idx + 1}
+                      </span>
+                    </span>
+                    <span style={{ fontWeight: isMe ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {entry.name}
+                    </span>
+                    <span style={{ textAlign: 'right', fontWeight: 800, color: '#84f0e6', fontVariantNumeric: 'tabular-nums' }}>
+                      {entry.maxFloor}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </ModalBackdrop>
   );
@@ -1909,38 +3635,99 @@ export function LeaderboardModal() {
 export function DeathModal({ game }: { game: GameState }) {
   const { returnToTitle, startNewRun, rewindToFloorStart } = useGameStore();
   return (
-    <ModalBackdrop>
-      <div className="panel-stone scroll-dark" style={{ padding: 28, textAlign: 'center', borderColor: '#eb3b49', overflowY: 'auto' }}>
-        <div className="font-display" style={{ fontSize: 36, color: '#ff6b6b', marginBottom: 10 }}>
+    <ModalBackdrop maxWidth={620}>
+      <div
+        className="panel-stone scroll-dark"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Смерть"
+        data-testid="death-modal"
+        style={{
+          ...VAULT_STONE_STYLE,
+          borderColor: 'rgba(224, 58, 72, 0.65)',
+          background:
+            'radial-gradient(ellipse at 50% 0%, rgba(206, 36, 52, 0.22) 0%, transparent 58%), linear-gradient(180deg, rgba(24, 12, 16, 0.98) 0%, rgba(10, 7, 10, 0.99) 100%)',
+          boxShadow: '0 28px 72px rgba(0, 0, 0, 0.92), 0 0 44px rgba(212, 40, 56, 0.24), inset 0 1px 0 rgba(255, 166, 168, 0.22)',
+          padding: '32px 28px',
+          textAlign: 'center',
+          overflowY: 'auto',
+        }}
+      >
+        <div
+          className="font-lore"
+          style={{ fontSize: 40, color: '#ff7a7a', marginBottom: 8, textShadow: '0 4px 20px rgba(220, 32, 48, 0.5)' }}
+        >
           Вы погибли
         </div>
-        <p style={{ color: '#f2e7d2', fontSize: 16 }}>{game.deathCause}</p>
+        <div
+          className="font-ui"
+          style={{
+            display: 'inline-block',
+            marginBottom: 14,
+            padding: '5px 15px',
+            borderRadius: 999,
+            background: 'rgba(132, 24, 34, 0.28)',
+            border: '1px solid rgba(235, 72, 82, 0.42)',
+            color: '#f5e8d6',
+            fontSize: 15,
+          }}
+        >
+          {game.deathCause}
+        </div>
         {TEMP_REWIND_ON_DEATH ? (
-          <p style={{ color: '#cbbba0', fontSize: 13.5, lineHeight: 1.55 }}>
+          <p className="font-ui" style={{ color: '#cbbba0', fontSize: 13.5, lineHeight: 1.55, margin: '6px auto 0', maxWidth: 460 }}>
             Временный режим: при откате время вернётся к моменту входа на <strong>{game.floor}-й этаж</strong> со всеми навыками, характеристиками и предметами.
           </p>
         ) : (
           <>
-            <p style={{ color: '#b5a892', fontSize: 13.5, lineHeight: 1.55 }}>
+            <p className="font-ui" style={{ color: '#c4b49c', fontSize: 13.5, lineHeight: 1.55, margin: '6px auto 0', maxWidth: 460 }}>
               Весь лут, статы и навыки этого забега сброшены. Опыт и открытые знания остались в вашей памяти и «Хрониках Лабиринта».
             </p>
             <EndRunLeaderboardSection game={game} />
           </>
         )}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'center', marginTop: 20 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 11, justifyContent: 'center', marginTop: 22 }}>
           {TEMP_REWIND_ON_DEATH && (
             <button
+              type="button"
               className="btn-stone font-ui"
               onClick={() => void rewindToFloorStart()}
-              style={{ padding: '11px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer', borderColor: '#f5cc53', color: '#f7d469' }}
+              style={{
+                padding: '11px 22px',
+                borderRadius: 9,
+                fontSize: 14,
+                fontWeight: 700,
+                cursor: 'pointer',
+                borderColor: '#f5cc53',
+                color: '#ffe088',
+              }}
             >
               Откатить время к входу на {game.floor}-й этаж
             </button>
           )}
-          <button className="btn-stone font-ui" onClick={() => void startNewRun(game.difficulty)} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer', borderColor: '#eb3b49' }}>
-            Начать заново ({game.difficulty === 'true' ? 'Настоящая' : 'Обычная'})
+          <button
+            type="button"
+            className="btn-stone font-ui"
+            onClick={() => void startNewRun('true')}
+            style={{
+              padding: '11px 22px',
+              borderRadius: 9,
+              fontSize: 14,
+              fontWeight: 700,
+              cursor: 'pointer',
+              background: 'linear-gradient(180deg, rgba(146, 30, 42, 0.72) 0%, rgba(68, 16, 22, 0.96) 100%)',
+              borderColor: '#e84856',
+              color: '#fff2f0',
+            }}
+          >
+            Начать заново (Настоящая)
           </button>
-          <button className="btn-stone font-ui" onClick={() => void returnToTitle()} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+          <button
+            type="button"
+            className="btn-stone font-ui"
+            onClick={() => void returnToTitle()}
+            style={{ padding: '11px 22px', borderRadius: 9, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}
+          >
             В главное меню
           </button>
         </div>
@@ -1958,27 +3745,60 @@ export function BlacksmithCraftModal({ game }: { game: GameState }) {
     p.inventory.reduce((sum, it) => (it && it.itemId === id ? sum + it.count : sum), 0);
 
   return (
-    <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_CRAFT' })}>
-      <div className="panel-stone scroll-dark" data-testid="blacksmith-craft-modal" style={{ padding: 18, maxWidth: 680, width: '100%', margin: '0 auto', overflowY: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <span className="font-display" style={{ fontSize: 22, color: '#f7d469' }}>
-            Кузница у входа • <span className="font-ui" style={{ fontSize: 17 }}>{p.gold} G</span>
-          </span>
+    <ModalBackdrop onClose={() => sendCommand({ type: 'CLOSE_CRAFT' })} maxWidth={760}>
+      <div
+        className="panel-stone"
+        data-testid="blacksmith-craft-modal"
+        style={{
+          ...VAULT_STONE_STYLE,
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '90vh',
+          overflow: 'hidden',
+        }}
+      >
+        <div style={HEADER_BAR_STYLE}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 13, flexWrap: 'wrap' }}>
+            <img
+              src={`${ASSETS_BASE}assets/portraits/portrait_blacksmith.png`}
+              alt="Кузнец"
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 10,
+                objectFit: 'cover',
+                border: '1.5px solid #e08e44',
+                boxShadow: '0 4px 14px rgba(0, 0, 0, 0.65)',
+              }}
+            />
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span className="font-ui" style={MODAL_TITLE_STYLE}>
+                  Кузница у входа
+                </span>
+                <GoldCrestPill gold={p.gold} />
+              </div>
+              <div className="font-ui" style={{ fontSize: 12, color: '#b5a68e', marginTop: 1 }}>
+                Кузнец перековывает трофеи нижних и верхних ярусов в надёжное снаряжение
+              </div>
+            </div>
+          </div>
           <button
+            type="button"
             className="btn-stone font-ui"
             onClick={() => sendCommand({ type: 'CLOSE_CRAFT' })}
-            style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+            style={CLOSE_BTN_STYLE}
           >
             <span className="kbd-key">[Esc]</span>Закрыть
           </button>
         </div>
-        <div className="font-ui" style={{ fontSize: 13, color: '#c4b59d', marginBottom: 12 }}>
-          Кузнец перековывает трофеи нижних и верхних ярусов в надёжное снаряжение.
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+
+        <div className="scroll-dark" style={{ flex: 1, overflowY: 'auto', padding: '16px 20px 20px', display: 'flex', flexDirection: 'column', gap: 9 }}>
           {BLACKSMITH_RECIPES.map((recipe) => {
             const outDef = ITEMS[recipe.outputItemId];
             if (!outDef) return null;
+            const meta = getItemVisualMeta(outDef);
             const hasPrimary = recipe.ingredients.every((ing) => countItem(ing.itemId) >= ing.count);
             const hasAlt = Boolean(
               recipe.altIngredients &&
@@ -1993,38 +3813,73 @@ export function BlacksmithCraftModal({ game }: { game: GameState }) {
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  gap: 12,
-                  padding: '10px 12px',
-                  background: '#14121a',
-                  border: `1px solid ${canAfford ? '#8c6a38' : '#2f2c36'}`,
-                  borderRadius: 3,
+                  gap: 13,
+                  padding: '11px 13px',
+                  borderRadius: 10,
+                  background: canAfford
+                    ? `linear-gradient(90deg, rgba(196, 128, 42, 0.14) 0%, rgba(15, 13, 21, 0.97) 65%)`
+                    : 'rgba(14, 12, 20, 0.92)',
+                  border: `1px solid ${canAfford ? 'rgba(226, 174, 72, 0.56)' : 'rgba(120, 110, 100, 0.25)'}`,
                 }}
               >
-                <div style={{ flex: 1 }}>
-                  <div className="font-ui" style={{ fontSize: 14, fontWeight: 700, color: canAfford ? '#fff4d0' : '#b8ab95' }}>
-                    {outDef.name}{recipe.outputCount > 1 ? ` ×${recipe.outputCount}` : ''}
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 11, flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 9,
+                      background: 'rgba(10, 8, 15, 0.9)',
+                      border: `1px solid ${meta.border}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ItemIcon def={outDef} color={meta.border} size={32} />
                   </div>
-                  <div className="font-ui" style={{ fontSize: 12, color: '#b5a892', marginTop: 2 }}>
-                    {outDef.description}
-                  </div>
-                  <div className="font-ui" style={{ fontSize: 12, marginTop: 5, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    {recipe.ingredients.map((ing) => {
-                      const have = countItem(ing.itemId);
-                      const ok = have >= ing.count;
-                      return (
-                        <span key={ing.itemId} style={{ color: ok ? '#88c474' : '#d98a7c' }}>
-                          {ITEMS[ing.itemId]?.name ?? ing.itemId}: {have}/{ing.count}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="font-ui" style={{ fontSize: 14.5, fontWeight: 700, color: canAfford ? '#fff4d4' : '#b8ab95' }}>
+                      {outDef.name}
+                      {recipe.outputCount > 1 ? ` ×${recipe.outputCount}` : ''}
+                    </div>
+                    <div className="font-ui" style={{ fontSize: 12, color: '#b5a892', marginTop: 2 }}>
+                      {outDef.description}
+                    </div>
+                    <div className="font-ui" style={{ fontSize: 11.5, marginTop: 6, display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                      {recipe.ingredients.map((ing) => {
+                        const have = countItem(ing.itemId);
+                        const ok = have >= ing.count;
+                        return (
+                          <span
+                            key={ing.itemId}
+                            style={{
+                              color: ok ? '#93e88c' : '#e69082',
+                              background: ok ? 'rgba(60, 154, 104, 0.16)' : 'rgba(196, 62, 52, 0.16)',
+                              border: `1px solid ${ok ? 'rgba(128, 212, 134, 0.36)' : 'rgba(226, 108, 96, 0.36)'}`,
+                              borderRadius: 999,
+                              padding: '1px 8px',
+                            }}
+                          >
+                            {ITEMS[ing.itemId]?.name ?? ing.itemId}: {have}/{ing.count}
+                          </span>
+                        );
+                      })}
+                      {recipe.altIngredients && recipe.altIngredients.length > 0 && (
+                        <span style={{ color: '#9c9282', alignSelf: 'center' }}>
+                          или {recipe.altIngredients.map((ing) => `${ITEMS[ing.itemId]?.name ?? ing.itemId} (${countItem(ing.itemId)}/${ing.count})`).join(', ')}
                         </span>
-                      );
-                    })}
-                    {recipe.altIngredients && recipe.altIngredients.length > 0 && (
-                      <span style={{ color: '#9c9282' }}>
-                        или {recipe.altIngredients.map((ing) => `${ITEMS[ing.itemId]?.name ?? ing.itemId} (${countItem(ing.itemId)}/${ing.count})`).join(', ')}
+                      )}
+                      <span
+                        style={{
+                          color: p.gold >= recipe.goldCost ? '#ffe086' : '#e69082',
+                          fontWeight: 700,
+                          alignSelf: 'center',
+                        }}
+                      >
+                        {recipe.goldCost} G
                       </span>
-                    )}
-                    <span style={{ color: p.gold >= recipe.goldCost ? '#f7d469' : '#d98a7c' }}>
-                      {recipe.goldCost} G
-                    </span>
+                    </div>
                   </div>
                 </div>
                 <button
@@ -2034,12 +3889,16 @@ export function BlacksmithCraftModal({ game }: { game: GameState }) {
                   disabled={!canAfford}
                   onClick={() => sendCommand({ type: 'CRAFT_RECIPE', recipeId: recipe.id })}
                   style={{
-                    padding: '7px 14px',
+                    padding: '8px 16px',
+                    borderRadius: 8,
                     fontSize: 13,
                     fontWeight: 700,
                     cursor: canAfford ? 'pointer' : 'not-allowed',
-                    borderColor: canAfford ? '#f5cc53' : '#3a343a',
-                    color: canAfford ? '#f7d469' : '#736a7a',
+                    background: canAfford
+                      ? 'linear-gradient(180deg, rgba(132, 86, 28, 0.72) 0%, rgba(62, 38, 16, 0.96) 100%)'
+                      : undefined,
+                    borderColor: canAfford ? '#f5cc53' : 'rgba(120, 110, 100, 0.3)',
+                    color: canAfford ? '#fff3cc' : '#736a7a',
                     flexShrink: 0,
                   }}
                 >
@@ -2054,6 +3913,13 @@ export function BlacksmithCraftModal({ game }: { game: GameState }) {
   );
 }
 
+function formatRunTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
 export function VictoryFloor1Modal({ game }: { game: GameState }) {
   const { returnToTitle, startNewRun } = useGameStore();
   const foundSkills = Object.entries(game.player.skills)
@@ -2062,34 +3928,99 @@ export function VictoryFloor1Modal({ game }: { game: GameState }) {
   const floorLabel = `${game.floor}-й этаж пройден!`;
 
   return (
-    <ModalBackdrop>
-      <div className="panel-gold scroll-dark" style={{ padding: 26, textAlign: 'center', overflowY: 'auto' }}>
-        <div className="font-display" style={{ fontSize: 34, color: '#f7d469', marginBottom: 8 }}>
+    <ModalBackdrop maxWidth={640}>
+      <div
+        className="panel-gold scroll-dark"
+        style={{
+          ...VAULT_GOLD_STYLE,
+          padding: '30px 28px',
+          textAlign: 'center',
+          overflowY: 'auto',
+        }}
+      >
+        <div
+          className="font-lore"
+          style={{
+            fontSize: 38,
+            color: '#ffe086',
+            marginBottom: 8,
+            textShadow: '0 4px 20px rgba(232, 174, 52, 0.45)',
+          }}
+        >
           {floorLabel}
         </div>
-        {game.floor >= 2 && (
-          <p style={{ color: '#cbbba0', fontSize: 13.5, marginTop: 0 }}>
-            Путь на {game.floor + 1}-й этаж пока запечатан. Ваши подвиги вписаны в Хроники.
-          </p>
-        )}
-        <p style={{ color: '#f2e7d2', fontSize: 15 }}>
-          Режим: <strong>{game.difficulty === 'true' ? 'Настоящая' : 'Обычная'}</strong> • Ходов: <strong>{game.turn}</strong> • Уровень: <strong>{game.player.level}</strong>
+        <p className="font-ui" style={{ color: '#d6c4a4', fontSize: 14, marginTop: 0, marginBottom: 14 }}>
+          Логово пройдено. Ваши подвиги вписаны в Хроники Лабиринта.
         </p>
-        <div style={{ textAlign: 'left', background: '#14121a', border: '1px solid #d4932a', borderRadius: 2, padding: 14, margin: '14px 0', fontSize: 13.5, lineHeight: 1.55 }}>
-          <div className="font-ui" style={{ fontWeight: 700, color: '#84f0e6', marginBottom: 6 }}>
-            Открытые навыки в этом забеге ({foundSkills.length})
+
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 9, flexWrap: 'wrap', marginBottom: 16 }}>
+          {[
+            { l: 'Режим', v: 'Настоящая', c: '#ffe086' },
+            { l: 'Время', v: formatRunTime(game.timeSeconds), c: '#84f0e6' },
+            { l: 'Уровень', v: `${game.player.level}`, c: '#93e88c' },
+          ].map((pill) => (
+            <span
+              key={pill.l}
+              className="font-ui"
+              style={{
+                padding: '5px 13px',
+                borderRadius: 999,
+                background: 'rgba(14, 11, 16, 0.85)',
+                border: '1px solid rgba(212, 162, 78, 0.42)',
+                fontSize: 13,
+                color: '#cbbba0',
+              }}
+            >
+              {pill.l}: <strong style={{ color: pill.c }}>{pill.v}</strong>
+            </span>
+          ))}
+        </div>
+
+        <div
+          style={{
+            textAlign: 'left',
+            background: 'rgba(14, 11, 16, 0.86)',
+            border: '1px solid rgba(212, 162, 78, 0.48)',
+            borderRadius: 10,
+            padding: '13px 15px',
+            margin: '14px 0',
+          }}
+        >
+          <div className="font-ui" style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: '#84f0e6', marginBottom: 6 }}>
+            ОТКРЫТЫЕ НАВЫКИ В ЭТОМ СПУСКЕ ({foundSkills.length})
           </div>
-          <div style={{ color: '#88c474' }}>
+          <div className="font-ui" style={{ fontSize: 13.5, lineHeight: 1.5, color: '#9de09a' }}>
             {foundSkills.join(', ') || 'ни одного'}
           </div>
         </div>
+
         <EndRunLeaderboardSection game={game} />
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 18 }}>
-          <button className="btn-stone font-ui" onClick={() => void startNewRun('true')} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer', borderColor: '#f5cc53' }}>
-            Новый забег (идеальный маршрут)
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 11, justifyContent: 'center', marginTop: 20 }}>
+          <button
+            type="button"
+            className="btn-stone font-ui"
+            onClick={() => void startNewRun('true')}
+            style={{
+              padding: '11px 24px',
+              borderRadius: 9,
+              fontSize: 14,
+              fontWeight: 700,
+              cursor: 'pointer',
+              background: 'linear-gradient(180deg, #7a5525 0%, #462f16 100%)',
+              borderColor: '#f5cc53',
+              color: '#fff4d6',
+            }}
+          >
+            Новый спуск
           </button>
-          <button className="btn-stone font-ui" onClick={() => void returnToTitle()} style={{ padding: '11px 22px', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
-            Главное меню
+          <button
+            type="button"
+            className="btn-stone font-ui"
+            onClick={() => void returnToTitle()}
+            style={{ padding: '11px 24px', borderRadius: 9, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}
+          >
+            В главное меню
           </button>
         </div>
       </div>
@@ -2100,65 +4031,82 @@ export function VictoryFloor1Modal({ game }: { game: GameState }) {
 export function HelpModal() {
   const { setModal, hideStartGuide, setHideStartGuide } = useGameStore();
   const cardStyle: React.CSSProperties = {
-    background: '#14121a',
-    border: '1px solid #3f3a44',
-    borderRadius: 3,
-    padding: '12px 14px',
+    background: 'linear-gradient(180deg, rgba(20, 17, 27, 0.94) 0%, rgba(12, 10, 18, 0.97) 100%)',
+    border: '1px solid rgba(196, 152, 74, 0.24)',
+    borderRadius: 10,
+    padding: '13px 15px',
     fontSize: 13.5,
     lineHeight: 1.55,
     color: '#efe4cc',
+    boxShadow: 'inset 0 1px 0 rgba(255, 232, 178, 0.08)',
   };
   const cardTitleStyle: React.CSSProperties = {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: 700,
-    letterSpacing: '0.03em',
+    letterSpacing: '0.07em',
+    textTransform: 'uppercase',
     color: '#f7d469',
-    marginBottom: 6,
+    marginBottom: 8,
   };
   const keyStyle: React.CSSProperties = {
-    color: '#f7d469',
+    display: 'inline-block',
+    color: '#ffe086',
     fontWeight: 700,
+    background: 'rgba(132, 94, 34, 0.26)',
+    border: '1px solid rgba(226, 174, 68, 0.44)',
+    borderRadius: 5,
+    padding: '0 6px',
+    fontSize: 12,
+    lineHeight: '19px',
   };
 
   return (
-    <ModalBackdrop onClose={() => setModal('none')}>
+    <ModalBackdrop onClose={() => setModal('none')} maxWidth={780}>
       <div
         className="panel-stone"
         style={{
+          ...VAULT_STONE_STYLE,
           display: 'flex',
           flexDirection: 'column',
-          maxHeight: 'min(88vh, 720px)',
+          maxHeight: 'min(90vh, 740px)',
           overflow: 'hidden',
           padding: 0,
-          maxWidth: 740,
           width: '100%',
           margin: '0 auto',
         }}
         data-testid="help-modal"
       >
         {/* Pinned Header */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: 12,
-            padding: '18px 22px 12px',
-            flexShrink: 0,
-          }}
-        >
+        <div style={HEADER_BAR_STYLE}>
           <div>
-            <div className="font-display" style={{ fontSize: 24, color: '#f7d469', lineHeight: 1.15 }}>
-              Как играть
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span className="font-ui" style={MODAL_TITLE_STYLE}>
+                Как играть
+              </span>
+              <span
+                className="font-ui"
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: '2px 9px',
+                  borderRadius: 999,
+                  color: '#ffe086',
+                  background: 'rgba(148, 92, 26, 0.28)',
+                  border: '1px solid rgba(232, 178, 72, 0.5)',
+                }}
+              >
+                Режим: Настоящая
+              </span>
             </div>
-            <div className="font-ui" style={{ fontSize: 12.5, color: '#b5a892', marginTop: 3 }}>
-              Базовое управление — можно открыть в любой момент клавишей <strong style={{ color: '#f7d469' }}>[H]</strong>
+            <div className="font-ui" style={{ fontSize: 12.5, color: '#b5a68e', marginTop: 2 }}>
+              Управление в реальном времени — можно открыть клавишей <strong style={{ color: '#f7d469' }}>[H]</strong>
             </div>
           </div>
           <button
+            type="button"
             className="btn-stone font-ui"
             onClick={() => setModal('none')}
-            style={{ padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
+            style={CLOSE_BTN_STYLE}
           >
             <span className="kbd-key">[Esc]</span>Закрыть
           </button>
@@ -2170,54 +4118,63 @@ export function HelpModal() {
           style={{
             flex: 1,
             overflowY: 'auto',
-            padding: '0 22px 14px',
+            padding: '16px 20px 14px',
           }}
         >
-          <div className="help-modal-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
+          <div className="help-modal-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div style={cardStyle}>
-              <div className="font-ui" style={cardTitleStyle}>1. Движение и шаги</div>
-              <div><span style={keyStyle}>WASD / Стрелки / Клик по клетке</span> — ходить по карте.</div>
-              <div><span style={keyStyle}>Пробел</span> — пропустить ход на месте.</div>
-              <div style={{ color: '#cbbba0', marginTop: 4 }}>Игра пошаговая: пока вы не сделали ход, враги ждут.</div>
+              <div className="font-ui" style={cardTitleStyle}>1. Движение и рывок</div>
+              <div><span style={keyStyle}>WASD / Стрелки</span> — плавное движение по подземелью.</div>
+              <div style={{ marginTop: 6 }}><span style={keyStyle}>Мышь</span> — направление взгляда, ударов и выстрелов.</div>
+              <div style={{ marginTop: 6 }}><span style={keyStyle}>SPACE</span> — рывок с неуязвимостью (2 заряда, быстро восстанавливаются).</div>
             </div>
 
             <div style={cardStyle}>
-              <div className="font-ui" style={cardTitleStyle}>2. Общение, ловушки и предметы</div>
-              <div><span style={keyStyle}>Шагните прямо</span> в персонажа, сундук или подозрительную стену — либо подойдите рядом и нажмите <span style={keyStyle}>E</span>.</div>
-              <div style={{ marginTop: 4 }}><span style={keyStyle}>Обезвреживание ловушек:</span> подойдите к ловушке и нажмите <span style={keyStyle}>[E]</span> (тратит время, навык ускоряет снятие).</div>
-              <div style={{ marginTop: 4 }}><span style={keyStyle}>Подобрать лут:</span> встаньте на мешочек и нажмите <span style={keyStyle}>E</span>.</div>
+              <div className="font-ui" style={cardTitleStyle}>2. Бой и парирование</div>
+              <div><span style={keyStyle}>ЛКМ</span> — серия из 3 быстрых ударов (можно удерживать).</div>
+              <div style={{ marginTop: 6 }}><span style={keyStyle}>ПКМ</span> — мощный удар с повышенным уроном и отбрасыванием.</div>
+              <div style={{ marginTop: 6 }}><span style={keyStyle}>SHIFT</span> — блок (удержание) и идеальное парирование (нажмите в момент удара!).</div>
+              <div style={{ marginTop: 6 }}><span style={keyStyle}>Q / Tab</span> — мгновенная смена оружия.</div>
             </div>
 
             <div style={cardStyle}>
-              <div className="font-ui" style={cardTitleStyle}>3. Как сражаться</div>
-              <div><span style={keyStyle}>Ближний бой:</span> шагните прямо в клетку с врагом.</div>
-              <div style={{ marginTop: 4 }}><span style={{ color: '#ff8a82', fontWeight: 700 }}>Красные клетки [!] / пунктирные линии</span> — предупреждения о замахе врага или линии выстрела (<strong style={{ color: '#fff4d0' }}>уйдите в сторону</strong> или нажмите <span style={keyStyle}>[B]</span> Блок).</div>
-              <div style={{ marginTop: 4 }}><span style={keyStyle}>F</span> — наблюдать • <span style={keyStyle}>Q</span> — сменить оружие • <span style={keyStyle}>1–3</span> — активные навыки (<span style={keyStyle}>[K]</span>).</div>
-              <div style={{ marginTop: 4 }}><span style={keyStyle}>Навык оружия:</span> кнопка <span style={keyStyle}>[R]</span> (когда экипировано оружие с особым навыком).</div>
-              <div style={{ marginTop: 4 }}><span style={keyStyle}>Лук / магия / бросок:</span> выберите действие внизу (или в рюкзаке) и кликните по цели.</div>
+              <div className="font-ui" style={cardTitleStyle}>3. Навыки и телеграфы</div>
+              <div><span style={keyStyle}>1–3</span> — активные навыки (выберите в окне <span style={keyStyle}>K</span>).</div>
+              <div style={{ marginTop: 6 }}><span style={keyStyle}>R</span> — особый навык оружия (когда экипировано особое оружие).</div>
+              <div style={{ marginTop: 6 }}><span style={keyStyle}>F</span> — чутьё (обзор и чтение повадок врагов).</div>
+              <div style={{ marginTop: 6 }}>
+                <span style={{ color: '#ff8a88', fontWeight: 700 }}>Красные зоны на полу</span> — опасные замахи и разбеги врагов: уходите рывком или ловите в парирование.
+              </div>
             </div>
 
             <div style={cardStyle}>
-              <div className="font-ui" style={cardTitleStyle}>4. Лечение и меню</div>
-              <div><span style={keyStyle}>Рюкзак [I]:</span> надеть вещи, поесть, перевязать рану, выпить зелье. Любой лишний предмет можно <strong style={{ color: '#ff9ca3' }}>уничтожить</strong> в карточке предмета.</div>
-              <div style={{ marginTop: 4 }}><span style={keyStyle}>K</span> — Навыки • <span style={keyStyle}>C</span> — Статус • <span style={keyStyle}>N</span> — Чат • <span style={keyStyle}>Esc</span> — закрыть окно.</div>
-              <div style={{ color: '#cbbba0', marginTop: 4 }}>Если часть тела на силуэте сверху пожелтела или покраснела — откройте <span style={keyStyle}>I</span> и полечитесь. В безопасных местах кнопка <strong style={{ color: '#e2d7fc' }}>«Отдых»</strong> снимает усталость.</div>
+              <div className="font-ui" style={cardTitleStyle}>4. Взаимодействие и меню</div>
+              <div>
+                <span style={keyStyle}>E</span> — разговор, сундуки, двери, рычаги, подбор лута и обезвреживание ловушек (удерживайте рядом с ловушкой).
+              </div>
+              <div style={{ marginTop: 6 }}>
+                <span style={keyStyle}>I</span> — Рюкзак • <span style={keyStyle}>K</span> — Навыки • <span style={keyStyle}>C</span> — Статус.
+              </div>
+              <div style={{ marginTop: 6 }}>
+                <span style={keyStyle}>N</span> — Чат • <span style={keyStyle}>L</span> — Рейтинг • <span style={keyStyle}>Esc</span> — Пауза / закрыть окно.
+              </div>
+              <div style={{ color: '#cbbba0', marginTop: 6 }}>Открытие любого окна ставит бой на паузу.</div>
             </div>
           </div>
 
           <div
             className="font-ui"
             style={{
-              marginTop: 12,
-              padding: '9px 12px',
+              marginTop: 13,
+              padding: '10px 14px',
               background: 'rgba(27, 110, 120, 0.2)',
-              border: '1px solid #3c9aa0',
-              borderRadius: 3,
+              border: '1px solid rgba(82, 188, 196, 0.48)',
+              borderRadius: 9,
               fontSize: 13,
-              color: '#d8f5f2',
+              color: '#dcf7f4',
             }}
           >
-            <strong style={{ color: '#84f0e6' }}>С чего начать:</strong> подойдите к Сломанному человеку у пещеры на севере деревни и поговорите с ним — он выдаст стартовое снаряжение.
+            <strong style={{ color: '#84f0e6' }}>С чего начать:</strong> подойдите к Сломанному человеку у пещеры на севере деревни и нажмите <strong style={{ color: '#f7d469' }}>[E]</strong> — он выдаст стартовое снаряжение.
           </div>
         </div>
 
@@ -2228,8 +4185,9 @@ export function HelpModal() {
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: 12,
-            padding: '12px 22px 18px',
-            borderTop: '1px solid #3f3a44',
+            padding: '13px 20px 16px',
+            borderTop: '1px solid rgba(212, 162, 78, 0.22)',
+            background: 'rgba(10, 8, 14, 0.88)',
             flexWrap: 'wrap',
             flexShrink: 0,
           }}
@@ -2247,17 +4205,20 @@ export function HelpModal() {
             Больше не показывать при старте
           </label>
           <button
+            type="button"
             className="btn-stone font-ui"
             data-testid="btn-close-guide"
             onClick={() => setModal('none')}
             style={{
-              padding: '9px 22px',
+              padding: '9px 24px',
+              borderRadius: 8,
               fontSize: 14,
               fontWeight: 700,
               cursor: 'pointer',
-              background: '#1b6e78',
+              background: 'linear-gradient(180deg, #21818c 0%, #144d56 100%)',
               borderColor: '#7cf0e4',
-              color: '#fff4d0',
+              color: '#fff4d6',
+              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.5), 0 0 14px rgba(82, 188, 196, 0.22)',
             }}
           >
             Понятно, в путь!

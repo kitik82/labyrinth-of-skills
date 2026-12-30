@@ -2,7 +2,7 @@
   "name": "labyrinth-of-skills",
   "private": true,
   "version": "0.1.0",
-  "description": "Лабиринт Навыков — пошаговая тактическая dark-medieval pixel-art RPG",
+  "description": "Лабиринт Навыков — динамичная action-RPG в тёмно-средневековом стиле (60 FPS реалтайм)",
   "type": "module",
   "scripts": {
     "dev": "vite",

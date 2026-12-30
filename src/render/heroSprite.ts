@@ -372,22 +372,179 @@ export function drawHeroMapSprite(
   }
 }
 
-function previewWeaponKey(itemId: string): { key: string; gripX: number; gripY: number; angle: number; isStaff: boolean } {
+interface PreviewWeaponSpec {
+  key: string;
+  gripX: number;
+  gripY: number;
+  angle: number;
+  isStaff: boolean;
+  isSpiritWand?: boolean;
+  isBow?: boolean;
+  tipX?: number;
+  tipY?: number;
+}
+
+function previewWeaponKey(itemId: string): PreviewWeaponSpec {
   const def = ITEMS[itemId];
-  if (itemId === 'goblin_lord_glaive') return { key: 'weapon_lord_glaive', gripX: 14, gripY: 22, angle: 0.35, isStaff: false };
+  if (itemId === 'goblin_lord_glaive') {
+    return { key: 'weapon_lord_glaive', gripX: 14, gripY: 21, angle: 0.35, isStaff: false };
+  }
   if (itemId === 'lakiratas_sword' || itemId === 'lakiratas_relic_sword') {
-    return { key: 'weapon_lakiratas_sword', gripX: 6.5, gripY: 21.5, angle: 0.22, isStaff: false };
+    return { key: 'weapon_lakiratas_sword', gripX: 6.5, gripY: 25.5, angle: 0.22, isStaff: false };
   }
-  if (itemId === 'wand_of_random_spirits') return { key: 'weapon_wand_spirits', gripX: 12, gripY: 21, angle: 0.1, isStaff: true };
+  if (itemId === 'heavy_greatsword') {
+    return { key: 'weapon_heavy_greatsword', gripX: 7, gripY: 25, angle: 0.24, isStaff: false };
+  }
+  if (itemId === 'orc_cleaver') {
+    return { key: 'weapon_orc_cleaver', gripX: 5.5, gripY: 23, angle: 0.24, isStaff: false };
+  }
+  if (itemId === 'orc_war_spear') {
+    return { key: 'weapon_orc_war_spear', gripX: 14, gripY: 23, angle: 0.42, isStaff: false };
+  }
+  if (itemId === 'wand_of_random_spirits') {
+    return {
+      key: 'weapon_wand_spirits',
+      gripX: 11.5,
+      gripY: 21,
+      angle: -0.06,
+      isStaff: true,
+      isSpiritWand: true,
+      tipX: 17,
+      tipY: 6,
+    };
+  }
   if (itemId === 'iron_spear' || itemId === 'goblin_spear' || itemId === 'clawed_spear' || def?.weaponKind === 'spear') {
-    return { key: 'weapon_spear', gripX: 14, gripY: 22, angle: 0.42, isStaff: false };
+    return { key: 'weapon_spear', gripX: 15, gripY: 21, angle: 0.42, isStaff: false };
   }
-  if (itemId === 'old_dagger' || itemId === 'goblin_dagger' || itemId === 'assassin_dirk' || itemId === 'rat_bone_dagger' || def?.weaponKind === 'dagger') {
-    return { key: 'weapon_dagger', gripX: 6.5, gripY: 17.5, angle: 0.34, isStaff: false };
+  if (
+    itemId === 'old_dagger' ||
+    itemId === 'goblin_dagger' ||
+    itemId === 'assassin_dirk' ||
+    itemId === 'rat_bone_dagger' ||
+    def?.weaponKind === 'dagger'
+  ) {
+    return { key: 'weapon_dagger', gripX: 6, gripY: 18, angle: 0.34, isStaff: false };
   }
-  if (itemId === 'crude_bow' || def?.weaponKind === 'bow') return { key: 'weapon_bow', gripX: 15, gripY: 14, angle: 0, isStaff: false };
-  if (itemId === 'staff_of_flame' || def?.weaponKind === 'staff') return { key: 'weapon_staff', gripX: 12, gripY: 21, angle: 0.1, isStaff: true };
-  return { key: 'weapon_sword', gripX: 6.5, gripY: 21.5, angle: 0.22, isStaff: false };
+  if (itemId === 'crude_bow' || def?.weaponKind === 'bow' || def?.category === 'bow') {
+    return { key: 'weapon_bow', gripX: 16, gripY: 14, angle: 0, isStaff: false, isBow: true };
+  }
+  if (itemId === 'staff_of_flame' || def?.weaponKind === 'staff' || def?.category === 'staff') {
+    return { key: 'weapon_staff', gripX: 12.5, gripY: 21, angle: -0.08, isStaff: true, tipX: 18, tipY: 6 };
+  }
+  if (def?.weaponKind === 'shield' || def?.category === 'shield') {
+    if (itemId === 'phalanx_war_shield') {
+      return { key: 'weapon_phalanx_shield', gripX: 12, gripY: 14, angle: 0, isStaff: false };
+    }
+    if (itemId === 'heavy_tower_shield' || itemId === 'mine_shield') {
+      return { key: 'weapon_shield_tower', gripX: 12, gripY: 14, angle: 0, isStaff: false };
+    }
+    return { key: 'weapon_shield_wood', gripX: 11, gripY: 11, angle: 0, isStaff: false };
+  }
+  return { key: 'weapon_sword', gripX: 6.5, gripY: 22, angle: 0.22, isStaff: false };
+}
+
+function drawPreviewArm(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  hx: number,
+  hy: number,
+  cloakColor: string,
+  skinTone: string,
+  s: number,
+  layer: 'back' | 'hand'
+) {
+  const dx = hx - sx;
+  const dy = hy - sy;
+  const dist = Math.hypot(dx, dy) || 1;
+  const nx = -dy / dist;
+  const ny = dx / dist;
+  // Gentle outward elbow bend
+  const ex = (sx + hx) * 0.5 + nx * 1.1 * s;
+  const ey = (sy + hy) * 0.5 + Math.abs(ny) * 0.5 * s + 0.8 * s;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (layer === 'back') {
+    // Subtle dark outline
+    ctx.strokeStyle = '#14121a';
+    ctx.lineWidth = Math.max(2.2, 4.4 * s);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(ex, ey, hx, hy);
+    ctx.stroke();
+
+    // Cloak sleeve fill
+    ctx.strokeStyle = cloakColor || '#4a3222';
+    ctx.lineWidth = Math.max(1.4, 2.8 * s);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(ex, ey, (ex + hx) * 0.55, (ey + hy) * 0.55);
+    ctx.stroke();
+
+    // Leather bracer/cuff near wrist
+    ctx.strokeStyle = '#3d2b20';
+    ctx.lineWidth = Math.max(1.4, 2.6 * s);
+    ctx.beginPath();
+    ctx.moveTo((ex + hx) * 0.5, (ey + hy) * 0.5);
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+  } else {
+    // Brass bracer trim dot + clenched fist right over weapon grip
+    const bx = (ex + hx) * 0.5 + (hx - ex) * 0.24;
+    const by = (ey + hy) * 0.5 + (hy - ey) * 0.24;
+    ctx.fillStyle = '#14121a';
+    ctx.beginPath();
+    ctx.arc(bx, by, 1.55 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3d2b20';
+    ctx.beginPath();
+    ctx.arc(bx, by, 1.15 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c49b56';
+    ctx.beginPath();
+    ctx.arc(bx, by, 0.38 * s, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#14121a';
+    ctx.beginPath();
+    ctx.arc(hx, hy, 2.05 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = skinTone || '#c99672';
+    ctx.beginPath();
+    ctx.arc(hx, hy, 1.3 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 244, 224, 0.35)';
+    ctx.beginPath();
+    ctx.arc(hx - 0.3 * s, hy - 0.35 * s, 0.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function previewWeaponScale(key: string): number {
+  if (key === 'weapon_spear' || key === 'weapon_orc_war_spear' || key === 'weapon_lord_glaive') return 0.64;
+  if (
+    key === 'weapon_heavy_greatsword' ||
+    key === 'weapon_lakiratas_sword' ||
+    key === 'weapon_staff' ||
+    key === 'weapon_wand_spirits'
+  ) {
+    return 0.66;
+  }
+  if (key === 'weapon_bow') return 0.72;
+  if (key === 'weapon_phalanx_shield' || key === 'weapon_shield_tower' || key === 'weapon_shield_wood') return 0.68;
+  return 0.68;
+}
+
+function previewWeaponAngle(spec: PreviewWeaponSpec): number {
+  if (spec.isBow || spec.key.includes('shield')) return 0;
+  if (spec.key === 'weapon_spear' || spec.key === 'weapon_orc_war_spear') return 0.38;
+  if (spec.key === 'weapon_lord_glaive' || spec.key === 'weapon_dagger') return 0.36;
+  if (spec.key === 'weapon_heavy_greatsword' || spec.key === 'weapon_lakiratas_sword' || spec.isStaff) return 0.32;
+  return 0.34;
 }
 
 /**
@@ -406,6 +563,9 @@ export function drawHeroPreviewWithGear(
 ) {
   ctx.imageSmoothingEnabled = false;
   const s = w / 32;
+  const bob = walking
+    ? -Math.abs(Math.sin(walkPhase * Math.PI * 2)) * 1.1 * s
+    : Math.sin(walkPhase * Math.PI * 2) * 0.55 * s;
 
   ctx.save();
   ctx.translate(x, y);
@@ -414,62 +574,128 @@ export function drawHeroPreviewWithGear(
     const spec = previewWeaponKey(gear.secondaryWeaponId);
     const bImg = assets.get(spec.key);
     if (bImg) {
+      const bScale = previewWeaponScale(spec.key) * 0.9;
+      const bs = s * bScale;
       ctx.save();
-      ctx.translate(14 * s, 21 * s);
-      ctx.rotate(-0.62);
-      ctx.drawImage(bImg, -spec.gripX * s * 0.9, -spec.gripY * s * 0.9, bImg.width * s * 0.9, bImg.height * s * 0.9);
+      ctx.imageSmoothingEnabled = false;
+      ctx.filter = 'brightness(0.86) contrast(0.90) saturate(0.88)';
+      ctx.translate(15.5 * s, 21.5 * s + bob * 0.6);
+      ctx.rotate(spec.isStaff ? -0.46 : -0.62);
+      ctx.drawImage(bImg, -spec.gripX * bs, -spec.gripY * bs, bImg.width * bs, bImg.height * bs);
+      ctx.filter = 'none';
       ctx.restore();
     }
   }
 
-  drawHeroMapSprite(ctx, a, 0, 0, w, h, false, walkPhase, walking);
+  drawHeroMapSprite(ctx, a, 0, bob, w, h, false, walkPhase, walking);
 
   if (gear.activeWeaponId) {
     const spec = previewWeaponKey(gear.activeWeaponId);
     const wImg = assets.get(spec.key);
     if (wImg) {
-      const handX = 25 * s;
-      const handY = 27.5 * s;
+      const wScale = previewWeaponScale(spec.key);
+      const ws = s * wScale;
+      const shoulderX = 22.4 * s;
+      const shoulderY = 20.4 * s + bob;
+      const handX = 26.5 * s;
+      const handY = 26.0 * s + bob;
+      const drawAngle = previewWeaponAngle(spec);
+
+      // Sleeve + forearm leading behind weapon grip
+      drawPreviewArm(ctx, shoulderX, shoulderY, handX, handY, a.cloakColor, a.skinTone, s, 'back');
+
       ctx.save();
+      ctx.imageSmoothingEnabled = false;
       ctx.translate(handX, handY);
-      ctx.rotate(spec.angle);
-      ctx.drawImage(wImg, -spec.gripX * s, -spec.gripY * s, wImg.width * s, wImg.height * s);
-      if (spec.isStaff) {
-        const tipX = (18 - spec.gripX) * s;
-        const tipY = (5 - spec.gripY) * s;
+      ctx.rotate(drawAngle);
+      ctx.save();
+      ctx.filter = 'brightness(0.90) contrast(0.92) saturate(0.90)';
+      ctx.drawImage(wImg, -spec.gripX * ws, -spec.gripY * ws, wImg.width * ws, wImg.height * ws);
+      ctx.filter = 'none';
+      ctx.restore();
+
+      if (spec.isBow) {
+        ctx.strokeStyle = '#1e1612';
+        ctx.lineWidth = Math.max(1.2, 1.2 * ws);
+        ctx.beginPath();
+        ctx.moveTo((8 - spec.gripX) * ws, (4 - spec.gripY) * ws);
+        ctx.lineTo((8 - spec.gripX) * ws, (24 - spec.gripY) * ws);
+        ctx.stroke();
+        ctx.strokeStyle = '#dfd5bc';
+        ctx.lineWidth = Math.max(0.7, 0.7 * ws);
+        ctx.beginPath();
+        ctx.moveTo((8 - spec.gripX) * ws, (4 - spec.gripY) * ws);
+        ctx.lineTo((8 - spec.gripX) * ws, (24 - spec.gripY) * ws);
+        ctx.stroke();
+      }
+
+      if (spec.isStaff && spec.tipX !== undefined && spec.tipY !== undefined) {
+        const tipX = (spec.tipX - spec.gripX) * ws;
+        const tipY = (spec.tipY - spec.gripY) * ws;
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
-        const grad = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 8 * s);
-        grad.addColorStop(0, 'rgba(255, 242, 178, 0.78)');
-        grad.addColorStop(0.5, 'rgba(235, 90, 55, 0.42)');
+        const grad = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 7.2 * ws);
+        if (spec.isSpiritWand) {
+          grad.addColorStop(0, 'rgba(196, 248, 255, 0.78)');
+          grad.addColorStop(0.5, 'rgba(142, 130, 217, 0.42)');
+        } else {
+          grad.addColorStop(0, 'rgba(255, 242, 178, 0.76)');
+          grad.addColorStop(0.5, 'rgba(235, 90, 55, 0.4)');
+        }
         grad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(tipX, tipY, 8 * s, 0, Math.PI * 2);
+        ctx.arc(tipX, tipY, 7.2 * ws, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
       ctx.restore();
 
-      ctx.fillStyle = '#14121a';
-      ctx.fillRect(handX - 2 * s, handY - 2 * s, 4 * s, 4 * s);
-      ctx.fillStyle = a.skinTone;
-      ctx.fillRect(handX - 1 * s, handY - 1 * s, 2 * s, 2 * s);
+      // Clenched fist & leather cuff firmly over the grip
+      drawPreviewArm(ctx, shoulderX, shoulderY, handX, handY, a.cloakColor, a.skinTone, s, 'hand');
     }
   }
 
   const offDef = gear.offHandId ? ITEMS[gear.offHandId] : null;
   if (gear.offHandId && offDef?.category === 'shield') {
     const shKey =
-      gear.offHandId === 'heavy_tower_shield' || gear.offHandId === 'mine_shield'
-        ? 'weapon_shield_tower'
-        : 'weapon_shield_wood';
+      gear.offHandId === 'phalanx_war_shield'
+        ? 'weapon_phalanx_shield'
+        : gear.offHandId === 'heavy_tower_shield' || gear.offHandId === 'mine_shield'
+          ? 'weapon_shield_tower'
+          : 'weapon_shield_wood';
     const sh = assets.get(shKey) ?? assets.get('weapon_shield');
     if (sh) {
+      const shGripX = shKey === 'weapon_shield_wood' ? 11 : 12;
+      const shGripY = shKey === 'weapon_shield_wood' ? 11 : 14;
+      const shScale = 0.68;
+      const ss = s * shScale;
+      const shX = 6.5 * s;
+      const shY = 26.5 * s + bob;
+      // Snug forearm strap linking left shoulder flank to shield grip
       ctx.save();
-      ctx.translate(9.5 * s, 26.5 * s);
-      ctx.rotate(-0.06);
-      ctx.drawImage(sh, (-sh.width / 2) * s, (-sh.height / 2) * s, sh.width * s, sh.height * s);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#14121a';
+      ctx.lineWidth = Math.max(2, 3.8 * s);
+      ctx.beginPath();
+      ctx.moveTo(10.6 * s, 21.0 * s + bob);
+      ctx.lineTo(shX, shY);
+      ctx.stroke();
+      ctx.strokeStyle = '#3d2b20';
+      ctx.lineWidth = Math.max(1.2, 2.2 * s);
+      ctx.beginPath();
+      ctx.moveTo(10.6 * s, 21.0 * s + bob);
+      ctx.lineTo(shX, shY);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.filter = 'brightness(0.90) contrast(0.92) saturate(0.90)';
+      ctx.translate(shX, shY);
+      ctx.rotate(-0.08);
+      ctx.drawImage(sh, -shGripX * ss, -shGripY * ss, sh.width * ss, sh.height * ss);
+      ctx.filter = 'none';
       ctx.restore();
     }
   }

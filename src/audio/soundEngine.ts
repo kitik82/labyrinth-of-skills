@@ -1905,6 +1905,151 @@ class SoundEngine {
         this.noiseBurst(0.11, 1450 * jitter, 2.0, 0.16, 'bandpass', 580, 0, 0.004, 'sfx', 'pink');
         this.tone(240 * jitter, 140 * jitter, 0.08, 'triangle', 0.07, 0.01, 0.003, 'sfx');
         break;
+
+      case 'dash_whoosh':
+        // Fast airy dodge whoosh (swept bandpass noise + subtle low thump)
+        this.noiseBurst(0.16, 2200 * jitter, 1.9, 0.2, 'bandpass', 480 * jitter, 0, 0.018, 'sfx', 'pink');
+        this.noiseBurst(0.11, 4200 * jitter, 2.8, 0.09, 'bandpass', 1400 * jitter, 0.015, 0.012, 'sfx', 'white');
+        this.tone(125 * jitter, 48, 0.09, 'sine', 0.14, 0, 0.005, 'sfx');
+        break;
+
+      case 'parry_clang':
+        // Exhilarating metallic perfect-parry ring + crisp spark transient
+        this.noiseBurst(0.038, 4600 * jitter, 3.4, 0.2, 'highpass', 2400, 0, 0.001, 'sfx', 'white');
+        this.tone(2650 * jitter, 1820 * jitter, 0.055, 'triangle', 0.11, 0, 0.001, 'sfx');
+        this.tone(190 * jitter, 72, 0.075, 'triangle', 0.15, 0, 0.002, 'sfx');
+        this.tone(1046.5 * jitter, 1038 * jitter, 0.62, 'sine', 0.13, 0, 0.002, 'cavern');
+        this.tone(1584 * jitter, 1568 * jitter, 0.56, 'sine', 0.11, 0.004, 0.002, 'cavern');
+        this.tone(2210 * jitter, 2180 * jitter, 0.42, 'sine', 0.068, 0.002, 0.002, 'cavern');
+        this.tone(2940 * jitter, 2890 * jitter, 0.34, 'sine', 0.045, 0.003, 0.002, 'cavern');
+        this.tone(3820 * jitter, 3720 * jitter, 0.24, 'sine', 0.028, 0.004, 0.002, 'sfx');
+        break;
+
+      case 'combo_1':
+        // Snappy light slash swoosh
+        this.noiseBurst(0.12, 2400 * jitter, 2.4, 0.18, 'bandpass', 680 * jitter, 0, 0.012, 'sfx', 'pink');
+        this.noiseBurst(0.075, 3800 * jitter, 3.6, 0.1, 'bandpass', 1500 * jitter, 0.008, 0.006, 'sfx', 'white');
+        this.tone(680 * jitter, 340 * jitter, 0.065, 'triangle', 0.05, 0.01, 0.006, 'sfx', 1400);
+        break;
+
+      case 'combo_2':
+        // Slightly higher crisp reverse slash
+        this.noiseBurst(0.13, 1150 * jitter, 2.6, 0.19, 'bandpass', 3250 * jitter, 0, 0.016, 'sfx', 'pink');
+        this.noiseBurst(0.085, 2100 * jitter, 3.8, 0.11, 'bandpass', 4600 * jitter, 0.01, 0.008, 'sfx', 'white');
+        this.tone(520 * jitter, 960 * jitter, 0.075, 'triangle', 0.055, 0.012, 0.008, 'sfx', 1800);
+        break;
+
+      case 'combo_3':
+        // Chunky heavy finisher swoosh + bass thump
+        this.noiseBurst(0.24, 820 * jitter, 1.3, 0.26, 'bandpass', 210 * jitter, 0, 0.022, 'cavern', 'brown');
+        this.noiseBurst(0.2, 1950 * jitter, 1.9, 0.2, 'bandpass', 380 * jitter, 0.01, 0.018, 'sfx', 'pink');
+        this.noiseBurst(0.12, 3300 * jitter, 2.8, 0.12, 'bandpass', 980 * jitter, 0.032, 0.005, 'sfx', 'white');
+        this.tone(138 * jitter, 38, 0.2, 'sine', 0.28, 0.038, 0.004, 'cavern');
+        this.tone(165 * jitter, 52, 0.15, 'sawtooth', 0.1, 0.038, 0.004, 'sfx', 420);
+        break;
+
+      case 'heavy_slam':
+        // Massive impact shockwave: brown noise boom + sub sine drop + metallic crunch
+        this.tone(118 * jitter, 24, 0.56, 'sine', 0.34, 0, 0.004, 'cavern');
+        this.tone(170 * jitter, 42, 0.34, 'triangle', 0.18, 0.005, 0.004, 'cavern', 380);
+        this.noiseBurst(0.62, 420 * jitter, 0.85, 0.34, 'lowpass', 78, 0, 0.006, 'cavern', 'brown');
+        this.noiseBurst(0.14, 1650 * jitter, 2.2, 0.22, 'bandpass', 520, 0, 0.002, 'sfx', 'white');
+        this.tone(760 * jitter, 380 * jitter, 0.11, 'sawtooth', 0.09, 0, 0.002, 'sfx', 2100);
+        this.tone(1920 * jitter, 1360 * jitter, 0.16, 'triangle', 0.075, 0.012, 0.002, 'cavern');
+        break;
+
+      case 'boss_charge_warn':
+        // Menacing deep guttural screech/growl telegraph warning
+        this.tone(78 * jitter, 136 * jitter, 0.52, 'sawtooth', 0.16, 0, 0.08, 'cavern', 420);
+        this.tone(83 * jitter, 149 * jitter, 0.5, 'sawtooth', 0.13, 0.015, 0.08, 'cavern', 390);
+        this.tone(690 * jitter, 1180 * jitter, 0.34, 'sawtooth', 0.065, 0.08, 0.05, 'cavern', 1900);
+        this.tone(920 * jitter, 1460 * jitter, 0.28, 'triangle', 0.055, 0.1, 0.04, 'cavern');
+        this.noiseBurst(0.48, 380 * jitter, 1.8, 0.18, 'bandpass', 960 * jitter, 0, 0.07, 'cavern', 'brown');
+        break;
+
+      case 'pillar_crash':
+        // Shattering stone crunch + echoing cavern boom
+        this.tone(88 * jitter, 24, 0.72, 'sine', 0.34, 0, 0.004, 'cavern');
+        this.noiseBurst(0.85, 320 * jitter, 0.8, 0.36, 'lowpass', 64, 0, 0.008, 'cavern', 'brown');
+        this.noiseBurst(0.14, 1480 * jitter, 1.8, 0.24, 'bandpass', 440, 0, 0.002, 'sfx', 'white');
+        this.tone(240 * jitter, 68, 0.12, 'square', 0.09, 0, 0.002, 'sfx', 620);
+        this.noiseBurst(0.18, 2150 * jitter, 2.1, 0.16, 'bandpass', 680, 0.055, 0.004, 'cavern', 'pink');
+        this.noiseBurst(0.22, 1120 * jitter, 1.7, 0.14, 'bandpass', 340, 0.12, 0.006, 'cavern', 'white');
+        this.noiseBurst(0.32, 760 * jitter, 1.5, 0.11, 'bandpass', 220, 0.24, 0.01, 'cavern', 'pink');
+        this.noiseBurst(0.42, 1800 * jitter, 1.4, 0.06, 'highpass', 900, 0.16, 0.04, 'cavern', 'pink');
+        break;
+
+      case 'rat_spit':
+        // Wet acidic hiss/squelch launch
+        this.tone(320 * jitter, 1120 * jitter, 0.07, 'sine', 0.09, 0, 0.006, 'sfx');
+        this.tone(820 * jitter, 460 * jitter, 0.06, 'sine', 0.07, 0.028, 0.004, 'sfx');
+        this.tone(440 * jitter, 190 * jitter, 0.08, 'sawtooth', 0.065, 0, 0.005, 'sfx', 980);
+        this.noiseBurst(0.18, 2800 * jitter, 2.8, 0.15, 'bandpass', 4600 * jitter, 0, 0.012, 'sfx', 'white');
+        this.noiseBurst(0.22, 3400 * jitter, 2.0, 0.11, 'highpass', 1600, 0.02, 0.01, 'sfx', 'pink');
+        break;
+
+      case 'guard_break':
+        // Resonant shattering crack (breaking armored rat shell)
+        this.noiseBurst(0.095, 2850 * jitter, 2.0, 0.24, 'bandpass', 820, 0, 0.002, 'sfx', 'white');
+        this.tone(410 * jitter, 96, 0.09, 'square', 0.11, 0, 0.002, 'sfx', 1200);
+        this.tone(1940 * jitter, 1120 * jitter, 0.08, 'triangle', 0.085, 0.018, 0.002, 'cavern');
+        this.tone(2680 * jitter, 1620 * jitter, 0.09, 'triangle', 0.07, 0.042, 0.002, 'cavern');
+        this.tone(1420 * jitter, 780 * jitter, 0.12, 'sine', 0.065, 0.075, 0.002, 'cavern');
+        this.tone(146 * jitter, 42, 0.34, 'sine', 0.26, 0, 0.004, 'cavern');
+        this.tone(523.25 * jitter, 493.88 * jitter, 0.42, 'sine', 0.1, 0, 0.004, 'cavern');
+        this.tone(783.99 * jitter, 740 * jitter, 0.38, 'sine', 0.06, 0.004, 0.004, 'cavern');
+        break;
+
+      case 'stamina_low':
+        // Subtle dull soft heartbeat/exhaustion double-thud
+        this.tone(64, 36, 0.14, 'sine', 0.11, 0, 0.016, 'none');
+        this.noiseBurst(0.11, 150, 0.9, 0.06, 'lowpass', 80, 0, 0.018, 'none', 'brown');
+        this.tone(54, 32, 0.16, 'sine', 0.08, 0.21, 0.018, 'none');
+        this.noiseBurst(0.12, 130, 0.9, 0.045, 'lowpass', 70, 0.21, 0.02, 'none', 'brown');
+        break;
+
+      case 'perfect_dodge':
+        // Crisp glassy air-shimmer chime (dodging through attack with i-frames)
+        this.noiseBurst(0.18, 2900 * jitter, 2.2, 0.1, 'highpass', 4800, 0, 0.01, 'cavern', 'white');
+        this.noiseBurst(0.22, 1800 * jitter, 3.2, 0.08, 'bandpass', 3400, 0.008, 0.014, 'cavern', 'pink');
+        if (this.sfxGain) {
+          this.playChimeTone(ctx, this.sfxGain, 880.0, 0.52, 0.085, true, 0);
+          this.playChimeTone(ctx, this.sfxGain, 1318.51, 0.58, 0.075, true, 0.032);
+          this.playChimeTone(ctx, this.sfxGain, 1760.0, 0.68, 0.065, true, 0.068);
+        }
+        break;
+
+      case 'ainshar_charge':
+        // Dramatic sacred-blade tension swell (rising fifth chord hum)
+        this.tone(146.83, 220.0, 0.78, 'sawtooth', 0.11, 0, 0.34, 'cavern', 680);
+        this.tone(220.0, 329.63, 0.78, 'triangle', 0.12, 0, 0.34, 'cavern', 960);
+        this.tone(293.66, 440.0, 0.76, 'sine', 0.095, 0.02, 0.32, 'cavern');
+        this.tone(440.0, 659.25, 0.74, 'sine', 0.07, 0.04, 0.32, 'cavern');
+        this.noiseBurst(0.72, 1100, 3.6, 0.085, 'bandpass', 3600, 0.02, 0.32, 'cavern', 'pink');
+        if (this.sfxGain) {
+          this.playChimeTone(ctx, this.sfxGain, 587.33, 0.65, 0.07, true, 0.42);
+          this.playChimeTone(ctx, this.sfxGain, 880.0, 0.75, 0.06, true, 0.48);
+        }
+        break;
+
+      case 'hit_crit':
+        // Razor-sharp crunch + bright high ring transient
+        this.noiseBurst(0.06, 3400 * jitter, 2.4, 0.22, 'highpass', 1800, 0, 0.001, 'sfx', 'white');
+        this.noiseBurst(0.11, 960 * jitter, 1.3, 0.26, 'bandpass', 280, 0, 0.002, 'sfx', 'white');
+        this.tone(240 * jitter, 58, 0.12, 'sawtooth', 0.15, 0, 0.002, 'sfx', 900);
+        this.tone(145 * jitter, 40, 0.14, 'sine', 0.26, 0, 0.002, 'sfx');
+        this.tone(1760 * jitter, 1180 * jitter, 0.08, 'triangle', 0.08, 0, 0.001, 'sfx');
+        this.tone(2349 * jitter, 2260 * jitter, 0.32, 'sine', 0.095, 0, 0.001, 'cavern');
+        this.tone(3520 * jitter, 3420 * jitter, 0.26, 'sine', 0.06, 0.002, 0.001, 'cavern');
+        break;
+
+      case 'interact_chime':
+        // Subtle warm wooden/brass click-chime
+        this.noiseBurst(0.028, 1180 * jitter, 3.2, 0.085, 'bandpass', 640 * jitter, 0, 0.002, 'sfx', 'pink');
+        this.tone(340 * jitter, 165 * jitter, 0.036, 'triangle', 0.08, 0, 0.002, 'none');
+        this.tone(587.33, 580, 0.28, 'sine', 0.065, 0.008, 0.004, 'sfx');
+        this.tone(880, 868, 0.22, 'sine', 0.035, 0.016, 0.004, 'cavern');
+        break;
     }
   }
 }

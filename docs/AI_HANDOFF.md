@@ -3,15 +3,17 @@
 Документ для любого ИИ-ассистента на любом компьютере: прочитав его вместе с [`AGENTS.md`](../AGENTS.md), можно продолжать работу без дополнительных объяснений от пользователя.
 
 ## 1. Статус
-Актуальная `main` включает **1-й, 2-й, 3-й, 4-й и 5-й этажи**, 9-й слот экипировки «Пояс», временный откат времени ко входу на этаж при смерти (`TEMP_REWIND_ON_DEATH = true`), полный аудит/полировку этажей 1–5, а также **Cloudflare Worker (`MAX_ALLOWED_FLOOR=6`) + D1 + Durable Object (`ChatRoomDO`)**.
+**Основная ветка `main` (влита из `feat/action-arpg-floor1` и опубликована на GitHub Pages)** — полный переход на **динамичную 60 FPS реалтайм action-RPG (только 1-й этаж `112×86`)** в духе управления Ravenswatch на ПК, **единый режим «Настоящая» (`'true'`)**, **точные прикрепления всех 15 видов оружия с рукой/наручем**, **3-фазные боевые анимации**, **сглаженные органичные текстуры 1-го этажа** и **HD готическо-обсидиановый интерфейс с симметричным Paper-Doll инвентарём**.
 
-Проверки:
+**Бэкап прошлой классической пошаговой пиксель-арт версии (этажи 1–5, `91/91` тестов):**
+- Ветка **`backup/floors-1-5`** (`origin/backup/floors-1-5`), аннотированный тег **`v0.5-floors-1-5`** (`origin`), коммит **`bb4e509`**.
+
+**Проверки на `main` (реалтайм 1-й этаж):**
 - `typecheck` — **0 ошибок**
-- `validate` — **ALL PASSED** (69 предметов, 32 навыка, 33 монстра, 14 титулов, 11 рецептов; F1: 31 спавн, 12 ориентиров, 9 дверей, 8 крыльев; F2: 22 спавна, 8 ориентиров, 14 дверей; F3: 27 спавнов, 9 ориентиров, 9 дверей; F4: 15 спавнов, 11 ориентиров, 9 дверей; F5: 17 спавнов, 13 ориентиров, 9 обрамлённых дверей, **честная дуэль 1v1 с Вождём Латраном и 0 обходов мимо `door_boss`**, `5 war_drum / 22 smoke_cloud / 40 plague_pool / 1 lever_off`, запечатанная `f5_secret_chapel` с 1 `orc_echo_bearer`, 563 декоративных тайла)
-- `test` — **91/91 passed** (`tests/core.test.ts`)
-- `sim` — F1 `oil_bomber` 100%; F2 `lakiratas_awakened` (`495 HP / 50 ATK / 10 DEF`) — `NORMAL 6/100 (6%)`, **`TRUE 1/100 (1%)`**; F3 `hobgoblin_squad` 100%, `goblin_lord` — `NORMAL 25/25`, `TRUE 24/25 (96%)`; F4 `orc_squad` — `NORMAL/TRUE 25/25 (100%, 19 х.)`, `orc_warrior_boss` — `NORMAL 23/25 (92%, 44 х.)`, `TRUE` с обычным китом `14/25 (56%, 39 х.)`, `TRUE` апекс `23/25 (92%, 30 х.)`; F5 `f5_squad` — `NORMAL/TRUE 25/25 (100%)`, `echo_duel` — `NORMAL/TRUE 25/25 (18 х.)`, `orc_chief_latran` — **`NORMAL 22/25 (88%, 54 х.)`**, **`TRUE` обычный кит `13/25 (52%, 49 х.)`**, **`TRUE` апекс `25/25 (100%, 23 х.)`**
-- `build` — успешно **без предупреждений** (5 JS-чанков, 2.58s)
-- Живой браузер-QA (`1440×900` и `390×844`) — **0 ошибок консоли, 0 `404`**, **24/24 новых PNG 5-го этажа HTTP `200`**, 9-слотовая экипировка ровная на десктопе и мобилке.
+- `validate` — **ALL PASSED** (69 предметов, 32 навыка, 33 монстра, 14 титулов, 11 рецептов; этажи 1–5 структурно валидны)
+- `test` — **100/100 passed** (`tests/realtime.test.ts`: **9/9** + `tests/core.test.ts`: **91/91**)
+- `build` — успешно (`1.75s`, `dist/assets/index-*.js` `151.86 kB`, `ui-modals` `622.06 kB`)
+- **Визуальный QA в браузере (2 полных цикла: `1A/1B` → фиксы → `2A/2B`, `1280×800`)** — **0 ошибок консоли, 0 `404` (`50/50 HTTP 200`)**; проверены `TitleScreen`, `NewRunModal`, `CharacterCreationModal`, `HelpModal`, `DialogueModal`, симметричный `Paper-Doll` `InventoryModal`, живой бой с `Большая крыса`, органичные переходы травы/дорожки/брусчатки, отсутствие пересечения `Журнала` с панелью действий, `[E]` без наложений, `Меч` в руке справа/слева и на пьедестале, `ranger_female` без капюшона.
 
 **Живой Cloudflare-бэкенд (Вариант В — только облако):**
 - URL: `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev` (`accountId`: `5c7dce8b0976911fb5e593773b7efa12`).
@@ -19,12 +21,30 @@
 - D1: `labyrinth-of-skills-db` (`aa7cd19c-490d-4883-b8de-b09eda14dfa3`, `eeur`, таблицы `leaderboard`, `rate_limits`).
 - Durable Object (SQLite): `ChatRoomDO` (`CHAT_ROOM`, WebSocket Hibernation API, до 200 сообщений, антиспам 5 msg / 10s).
 - CORS: `https://kitik82.github.io`, `http://localhost:5173`, `http://127.0.0.1:5173`.
-- GitHub Pages: https://kitik82.github.io/labyrinth-of-skills/ (автодеплой из `main` с `VITE_API_URL`).
+- GitHub Pages (`main`): https://kitik82.github.io/labyrinth-of-skills/ (автодеплой из `main` с `VITE_API_URL`).
 
 **Временный режим отката при смерти:**
 - В `src/core/engine/engine.ts` активен флаг **`TEMP_REWIND_ON_DEATH = true`**. На экране смерти отображается кнопка **«Откатить время к входу на N-й этаж»**, возвращающая все навыки, характеристики, золото, экипировку и предметы (снимок хранится в IndexedDB `floor_entry_snapshot`). Чтобы вернуть строгий permadeath — переключить флаг в `false`.
 
-## 2. Что реализовано по этажам
+## 2. Активная концепция на `main` — Реалтайм 1-й этаж
+- **Headless 60 FPS ядро (`src/core/realtime/`):**
+  - `types.ts` — типы сущностей, телеграфов (`cone`/`circle`/`line`/`ring`/`ainshar_beam`), снарядов, следов ударов, шлейфов, пулов, ловушек, интерактивов и буферов ввода.
+  - `collision.ts` — круговое скольжение вдоль стен (axis-separated), LOS-рейкаст, проверки попадания в конус/линию/кольцо.
+  - `ai.ts` — патруль, мягкое разделение стаи, телеграфы и уникальное поведение всех 5 крыс (`big_rat`, `mature_rat`, `plague_rat` плевок кислотой с лужей, `armored_rat` **фронтальный панцирь 120°** с пробитием `ПКМ`, `alpha_rat` вой стаи + двойной выпад) и многофазного **`giant_rat_boss`** (`boss_charge` об колонну → `PILLAR_STUN`, `tail_slam`, `<50% HP` обвал + подкрепления, `<20% HP` Берсерк).
+  - `engine.ts` — переиспользует весь мир 1-го этажа (`createNewGame`), диалоги, лавку гнома `(26, 57)`, Сломанного человека, Источник жизни, луч испытания Айнцхара (`Shift`/`F`), коридор стрел `1→5→9→15`, бочки с маслом, рычаги, обезвреживание ловушек удержанием `[E]`, буферизацию ввода **`0.15s`**, отмену замаха в **рывок (`SPACE`)** / **парирование (`SHIFT`)**, `hitstop`, автоподбор лута и финал только на **1-м этаже** (`stairs_down` → `floorCleared = true`).
+  - **Единый режим «Настоящая»:** `createRealtimeGame`, `startNewRun`, `continueSavedRun` и `rewindToFloorStart` принудительно используют `'true'`; переключатель «Обычная / Настоящая» полностью удалён из UI.
+- **60 FPS рендерер и точный риг оружия (`src/render/realtimeRenderer.ts`, `src/render/heroSprite.ts`):**
+  - Точные пиксельно измеренные хваты всех **15 `weapon_*.png`** (вкл. почти вертикальные `staff`/`wand` `-1.28 / -1.32 rad`), прикрепление от плеча (`bodyY - 27*s`) через рукав, согнутый локоть, кожаный наруч и кулак прямо на рукояти; на пьедестале `HeroSpritePreview` масштаб `0.64–0.72×`, хват справа снаружи корпуса с запасом ширины без обрезания.
+  - 3-фазные анимации (`anticipation → smear → settle`), анимированная тетива лука с наложенной стрелой, орбитальные искры на посохах, настоящий щит при блоке/парировании, отдельные кулаки/пинок для `unarmed`, постоянные следы крови/копоти (лимит 80), пылевые кольца рывка, затухающие хвосты HP, камера с look-ahead и микро-отдачей, лайтмап `multiply` + `screen`-ореолы, прицел и обсидиановая плашка `[E]` (скрывает имя и `!` NPC).
+  - **Аудит и полировка текстур 1-го этажа:** органичное сглаживание краёв травы/тропинки/брусчатки, верное покрытие под фонарями, ветровые доски/угловые балки домиков, чистые углы заборов, мягкие берега пруда Источника жизни, раскрытые створки дверей, тёмный портал пещеры и выровненные контактные тени.
+- **Экшен-звук (`src/audio/soundEngine.ts`):** добавлены **15 процедурных SFX** (`dash_whoosh`, `parry_clang`, `combo_1..3`, `heavy_slam`, `boss_charge_warn`, `pillar_crash`, `rat_spit`, `guard_break`, `stamina_low`, `perfect_dodge`, `ainshar_charge`, `hit_crit`, `interact_chime`).
+- **Контроллер ввода и HD готическо-обсидиановый UI:**
+  - `src/realtime/controller.ts` — layout-independent `e.code`, подавление `contextmenu`, сброс всех клавиш при `blur`/`visibilitychange`/`pagehide`/паузе.
+  - `src/styles.css`, `src/ui/RealtimeHud.tsx`, `src/ui/TitleScreen.tsx` — матовое обсидиановое стекло с антикварной латунью, радиальные SVG-кулдауны, хвосты урона на HP/боссе, центровка цифр `HP/MP/ST`, кристаллы рывка, `ЛКМ Меч`/`Лук`/`Посох`/`Кулаки`, `Журнал` над панелью действий (`0` пересечений), шеврон на миникарте и незарезанный заголовок «Стартовая деревня», эпиграф `max-width: 345px` с мягким ореолом.
+  - `src/ui/Modals.tsx`, `src/ui/CharacterCreationModal.tsx`, `src/ui/SkillIcon.tsx` — **симметричный Paper-Doll `InventoryModal` (`4×4` + горизонтальный `Пояс` под пьедесталом)**, спрайты в `5×4` сетке с 2-строчными подписями, легенда `Расходн.`, дельты статов даже для пустого слота, сброс выделения при `Надеть`, 2-клик защита `Уничтожить`, читаемый `Alegreya Sans` в `DialogueModal`, `role="dialog"` на `CharacterCreationModal`/`DialogueModal`/`DeathModal`, **портрет `ranger_female` без капюшона** (`128×128 RGBA`).
+
+## 3. Архивная база — Пошаговые этажи 1–5 (`backup/floors-1-5` / `v0.5-floors-1-5`)
+*(Ниже — кратко о сохранённой прошлой пошаговой пиксель-арт версии на `bb4e509`; данные этажей 2–5 остаются в репозитории и покрыты `core.test.ts`.)*
 ### Этаж 1 — «Деревня и Крысиные катакомбы» (`112×86`, `src/content/floors/floor01.ts`)
 - Стартовая деревня (Сломанный человек с веткой `rude`, манекен, терминал чата, колодец), внешние коридоры и лавка гнома (`lost_king_dwarf` в `(26, 57)` — остаётся в лавке и после босса), восточные кладовые + секретный коридор стрел (плиты 1–4 → `Посох пламени`), длинный коридор + **Источник жизни** (142 тайла травы, 0 песка, Айнцхар в «Настоящей»), сырые норы с фреской Левиненоф, крылья A/B с 4 типами ловушек (`spike_trap`, `poison_vent`, `flame_jet`, `snare_trap`) и плитами `96..99`, 5 видов крыс (`большая`, `матёрая`, `чумная`, `панцирная`, `вожак`), двустворчатая красная дверь → Гигантская крыса (обвал <50% HP, Берсерк <20% HP, штрафы за обгар и отступление из зала) → лестница на 2-й этаж.
 - `SHOVE` / `[G]` полностью удалён по итогам плейтеста. Работают закрываемые двери, бочки с маслом, рычаги, обезвреживание ловушек (`DISARM_TRAP` / `[E]` + `trap_disarm`), уничтожение предметов (`DESTROY_ITEM`), 5 записок павших, маркер прошлой смерти (`lastDeathPos`).
@@ -59,16 +79,18 @@
 - **Чистка структуры:** удалены устаревший `docs/FLOOR02_PLAN.md`, 7 неиспользуемых PNG тайлов (`*_cap.png`, `house_wall_face.png`, `house_roof_ridge.png`) и 2 неиспользуемых flash-спрайта (`broken_man_flash.png`, `dwarf_king_flash.png`); убраны захардкоженные локальные пути из `tools/generate-hero-outfits.ts` (теперь через `QA_OUT_DIR`); обновлены `package.json`, `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/GDD.md`.
 
 ## 4. Следующие шаги (по согласованию с пользователем)
-1. **Тестирование этажей 1–5 на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`), в том числе с временным откатом `TEMP_REWIND_ON_DEATH = true`.
-2. Когда пользователь скажет — **вернуть строгий permadeath** (`TEMP_REWIND_ON_DEATH = false`).
-3. **Планирование 6-го этажа** — только по запросу пользователя (сейчас `floor6_stairs` запечатан).
+1. **Живая проверка реалтайм 1-го этажа на GitHub Pages** (`https://kitik82.github.io/labyrinth-of-skills/`): оценить баланс урона/кулдаунов, парирования, рывка, босса «Гигантская крыса», Айнцхара и удобства Paper-Doll инвентаря.
+2. **Оптимизация чанка `ui-modals` (`622 kB`)** при желании — разбить `Modals.tsx` на лениво подгружаемые модули.
+3. **Развитие реалтайм-версии дальше** — дальнейшая полировка 1-го этажа или адаптация реалтайм-движка на следующие этажи.
+4. Когда пользователь скажет — **вернуть строгий permadeath** (`TEMP_REWIND_ON_DEATH = false`).
 
 ## 5. Ключевые файлы
-- Типы/схемы: `src/core/types/index.ts`, `src/core/schemas.ts`, `vite.config.ts`, `package.json`.
-- Ядро: `src/core/engine/engine.ts` (`dispatch`, `TEMP_REWIND_ON_DEATH`, бой, ловушки, знамёна/тотемы/барабаны/жаровня, дым/чума, пепел/угли, испытания Бальтазара, бочки, баррикады, рычаги, двери), `src/core/ai/{ratAI,goblinAI,orcAI,floor5AI}.ts`, `src/core/combat/{anatomy,inventory,stats,statuses}.ts`, `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/{leveling,skillEngine,telemetry}.ts`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
-- Бэкенд: `worker/{schema.sql,cloudflare.config.ts,README.md,src/index.ts}` (`MAX_ALLOWED_FLOOR=6`).
-- Контент: `src/content/{items,skills,monsters,npcs,recipes,difficulty,palette,community}.ts`, `src/content/floors/{index,floor01,floor02,floor03,floor04,floor05}.ts`.
-- Рендер/звук/стор: `src/render/{assets,heroSprite,renderer}.ts`, `src/audio/soundEngine.ts`, `src/store/gameStore.ts`.
-- UI: `src/ui/{TitleScreen,CharacterCreationModal,HudPanels,Modals,SkillIcon}.tsx`, `src/App.tsx`, `src/styles.css`.
-- Инструменты: `tools/{pixel-refinery,generate-tileset,generate-hero-outfits,generate-floor2-sprites,generate-floor3-sprites,generate-floor4-sprites,generate-floor5-sprites,validate-content,simulate-balance}.ts`.
-- Тесты: `tests/core.test.ts` (91 тест).
+- **Реалтайм-ядро (`main`):** `src/core/realtime/{types,collision,ai,engine,index}.ts`, контроллер `src/realtime/controller.ts`.
+- **Типы/схемы:** `src/core/types/index.ts`, `src/core/schemas.ts`, `vite.config.ts`, `package.json`.
+- **Базовое/пошаговое ядро и общие модули:** `src/core/engine/engine.ts` (`dispatch`, `TEMP_REWIND_ON_DEATH`), `src/core/ai/{ratAI,goblinAI,orcAI,floor5AI}.ts`, `src/core/combat/{anatomy,inventory,stats,statuses}.ts`, `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/{leveling,skillEngine,telemetry}.ts`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
+- **Бэкенд:** `worker/{schema.sql,cloudflare.config.ts,README.md,src/index.ts}` (`MAX_ALLOWED_FLOOR=6`).
+- **Контент:** `src/content/{items,skills,monsters,npcs,recipes,difficulty,palette,community}.ts`, `src/content/floors/{index,floor01,floor02,floor03,floor04,floor05}.ts`.
+- **Рендер/звук/стор:** `src/render/{assets,heroSprite,realtimeRenderer,renderer}.ts`, `src/audio/soundEngine.ts`, `src/store/gameStore.ts`.
+- **UI:** `src/ui/{TitleScreen,CharacterCreationModal,RealtimeHud,HudPanels,Modals,SkillIcon}.tsx`, `src/App.tsx`, `src/styles.css`.
+- **Инструменты:** `tools/{pixel-refinery,generate-tileset,generate-hero-outfits,generate-floor2-sprites,generate-floor3-sprites,generate-floor4-sprites,generate-floor5-sprites,validate-content,simulate-balance}.ts`.
+- **Тесты:** `tests/realtime.test.ts` (9 тестов) + `tests/core.test.ts` (91 тест) = **100 тестов**.

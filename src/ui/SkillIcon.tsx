@@ -16,21 +16,41 @@ function PlateBackdrop({ bgId, accent }: { bgId: string; accent: string }) {
         y="1"
         width="34"
         height="34"
-        rx="4"
+        rx="5.5"
         fill={`url(#${bgId})`}
         stroke={accent}
-        strokeWidth="1.2"
-        strokeOpacity="0.55"
+        strokeWidth="1.25"
+        strokeOpacity="0.68"
       />
       <rect
-        x="2.5"
-        y="2.5"
-        width="31"
-        height="31"
-        rx="3"
+        x="2.2"
+        y="2.2"
+        width="31.6"
+        height="31.6"
+        rx="4.4"
         fill="none"
-        stroke="rgba(255,244,210,0.08)"
+        stroke="rgba(255,244,210,0.12)"
         strokeWidth="0.75"
+      />
+      <path
+        d="M6.5 2.4 H29.5"
+        stroke="rgba(255,250,235,0.28)"
+        strokeWidth="0.9"
+        strokeLinecap="round"
+      />
+      <path
+        d="M3.5 16 C10 11, 26 11, 32.5 16 V6 C32.5 4.2 31.2 2.8 29.2 2.8 H6.8 C4.8 2.8 3.5 4.2 3.5 6 Z"
+        fill="rgba(255,252,240,0.06)"
+      />
+      <rect
+        x="1.8"
+        y="1.8"
+        width="32.4"
+        height="32.4"
+        rx="4.8"
+        fill="none"
+        stroke="rgba(0,0,0,0.38)"
+        strokeWidth="0.7"
       />
     </>
   );
@@ -1105,9 +1125,12 @@ export function SkillIcon({ skillId, size = 32, dim = false }: SkillIconProps) {
       style={{
         display: 'block',
         flexShrink: 0,
-        opacity: dim ? 0.52 : 1,
-        filter: dim ? 'grayscale(0.55) brightness(0.85)' : undefined,
-        transition: 'opacity 140ms ease, filter 140ms ease',
+        borderRadius: Math.max(4, Math.round(size * 0.16)),
+        opacity: dim ? 0.5 : 1,
+        filter: dim
+          ? 'grayscale(0.58) brightness(0.82) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55))'
+          : 'contrast(1.06) saturate(1.1) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65))',
+        transition: 'opacity 150ms ease, filter 150ms ease, transform 150ms ease',
       }}
     >
       {renderEmblem()}

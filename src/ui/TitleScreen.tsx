@@ -3,7 +3,6 @@ import { DIFFICULTIES } from '../content/difficulty.ts';
 import { getOutfitLabel } from '../render/heroSprite.ts';
 import { useGameStore } from '../store/gameStore.ts';
 import { HeroPortraitCanvas } from './CharacterCreationModal.tsx';
-import type { DifficultyId } from '../core/types/index.ts';
 
 const TITLE_BG_URL = `${(import.meta.env.BASE_URL || './').replace(/\/?$/, '/')}assets/ui/title_bg.jpg`;
 
@@ -38,12 +37,12 @@ function spawnSoftEmber(torchIdx: 0 | 1, randomizeLife = false): SoftEmber {
   };
 }
 
-function TitleKeyArtBackdrop({ mood }: { mood: 'ambient' | DifficultyId }) {
+function TitleKeyArtBackdrop({ mood }: { mood: 'ambient' | 'true' }) {
   const [loaded, setLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const layerRef = useRef<HTMLDivElement | null>(null);
-  const moodRef = useRef<'ambient' | DifficultyId>(mood);
+  const moodRef = useRef<'ambient' | 'true'>(mood);
   moodRef.current = mood;
 
   useEffect(() => {
@@ -107,7 +106,7 @@ function TitleKeyArtBackdrop({ mood }: { mood: 'ambient' | DifficultyId }) {
       last = now;
       t += dt;
 
-      const targetMix = moodRef.current === 'true' ? 1 : moodRef.current === 'normal' ? -1 : 0;
+      const targetMix = moodRef.current === 'true' ? 1 : 0;
       emberMix += (targetMix - emberMix) * Math.min(1, dt * 3.5);
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -143,7 +142,7 @@ function TitleKeyArtBackdrop({ mood }: { mood: 'ambient' | DifficultyId }) {
       drawWarmGlow(0.472, 0.405, 0.19, flickL);
       drawWarmGlow(0.882, 0.385, 0.21, flickR);
 
-      // Archway mist tint (slate mist by default / normal; muted embers on true)
+      // Archway mist tint (warm ember shift when the run crest modal is open)
       const [ax, ay] = toScreen(vw, vh, 0.695, 0.68);
       const moodRad = Math.max(vw, vh) * 0.23;
       const trueT = Math.max(0, emberMix);
@@ -220,15 +219,44 @@ function TitleKeyArtBackdrop({ mood }: { mood: 'ambient' | DifficultyId }) {
   );
 }
 
+function CrestDiamondEmblem() {
+  return (
+    <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
+      <defs>
+        <linearGradient id="crestBrass" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fff0bd" />
+          <stop offset="50%" stopColor="#d4a259" />
+          <stop offset="100%" stopColor="#7a4e24" />
+        </linearGradient>
+        <linearGradient id="crestCrimson" x1="18" y1="5" x2="18" y2="31" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#e84a4f" />
+          <stop offset="58%" stopColor="#991a26" />
+          <stop offset="100%" stopColor="#420911" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M18 2.5L33.5 18L18 33.5L2.5 18L18 2.5Z"
+        fill="rgba(16, 11, 16, 0.9)"
+        stroke="url(#crestBrass)"
+        strokeWidth="1.6"
+      />
+      <path
+        d="M18 7.5L28.5 18L18 28.5L7.5 18L18 7.5Z"
+        fill="url(#crestCrimson)"
+        stroke="rgba(255, 224, 152, 0.55)"
+        strokeWidth="1"
+      />
+      <path d="M18 12.5L23.5 18L18 23.5L12.5 18L18 12.5Z" fill="#ffdf8a" fillOpacity="0.9" />
+    </svg>
+  );
+}
+
 interface NewRunModalProps {
-  selected: DifficultyId;
-  onSelect: (id: DifficultyId) => void;
   onClose: () => void;
 }
 
-function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
-  const { characterProfile, hasSavedRun, savedRunDifficulty, savedRunTurn, startNewRun, setModal } =
-    useGameStore();
+function NewRunModal({ onClose }: NewRunModalProps) {
+  const { characterProfile, hasSavedRun, savedRunTurn, startNewRun, setModal } = useGameStore();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -241,19 +269,14 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const isTrue = selected === 'true';
-  const ctaBg = isTrue
-    ? 'linear-gradient(180deg, #7a2926 0%, #481716 100%)'
-    : 'linear-gradient(180deg, #3c575e 0%, #223438 100%)';
-  const ctaBorder = isTrue ? '#b6473a' : '#789ca3';
-
   return (
     <div
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(6, 5, 10, 0.78)',
-        backdropFilter: 'blur(3px)',
+        background: 'radial-gradient(ellipse at center, rgba(16, 12, 18, 0.58) 0%, rgba(5, 4, 9, 0.84) 100%)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -272,47 +295,53 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
         data-testid="new-run-modal"
         style={{
           width: '100%',
-          maxWidth: 520,
-          padding: '24px 24px 22px',
+          maxWidth: 500,
+          padding: '26px 26px 24px',
           display: 'flex',
           flexDirection: 'column',
           gap: 18,
+          borderRadius: 14,
         }}
       >
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <h2
-            id="new-run-title"
-            style={{
-              margin: 0,
-              fontSize: 23,
-              fontWeight: 700,
-              letterSpacing: '0.12em',
-              textTransform: 'uppercase',
-              color: '#f2e4c7',
-            }}
-          >
-            Новый спуск
-          </h2>
+          <div>
+            <h2
+              id="new-run-title"
+              style={{
+                margin: 0,
+                fontSize: 22,
+                fontWeight: 700,
+                letterSpacing: '0.14em',
+                textTransform: 'uppercase',
+                color: '#f6e7c8',
+              }}
+            >
+              Новый спуск
+            </h2>
+          </div>
           <button
             type="button"
+            className="btn-stone"
             aria-label="Закрыть"
             onClick={onClose}
             style={{
               width: 34,
               height: 34,
-              border: '1px solid #4c4138',
-              background: 'rgba(14, 12, 18, 0.8)',
-              color: '#c6b79c',
-              borderRadius: 2,
               cursor: 'pointer',
-              fontSize: 16,
+              fontSize: 15,
               lineHeight: 1,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 0,
             }}
           >
             ✕
           </button>
         </div>
+
+        <hr className="ui-brass-divider" style={{ margin: '-4px 0 0' }} />
 
         {/* Clickable Hero Row */}
         <button
@@ -321,15 +350,26 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
           data-testid="btn-newrun-character"
           onClick={() => setModal('character')}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-            <HeroPortraitCanvas appearance={characterProfile} size={46} borderColor="#786244" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 13, minWidth: 0 }}>
+            <div
+              style={{
+                padding: 2,
+                borderRadius: 10,
+                background: 'linear-gradient(135deg, #f7d469 0%, #8a622a 55%, #d4a259 100%)',
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.55)',
+                lineHeight: 0,
+                flexShrink: 0,
+              }}
+            >
+              <HeroPortraitCanvas appearance={characterProfile} size={46} borderColor="#231c18" />
+            </div>
             <div style={{ minWidth: 0 }}>
               <div
                 data-testid="title-char-name"
                 style={{
                   fontSize: 18.5,
                   fontWeight: 600,
-                  color: '#f5ebd6',
+                  color: '#fff3d6',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -337,19 +377,22 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
               >
                 {characterProfile.name}
               </div>
-              <div style={{ fontSize: 15, color: '#a99a84', marginTop: 2 }}>
+              <div style={{ fontSize: 14.5, color: '#b8a890', marginTop: 2 }}>
                 {characterProfile.gender === 'female' ? 'Женский' : 'Мужской'} ·{' '}
                 {getOutfitLabel(characterProfile.outfit)}
               </div>
             </div>
           </div>
           <span
+            className="ui-stat-pill"
             style={{
-              fontSize: 14,
-              fontWeight: 600,
-              letterSpacing: '0.08em',
+              fontSize: 12,
+              fontWeight: 700,
+              letterSpacing: '0.09em',
               textTransform: 'uppercase',
-              color: '#d4a259',
+              color: '#f2ca78',
+              borderColor: 'rgba(212, 162, 89, 0.42)',
+              padding: '4px 10px',
               flexShrink: 0,
             }}
           >
@@ -357,85 +400,50 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
           </span>
         </button>
 
-        {/* Difficulty Radio Group */}
-        <div>
-          <div
-            style={{
-              fontSize: 13,
-              fontWeight: 600,
-              letterSpacing: '0.16em',
-              textTransform: 'uppercase',
-              color: '#9e907c',
-              marginBottom: 8,
-            }}
-          >
-            Выбор пути
-          </div>
-          <div
-            className="title-diff-grid"
-            role="radiogroup"
-            aria-label="Сложность"
-            aria-describedby="new-run-diff-desc"
-          >
-            {(['normal', 'true'] as DifficultyId[]).map((id) => {
-              const d = DIFFICULTIES[id];
-              const active = selected === id;
-              const borderColor = active ? (id === 'true' ? '#b6473a' : '#789ca3') : undefined;
-              const bg = active
-                ? id === 'true'
-                  ? 'rgba(122, 41, 38, 0.24)'
-                  : 'rgba(77, 105, 111, 0.26)'
-                : undefined;
-              const subColor = active ? (id === 'true' ? '#d68878' : '#a6c2c6') : '#8f816d';
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  data-testid={`diff-${id}`}
-                  className="title-diff-card"
-                  onClick={() => onSelect(id)}
-                  style={{ borderColor, background: bg, color: active ? '#f5e8cc' : undefined }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 7,
-                      fontSize: 17.5,
-                      fontWeight: 600,
-                      letterSpacing: '0.04em',
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        display: 'inline-block',
-                        width: 7,
-                        height: 7,
-                        transform: 'rotate(45deg)',
-                        background: active ? (id === 'true' ? '#d68878' : '#a6c2c6') : 'transparent',
-                        border: `1px solid ${active ? (id === 'true' ? '#d68878' : '#a6c2c6') : '#6d6050'}`,
-                      }}
-                    />
-                    {d.name}
-                  </div>
-                  <div style={{ fontSize: 14.5, color: subColor, marginTop: 4 }}>{d.subtitle}</div>
-                </button>
-              );
-            })}
+        {/* Single-Mode Crest Card: «Настоящая» */}
+        <div
+          data-testid="diff-true"
+          className="title-single-mode-crest ui-corner-ornament"
+          aria-describedby="new-run-diff-desc"
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
+            <CrestDiamondEmblem />
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontSize: 18,
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  color: '#fff0d2',
+                  lineHeight: 1.2,
+                }}
+              >
+                Путь: {DIFFICULTIES.true.name}
+              </div>
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 600,
+                  letterSpacing: '0.1em',
+                  textTransform: 'uppercase',
+                  color: '#e59a86',
+                  marginTop: 3,
+                }}
+              >
+                {DIFFICULTIES.true.subtitle} · 1-й этаж
+              </div>
+            </div>
           </div>
           <p
             id="new-run-diff-desc"
             style={{
-              margin: '10px 0 0',
-              fontSize: 15.5,
+              margin: '12px 0 0',
+              fontSize: 15,
               lineHeight: 1.5,
-              color: '#d4c6ae',
+              color: '#ddd0b9',
             }}
           >
-            {DIFFICULTIES[selected].description}
+            {DIFFICULTIES.true.description}
           </p>
         </div>
 
@@ -444,17 +452,16 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
           <div
             role="alert"
             style={{
-              padding: '10px 13px',
-              background: 'rgba(122, 41, 38, 0.2)',
-              border: '1px solid rgba(182, 71, 58, 0.55)',
-              borderRadius: 2,
-              fontSize: 14.5,
+              padding: '10px 14px',
+              background: 'rgba(132, 34, 38, 0.22)',
+              border: '1px solid rgba(212, 84, 78, 0.5)',
+              borderRadius: 9,
+              fontSize: 14,
               lineHeight: 1.45,
-              color: '#e6b2a6',
+              color: '#f0bcb0',
             }}
           >
-            Текущий спуск ({savedRunDifficulty === 'true' ? 'Настоящая' : 'Обычная'}, ход{' '}
-            {savedRunTurn}) будет перезаписан.
+            Текущий спуск (Настоящая, ход {savedRunTurn}) будет перезаписан.
           </div>
         )}
 
@@ -476,23 +483,19 @@ function NewRunModal({ selected, onSelect, onClose }: NewRunModalProps) {
           </button>
           <button
             type="button"
+            className="title-cta-crimson font-ui"
             data-testid="btn-start-game"
             onClick={() => {
               onClose();
-              void startNewRun(selected);
+              void startNewRun('true');
             }}
             style={{
-              padding: '11px 22px',
-              fontSize: 15.5,
+              padding: '11px 24px',
+              fontSize: 15,
               fontWeight: 700,
-              letterSpacing: '0.09em',
+              letterSpacing: '0.1em',
               textTransform: 'uppercase',
-              background: ctaBg,
-              border: `1px solid ${ctaBorder}`,
-              borderRadius: 2,
-              color: '#f7ecd4',
               cursor: 'pointer',
-              boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
             }}
           >
             {hasSavedRun ? 'Перезаписать и начать' : 'Начать спуск'}
@@ -508,16 +511,14 @@ export function TitleScreen() {
     chronicles,
     characterProfile,
     hasSavedRun,
-    savedRunDifficulty,
     savedRunTurn,
     continueSavedRun,
     modal,
     setModal,
   } = useGameStore();
-  const [selected, setSelected] = useState<DifficultyId>('normal');
   const [newRunOpen, setNewRunOpen] = useState(false);
 
-  const mood: 'ambient' | DifficultyId = newRunOpen ? selected : 'ambient';
+  const mood: 'ambient' | 'true' = newRunOpen ? 'true' : 'ambient';
   const navPointer = (
     <span className="title-nav-pointer" aria-hidden="true">
       ◆
@@ -592,19 +593,13 @@ export function TitleScreen() {
               <line x1="0" y1="6" x2="280" y2="6" stroke="url(#titleRuleGradC)" strokeWidth="1.2" />
               <polygon points="140,2 144,6 140,10 136,6" fill="#d4a259" />
             </svg>
-            <p
-              className="font-lore"
-              style={{
-                margin: 0,
-                fontSize: 'clamp(20px, 1.9vw, 23px)',
-                lineHeight: 1.35,
-                letterSpacing: '0.02em',
-                color: '#d4c5aa',
-                textShadow: '0 2px 12px rgba(0, 0, 0, 0.96), 0 0 2px rgba(0, 0, 0, 0.9)',
-              }}
-            >
+            <p className="font-lore title-epigraph">
               Тьма испытывает тело, разум и волю.
             </p>
+            <div className="title-subtitle-badge font-ui">
+              <span aria-hidden="true" style={{ fontSize: 7, color: '#e8bc70' }}>◆</span>
+              <span>Динамичный спуск · 1-й этаж</span>
+            </div>
           </header>
 
           {/* 2. Frameless Vertical Game Menu */}
@@ -628,12 +623,11 @@ export function TitleScreen() {
                         fontWeight: 400,
                         letterSpacing: '0.05em',
                         textTransform: 'none',
-                        color: '#cfc0a4',
+                        color: '#d4c5a8',
                         marginTop: 3,
                       }}
                     >
-                      {characterProfile.name} ·{' '}
-                      {savedRunDifficulty === 'true' ? 'Настоящая' : 'Обычная'} · ход {savedRunTurn}
+                      {characterProfile.name} · Настоящая · ход {savedRunTurn}
                     </span>
                   </span>
                 </button>
@@ -704,13 +698,7 @@ export function TitleScreen() {
       </div>
 
       {/* Step 2 Modal ("Новый спуск") — stays mounted while editing Character Appearance */}
-      {newRunOpen && modal === 'none' && (
-        <NewRunModal
-          selected={selected}
-          onSelect={setSelected}
-          onClose={() => setNewRunOpen(false)}
-        />
-      )}
+      {newRunOpen && modal === 'none' && <NewRunModal onClose={() => setNewRunOpen(false)} />}
     </div>
   );
 }
