@@ -664,7 +664,13 @@ function RtHeroStatusCard({ rt }: { rt: RealtimeState }) {
 function RtBossBarAndToasts({ rt }: { rt: RealtimeState }) {
   const { sendCommand } = useGameStore();
   const timersRef = useRef<Map<number, number>>(new Map());
-  const boss = rt.activeBossId ? rt.enemies.find((e) => e.id === rt.activeBossId && e.alive) ?? null : null;
+  const rawBoss = rt.activeBossId ? rt.enemies.find((e) => e.id === rt.activeBossId && e.alive) ?? null : null;
+  const boss =
+    rawBoss &&
+    (rt.core.currentSector === 'boss_arena' ||
+      (rawBoss.alerted && Math.hypot(rawBoss.x - rt.player.x, rawBoss.y - rt.player.y) < 18))
+      ? rawBoss
+      : null;
   const visibleToasts = rt.core.pendingToasts.slice(-3);
 
   const bossPct = boss ? Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100)) : 0;

@@ -499,6 +499,15 @@ describe('Real-Time Action Core (Floor 1 — Ravenswatch style)', () => {
     expect(ratRestored.maxHp).toBe(rat.maxHp);
     expect(Math.abs(ratRestored.hp - hpBefore)).toBeLessThanOrEqual(3);
 
+    // Repeated rtApplyCoreCommand calls must never divide live 3x enemy/boss HP by hpScale!
+    const bossHpStart = boss.hp;
+    const ratHpStart = rat.hp;
+    for (let i = 0; i < 4; i++) {
+      rtApplyCoreCommand(rt, { type: 'REST' });
+    }
+    expect(rt.enemies.find((e) => e.id === rat.id)!.hp).toBe(ratHpStart);
+    expect(rt.enemies.find((e) => e.isBoss)!.hp).toBe(bossHpStart);
+
     // Combo 3 is a modest slash follow-up (no auto-crit nuke / slam arc)
     rt.core.player.equipment.mainHand = { uid: 'sw_c', itemId: 'rusty_sword', count: 1 };
     rt.player.comboStep = 2;

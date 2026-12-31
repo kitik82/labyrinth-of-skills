@@ -9,8 +9,8 @@
 
 ## 1. Обзор проекта и стиль работы
 - **Название:** «Лабиринт Навыков»
-- **Основная ветка `main`:** динамичная **60 FPS реалтайм action-RPG** (управление в духе Ravenswatch на ПК: `WASD` + мышь 360° + комбо `ЛКМ` + мощный удар `ПКМ` + рывок `SPACE` с i-frames + блок/парирование `SHIFT`), **только 1-й этаж (`112×86`)**, **единый режим «Настоящая» (`'true'`)**, **HD готическо-обсидиановый UI** и симметричный Paper-Doll инвентарь.
-- **Архив классической версии:** прошлая пошаговая пиксель-арт версия (**этажи 1–5**, `91/91` тестов) бережно сохранена в ветке **`backup/floors-1-5`** и теге **`v0.5-floors-1-5`** (`bb4e509`) (см. [`docs/AI_HANDOFF.md`](docs/AI_HANDOFF.md)).
+- **Основная ветка `main`:** динамичная **60 FPS 3D WebGL2 реалтайм action-RPG (`Three.js` `0.188.0`)** с иллюстративной стилизацией (гуашевая светотень, контурная тушь `RavenswatchInkPass`, контактный AO, органичный splat-ландшафт без сетки `1×1`, диорамный cutaway домов, скульптурные персонажи/крысы/NPC без `BoxGeometry`, `F3`-счётчик FPS/draw calls), **только 1-й этаж (`112×86`)**, **единый режим «Настоящая» (`'true'`)**, **HD готическо-обсидиановый UI** и симметричный Paper-Doll инвентарь.
+- **Архив прошлых версий:** 2D реалтайм action-RPG — ветка **`backup/arpg-2d-floor1`** / тег **`v0.6-arpg-2d-floor1`** (`f7a1182`); классическая пошаговая пиксель-арт версия (**этажи 1–5**, `91/91` тестов) — ветка **`backup/floors-1-5`** и тег **`v0.5-floors-1-5`** (`bb4e509`) (см. [`docs/AI_HANDOFF.md`](docs/AI_HANDOFF.md)).
 - **Язык общения с пользователем:** русский, кратко.
 - **Рабочий процесс:** для крупных новых фич, новых этажей или заметных развилок сначала кратко опиши план/варианты и дождись подтверждения, затем реализуй и проверяй.
 - **Репозиторий:** `https://github.com/kitik82/labyrinth-of-skills` (приватный). Онлайн-сборка (`main`): `https://kitik82.github.io/labyrinth-of-skills/`.
@@ -60,7 +60,8 @@
 - `src/core/` (включая **`src/core/realtime/`**) — 100% headless, детерминированное ядро (без React/DOM/Canvas; PRNG из `src/core/engine/rng.ts`).
 - `src/realtime/controller.ts` — контроллер ПК-ввода (`WASD`, мышь, буферизация, сброс залипаний на `blur`/`visibilitychange`/`pagehide`/паузе).
 - `src/content/` — данные этажей, предметов, навыков, монстров, NPC (валидируются Zod, `src/core/schemas.ts`).
-- `src/render/` (`realtimeRenderer.ts`, `heroSprite.ts`, `assets.ts`, архивный `renderer.ts`), `src/store/` (Zustand + IndexedDB), `src/ui/` (`RealtimeHud.tsx`, HD `Modals.tsx`), `src/audio/`.
+- `src/render3d/` (`ThreeRealtimeRenderer.ts`, `stylizedShader.ts`, `stylizedPost.ts`, `textures.ts`, `environment.ts`, `town3d.ts`, `heroRig3d.ts`, `weapons3d.ts`, `enemies3d.ts`, `npcs3d.ts`, `vfx3d.ts`, `hudOverlay2d.ts`, `types.ts`) — основной **3D WebGL2 (`Three.js`)** рендерер 1-го этажа + прозрачный 2D-оверлей проекций.
+- `src/render/` (`heroSprite.ts`, `assets.ts`, архивный `realtimeRenderer.ts`, `renderer.ts`), `src/store/` (Zustand + IndexedDB), `src/ui/` (`RealtimeHud.tsx`, HD `Modals.tsx`), `src/audio/`.
 - **Резервная копия и ветки:** прошлая классическая пошаговая пиксель-арт версия этажей 1–5 сохранена в **`backup/floors-1-5`** и теге **`v0.5-floors-1-5`** (`bb4e509`); **основная ветка `main`** (автодеплой на GitHub Pages) — реалтайм action-RPG 1-го этажа (`feat/action-arpg-floor1` влита в `main`).
 - **CI/деплой и бэкенд:** `.github/workflows/deploy-pages.yml` на push в `main` гоняет `typecheck → validate → test → build` (с `VITE_API_URL` из repo variables) и публикует в `gh-pages`. Онлайн-бэкенд в `worker/` (Cloudflare Worker `labyrinth-of-skills-api` + D1 `labyrinth-of-skills-db` + SQLite Durable Object `ChatRoomDO`); публичный URL — `https://labyrinth-of-skills-api.labyrinth-of-skills.workers.dev`. Пути ассетов — через `import.meta.env.BASE_URL`.
 - **Процессы:** тесты без watch (`vitest run`); не убивать процессы по имени, только свои PID; на Windows PowerShell 5.1 — `npm.cmd`, разделитель `;` (не `&&`).

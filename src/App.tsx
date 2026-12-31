@@ -3,7 +3,7 @@ import { stepRealtime, serializeRealtimeSnapshot } from './core/realtime/index.t
 import { saveActiveRun } from './core/narrative/chronicles.ts';
 import { RealtimeInputController } from './realtime/controller.ts';
 import { assets } from './render/assets.ts';
-import { RealtimeRenderer } from './render/realtimeRenderer.ts';
+import { ThreeRealtimeRenderer } from './render3d/ThreeRealtimeRenderer.ts';
 import { drainPendingRtVfx, useGameStore } from './store/gameStore.ts';
 import { RealtimeHud } from './ui/RealtimeHud.tsx';
 import {
@@ -44,25 +44,33 @@ export default function App() {
     setPaused,
   } = useGameStore();
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const rendererRef = useRef<RealtimeRenderer>(new RealtimeRenderer());
+  const webglCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rendererRef = useRef<ThreeRealtimeRenderer | null>(null);
   const controllerRef = useRef<RealtimeInputController | null>(null);
   const lastRtInstanceRef = useRef<typeof rtGame>(null);
+  const perfHudRef = useRef<HTMLDivElement | null>(null);
+  const showPerfRef = useRef(false);
   const [assetsReady, setAssetsReady] = useState(false);
+  const [showPerf, setShowPerf] = useState(false);
+  const [webglError, setWebglError] = useState<string | null>(null);
 
   useEffect(() => {
     void hydrate();
-    void assets.loadAll().then(() => setAssetsReady(true));
+    void assets.loadAll().then(() => setAssetsReady(true)).catch((err) => {
+      console.error('Asset preload failed:', err);
+      setAssetsReady(true);
+    });
   }, [hydrate]);
 
-  // Attach / detach real-time PC input controller when playing canvas mounts
+  // Attach / detach real-time PC input controller on the interactive WebGL2 canvas
   useEffect(() => {
-    if (screen !== 'playing' || !canvasRef.current) {
+    if (screen !== 'playing' || !webglCanvasRef.current) {
       controllerRef.current?.detach();
       controllerRef.current = null;
       return;
     }
-    const ctrl = new RealtimeInputController(canvasRef.current);
+    const ctrl = new RealtimeInputController(webglCanvasRef.current);
     ctrl.attach();
     controllerRef.current = ctrl;
     return () => {
@@ -87,7 +95,7 @@ export default function App() {
   useEffect(() => {
     if (rtGame !== lastRtInstanceRef.current) {
       lastRtInstanceRef.current = rtGame;
-      rendererRef.current.reset();
+      rendererRef.current?.reset();
       controllerRef.current?.reset();
     }
   }, [rtGame]);
@@ -100,31 +108,52 @@ export default function App() {
     controllerRef.current?.setPaused(paused);
   }, [rtGame, paused]);
 
-  // 60 FPS Ravenswatch real-time simulation & render loop
+  // Mount Three.js WebGL2 3D renderer + 60 FPS simulation & render loop (StrictMode-safe dispose!)
   useEffect(() => {
     if (screen !== 'playing' || !assetsReady) return;
+    const webglCanvas = webglCanvasRef.current;
+    const overlayCanvas = overlayCanvasRef.current;
+    const initialRt = useGameStore.getState().rtGame;
+    if (!webglCanvas || !overlayCanvas || !initialRt) return;
+
+    let renderer: ThreeRealtimeRenderer;
+    try {
+      setWebglError(null);
+      renderer = new ThreeRealtimeRenderer(webglCanvas, overlayCanvas, initialRt.core, {
+        onContextLost: (lost) => {
+          setWebglError(
+            lost
+              ? 'Контекст WebGL2 временно потерян. Ожидание восстановления графического ускорителя…'
+              : null
+          );
+        },
+      });
+      rendererRef.current = renderer;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setWebglError(`Не удалось запустить 3D-рендер WebGL2: ${msg}`);
+      return;
+    }
+
     let raf = 0;
     let last = performance.now();
     let lastHudTick = last;
+    let lastPerfTick = last;
+    let perfFrames = 0;
+    let perfMsSum = 0;
     let lastAutosave = last;
     let wasPaused = true;
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      const rawDtMs = Math.max(0, now - last);
+      const dt = Math.min(0.05, rawDtMs / 1000);
       last = now;
 
-      const c = canvasRef.current;
       const st = useGameStore.getState();
       const curRt = st.rtGame;
       const ctrl = controllerRef.current;
-      const renderer = rendererRef.current;
 
-      if (c && curRt) {
-        if (c.width !== window.innerWidth || c.height !== window.innerHeight) {
-          c.width = window.innerWidth;
-          c.height = window.innerHeight;
-        }
-
+      if (curRt) {
         const curPaused =
           st.modal !== 'none' ||
           Boolean(curRt.core.activeDialogue) ||
@@ -143,10 +172,9 @@ export default function App() {
         }
         wasPaused = curPaused;
 
-        // Forward any events emitted by UI commands (e.g. clicking skill slot, resting, equipping)
         const pendingVfx = drainPendingRtVfx();
         if (pendingVfx.length > 0) {
-          renderer.consumeEvents(pendingVfx);
+          renderer.consumeEvents(pendingVfx, curRt);
         }
 
         if (!curPaused && ctrl) {
@@ -154,7 +182,7 @@ export default function App() {
           const events = stepRealtime(curRt, input, dt);
           if (events.length > 0) {
             st.processRtEvents(events);
-            renderer.consumeEvents(events);
+            renderer.consumeEvents(events, curRt);
           }
 
           if (now - lastAutosave >= 6000 && !curRt.core.isDead && !curRt.core.floorCleared) {
@@ -163,13 +191,27 @@ export default function App() {
           }
         }
 
-        const ctx = c.getContext('2d');
-        if (ctx) {
-          const aim = ctrl?.getMouseScreen() ?? { x: c.width * 0.5, y: c.height * 0.5 };
-          renderer.render(ctx, curRt, aim.x, aim.y, dt);
+        const aim = ctrl?.getMouseScreen() ?? {
+          x: window.innerWidth * 0.5,
+          y: window.innerHeight * 0.5,
+        };
+        renderer.render(curRt, aim.x, aim.y, dt);
+
+        if (showPerfRef.current && perfHudRef.current) {
+          perfFrames++;
+          perfMsSum += rawDtMs;
+          if (now - lastPerfTick >= 250) {
+            const avgMs = perfMsSum / Math.max(1, perfFrames);
+            const fps = avgMs > 0 ? 1000 / avgMs : 0;
+            const info = renderer.getStats();
+            perfHudRef.current.textContent =
+              `FPS ${fps.toFixed(1)} (${avgMs.toFixed(1)} ms) | calls ${info.calls} | tris ${info.triangles} | geo ${info.geometries} | tex ${info.textures} | lights ${info.baseLights}`;
+            perfFrames = 0;
+            perfMsSum = 0;
+            lastPerfTick = now;
+          }
         }
 
-        // Throttled 20 Hz HUD refresh for silky cooldown sweeps & HP/ST bars
         if (!curPaused && now - lastHudTick >= 50) {
           lastHudTick = now;
           st.bumpTick();
@@ -180,7 +222,13 @@ export default function App() {
     };
 
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (rendererRef.current === renderer) {
+        rendererRef.current = null;
+      }
+      renderer.dispose();
+    };
   }, [screen, assetsReady]);
 
   // Global UI & pause hotkeys (Escape works everywhere)
@@ -188,6 +236,13 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const code = e.code;
       const k = e.key.toLowerCase();
+
+      if (code === 'F3') {
+        e.preventDefault();
+        showPerfRef.current = !showPerfRef.current;
+        setShowPerf(showPerfRef.current);
+        return;
+      }
 
       if (code === 'Escape' || k === 'escape') {
         if (modal !== 'none') {
@@ -272,15 +327,96 @@ export default function App() {
         background: '#0b0a0e',
       }}
     >
+      {/* Interactive WebGL2 Three.js 3D scene layer */}
       <canvas
-        ref={canvasRef}
+        ref={webglCanvasRef}
+        data-render-mode="webgl2-3d"
         style={{
+          position: 'absolute',
+          inset: 0,
           width: '100%',
           height: '100%',
           display: 'block',
+          zIndex: 0,
           cursor: paused ? 'default' : 'none',
         }}
       />
+
+      {/* Transparent 2D projection overlay strictly above WebGL2 (Cyrillic labels, [E] plaques, HP bars, crosshair) */}
+      <canvas
+        ref={overlayCanvasRef}
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          display: 'block',
+          zIndex: 2,
+          pointerEvents: 'none',
+        }}
+      />
+
+      {showPerf && (
+        <div
+          ref={perfHudRef}
+          data-testid="perf-hud"
+          style={{
+            position: 'absolute',
+            left: '50%',
+            top: 8,
+            transform: 'translateX(-50%)',
+            zIndex: 85,
+            padding: '4px 10px',
+            borderRadius: 4,
+            background: 'rgba(11, 10, 14, 0.84)',
+            border: '1px solid rgba(202, 162, 82, 0.45)',
+            color: '#f7e5b4',
+            fontFamily: '"Alegreya Sans", monospace',
+            fontSize: 12,
+            letterSpacing: '0.02em',
+            pointerEvents: 'none',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          FPS …
+        </div>
+      )}
+
+      {webglError && (
+        <div
+          role="alert"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 90,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'rgba(11, 10, 14, 0.86)',
+            fontFamily: '"Alegreya Sans", sans-serif',
+            color: '#f2e6cf',
+            padding: 24,
+            textAlign: 'center',
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 460,
+              padding: '22px 26px',
+              borderRadius: 6,
+              background: 'rgba(20, 18, 26, 0.96)',
+              border: '1px solid rgba(202, 162, 82, 0.6)',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.75)',
+            }}
+          >
+            <div style={{ fontSize: 18, fontWeight: 700, color: '#f7d469', marginBottom: 8 }}>
+              Проблема с 3D-графикой
+            </div>
+            <div style={{ fontSize: 14, lineHeight: 1.5, color: '#d8cab0' }}>{webglError}</div>
+          </div>
+        </div>
+      )}
 
       {rtGame && game && (
         <>

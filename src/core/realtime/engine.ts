@@ -2540,8 +2540,11 @@ export function syncRealtimeFromCore(rt: RealtimeState): void {
       if (!m.alive && existing.alive) {
         existing.alive = false;
         existing.hp = 0;
-      } else if (existing.alive && Math.abs(existing.hp - m.hp) > 0.5) {
-        existing.hp = m.hp;
+      } else if (existing.alive) {
+        const hpScale = existing.isDummy ? 1 : existing.isBoss ? RT_BOSS_HP_MULT : RT_ENEMY_HP_MULT;
+        if (Math.abs(Math.round(existing.hp / hpScale) - m.hp) > 0) {
+          existing.hp = Math.max(1, Math.min(existing.maxHp, Math.round(m.hp * hpScale)));
+        }
       }
     }
   }
