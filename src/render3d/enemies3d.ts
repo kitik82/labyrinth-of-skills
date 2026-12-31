@@ -237,6 +237,7 @@ interface RatRig {
   glbModelRoot?: THREE.Object3D | null;
   glbHeadBone?: THREE.Object3D | null;
   glbBackBone?: THREE.Object3D | null;
+  isBossAiGlb?: boolean;
 }
 
 interface DyingRat {
@@ -440,6 +441,11 @@ export class Enemies3D {
   private ratGlbGroundY = 0;
   private ratGlbCenterX = 0;
   private ratGlbCenterZ = 0;
+  private bossGlbAsset: LoadedGltfAsset | null = null;
+  private bossGlbNormScale = 1.0;
+  private bossGlbGroundY = 0;
+  private bossGlbCenterX = 0;
+  private bossGlbCenterZ = 0;
   private disposed = false;
   private readonly shadowTex: THREE.CanvasTexture;
   private readonly ringTex: THREE.CanvasTexture;
@@ -520,6 +526,32 @@ export class Enemies3D {
     this.group.name = 'enemies3d';
 
     if (this.gltfBank) {
+      this.gltfBank
+        .load('ai_rat_boss.glb')
+        .then((asset) => {
+          if (this.disposed) return;
+          const probe = new THREE.Group();
+          const sample = asset.scene.clone(true);
+          sample.rotation.y = Math.PI;
+          probe.add(sample);
+          probe.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(probe);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+          // Normalize raw ~1.0m boss length cleanly to ~1.35m (multiplied by ARCHETYPE_SPECS.giant_rat_boss.scale!)
+          const normScale = size.x > 0.05 ? 1.38 / size.x : 1.38;
+          this.bossGlbNormScale = normScale;
+          this.bossGlbGroundY = -box.min.y * normScale;
+          this.bossGlbCenterX = -center.x * normScale;
+          this.bossGlbCenterZ = -center.z * normScale;
+          this.bossGlbAsset = asset;
+        })
+        .catch(() => {
+          // Keep procedural/rat.glb boss fallback cleanly
+        });
+
       this.gltfBank
         .load('rat.glb')
         .then((asset) => {
@@ -837,7 +869,7 @@ export class Enemies3D {
     rig.glbActiveAnim = clipName;
   }
 
-  private buildGlbRatRig(enemy: RtEnemy, asset: LoadedGltfAsset): RatRig {
+  private buildGlbRatRig(enemy: RtEnemy, asset: LoadedGltfAsset, isBossAi = false): RatRig {
     const archetype = resolveArchetype(enemy.defId);
     const spec = ARCHETYPE_SPECS[archetype];
     const ownedMats: THREE.Material[] = [];
@@ -853,7 +885,7 @@ export class Enemies3D {
     const furTex = this.textures.get(spec.isBoss ? 'bark' : 'leather', 1.5, 1.5);
 
     const root = new THREE.Group();
-    root.name = `rat_glb_${enemy.id}`;
+    root.name = isBossAi ? `rat_boss_ai_${enemy.id}` : `rat_glb_${enemy.id}`;
     root.scale.setScalar(spec.scale);
 
     const shadowMat = ownMat(
@@ -866,16 +898,22 @@ export class Enemies3D {
     );
     const shadow = new THREE.Mesh(this.shadowGeo, shadowMat);
     shadow.position.set(-0.02, 0.016, 0);
-    shadow.scale.set(1.12, 1, spec.widthScale);
+    shadow.scale.set(isBossAi ? 1.28 : 1.12, 1, spec.widthScale);
     root.add(shadow);
 
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
-    const clone = cloneSkinned(asset.scene) as THREE.Group;
-    clone.rotation.y = Math.PI * 0.5;
-    clone.scale.setScalar(this.ratGlbNormScale);
-    clone.position.set(this.ratGlbCenterX, this.ratGlbGroundY, this.ratGlbCenterZ);
+    const clone = (isBossAi ? asset.scene.clone(true) : cloneSkinned(asset.scene)) as THREE.Group;
+    if (isBossAi) {
+      clone.rotation.y = Math.PI;
+      clone.scale.setScalar(this.bossGlbNormScale);
+      clone.position.set(this.bossGlbCenterX, this.bossGlbGroundY, this.bossGlbCenterZ);
+    } else {
+      clone.rotation.y = Math.PI * 0.5;
+      clone.scale.setScalar(this.ratGlbNormScale);
+      clone.position.set(this.ratGlbCenterX, this.ratGlbGroundY, this.ratGlbCenterZ);
+    }
     bodyPivot.add(clone);
 
     let furMat: THREE.MeshStandardMaterial | null = null;
@@ -889,21 +927,44 @@ export class Enemies3D {
       const nextMats = srcMats.map((sm) => {
         if (!(sm instanceof THREE.MeshStandardMaterial)) return sm;
         const m = sm.clone();
-        const ln = m.name.toLowerCase();
-        if (ln.includes('grey') || ln.includes('fur') || !furMat) {
-          m.color.setHex(spec.furHex);
-          m.map = furTex.map;
-          m.normalMap = furTex.normalMap;
-          m.roughness = spec.isBoss ? 0.86 : 0.84;
-          m.metalness = 0.05;
-          stylize(m, spec.rimHex, spec.rimStrength);
+        if (isBossAi) {
+          // Preserve custom hand-painted 1K PBR fur, scars, horns & fangs; boost glowing ember fissures!
+          m.roughness = 0.88;
+          m.metalness = 0.08;
+          m.customProgramCacheKey = () => 'glb-ai-boss-embers-v1';
+          m.onBeforeCompile = (shader) => {
+            shader.fragmentShader = shader.fragmentShader.replace(
+              '#include <emissivemap_fragment>',
+              `#include <emissivemap_fragment>
+              {
+                float scarMask = smoothstep(0.32, 0.62, diffuseColor.r)
+                  * smoothstep(1.65, 2.55, diffuseColor.r / max(0.05, diffuseColor.g))
+                  * smoothstep(1.2, 2.1, diffuseColor.g / max(0.03, diffuseColor.b));
+                totalEmissiveRadiance += vec3(2.4, 0.58, 0.12) * scarMask;
+              }`
+            );
+          };
+          applyCharacterStylized(m, 0xff9278, 0.58);
+          ownMat(m);
           furMat = m;
-        } else {
-          m.color.setHex(spec.skinHex);
-          m.roughness = 0.68;
-          m.metalness = 0.04;
-          stylize(m, spec.rimHex, spec.rimStrength * 0.8);
           skinMat = m;
+        } else {
+          const ln = m.name.toLowerCase();
+          if (ln.includes('grey') || ln.includes('fur') || !furMat) {
+            m.color.setHex(spec.furHex);
+            m.map = furTex.map;
+            m.normalMap = furTex.normalMap;
+            m.roughness = spec.isBoss ? 0.86 : 0.84;
+            m.metalness = 0.05;
+            stylize(m, spec.rimHex, spec.rimStrength);
+            furMat = m;
+          } else {
+            m.color.setHex(spec.skinHex);
+            m.roughness = 0.68;
+            m.metalness = 0.04;
+            stylize(m, spec.rimHex, spec.rimStrength * 0.8);
+            skinMat = m;
+          }
         }
         return m;
       });
@@ -1050,7 +1111,7 @@ export class Enemies3D {
       }
     }
 
-    if (spec.isBoss) {
+    if (spec.isBoss && !isBossAi) {
       for (const side of [-1, 1]) {
         const horn = new THREE.Mesh(this.hornGeo, clawMat);
         horn.position.set(-0.04, 0.13, side * 0.09);
@@ -1182,10 +1243,12 @@ export class Enemies3D {
     }
     root.add(bleedGroup);
 
-    const glbMixer = new THREE.AnimationMixer(clone);
+    const glbMixer = !isBossAi && asset.animations.length > 0 ? new THREE.AnimationMixer(clone) : null;
     const glbActions = new Map<string, THREE.AnimationAction>();
-    for (const clip of asset.animations) {
-      glbActions.set(clip.name, glbMixer.clipAction(clip));
+    if (glbMixer) {
+      for (const clip of asset.animations) {
+        glbActions.set(clip.name, glbMixer.clipAction(clip));
+      }
     }
 
     const dummyEar = new THREE.Mesh(this.earGeo, skinMat);
@@ -1251,8 +1314,11 @@ export class Enemies3D {
       glbModelRoot: clone,
       glbHeadBone,
       glbBackBone,
+      isBossAiGlb: isBossAi,
     };
-    this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.01, true, 1);
+    if (!isBossAi) {
+      this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.01, true, 1);
+    }
     return rig;
   }
 
@@ -2083,8 +2149,19 @@ export class Enemies3D {
       rig.armorWasBroken = broken;
     }
 
-    // Body posture OR skeletal AnimationMixer for Draco rat.glb
-    if (rig.isGlb && rig.glbMixer) {
+    // Body posture OR skeletal AnimationMixer for Draco rat.glb / dynamic motion for sculpted AI boss
+    if (rig.isBossAiGlb) {
+      const bounce = isChase ? Math.abs(Math.sin(e.walkPhase * Math.PI * 2)) * 0.07 : 0;
+      const breath = Math.sin(t * (isBerserk ? 6.4 : 3.1)) * 0.018;
+      const pitch = isWindup ? 0.18 : isAttack ? -0.18 : isStunned ? -0.22 : isChase ? -0.05 : 0;
+      const roll = isStagger && !isStunned ? Math.sin(t * 20) * 0.14 : isStunned ? Math.sin(t * 4.2) * 0.12 : 0;
+      const sx = isWindup ? 0.90 : isAttack ? 1.14 : 1.0 + breath * 0.5;
+      const sy = isWindup ? 0.88 : isAttack ? 0.92 : 1.0 + breath;
+      rig.bodyPivot.position.set(0, bounce + (isWindup ? -0.06 : isStunned ? -0.08 : 0), 0);
+      rig.bodyPivot.rotation.set(roll, 0, pitch);
+      rig.bodyPivot.scale.set(sx, sy, 1 + (1 - sy) * 0.35);
+      rig.headPivot.position.set(0.46, 0.44, 0);
+    } else if (rig.isGlb && rig.glbMixer) {
       if (isStunned) {
         this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.16, true, 0.25);
       } else if (e.state === 'charge') {
@@ -2387,12 +2464,19 @@ export class Enemies3D {
 
       this.seenIds.add(e.id);
       let rig = this.liveRigs.get(e.id);
-      if (rig && !rig.isGlb && this.ratGlbAsset) {
+      const wantsBossAi = resolveArchetype(e.defId) === 'giant_rat_boss' && !!this.bossGlbAsset;
+      if (rig && ((wantsBossAi && !rig.isBossAiGlb) || (!wantsBossAi && !rig.isGlb && this.ratGlbAsset))) {
         this.disposeRig(rig);
         rig = undefined;
       }
       if (!rig) {
-        rig = this.ratGlbAsset ? this.buildGlbRatRig(e, this.ratGlbAsset) : this.buildRatRig(e);
+        if (wantsBossAi && this.bossGlbAsset) {
+          rig = this.buildGlbRatRig(e, this.bossGlbAsset, true);
+        } else if (this.ratGlbAsset) {
+          rig = this.buildGlbRatRig(e, this.ratGlbAsset, false);
+        } else {
+          rig = this.buildRatRig(e);
+        }
         this.liveRigs.set(e.id, rig);
       }
       this.updateLiveRig(rig, e, rt, safeDt);

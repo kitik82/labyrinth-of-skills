@@ -1487,12 +1487,12 @@ export class Town3D {
   private async upgradeWithGlbModels(bank: StylizedGltfBank): Promise<void> {
     const houseModelMap: Record<
       string,
-      { file: string; rotY: number; scalePadX: number; scalePadZ: number; targetH: number; roofTint?: number }
+      { file: string; rotY: number; scalePadX: number; scalePadZ: number; targetH: number; roofTint?: number; isCustomPbr?: boolean }
     > = {
       nw_watch: { file: 'house_3.glb', rotY: 0, scalePadX: 1.05, scalePadZ: 1.05, targetH: 4.1 },
       sw_bakery: { file: 'house_2.glb', rotY: Math.PI * 0.5, scalePadX: 1.0, scalePadZ: 1.0, targetH: 4.7 },
       se_apothecary: { file: 'house_1.glb', rotY: Math.PI * 0.5, scalePadX: 1.0, scalePadZ: 1.0, targetH: 4.9 },
-      east_tavern: { file: 'house_inn.glb', rotY: 0, scalePadX: 1.04, scalePadZ: 1.04, targetH: 5.5 },
+      east_tavern: { file: 'ai_tavern.glb', rotY: -Math.PI * 0.5, scalePadX: 1.06, scalePadZ: 1.06, targetH: 5.95, isCustomPbr: true },
       sw_guildhall: { file: 'house_1.glb', rotY: Math.PI * 0.5, scalePadX: 1.04, scalePadZ: 1.04, targetH: 5.4, roofTint: 0x3b4d78 },
       se_smithy: { file: 'house_blacksmith.glb', rotY: 0, scalePadX: 1.02, scalePadZ: 1.02, targetH: 4.55 },
     };
@@ -1553,7 +1553,37 @@ export class Town3D {
             m.transparent = true;
             m.depthWrite = true;
             m.opacity = 1;
-            if (lname.includes('window')) {
+            if (cfg.isCustomPbr) {
+              // Preserve hand-painted 1K PBR textures on custom AI sculpted building & boost glowing amber windows!
+              m.roughness = Math.max(m.roughness, 0.72);
+              m.customProgramCacheKey = () => 'glb-ai-window-glow-v1';
+              m.onBeforeCompile = (shader) => {
+                shader.fragmentShader = shader.fragmentShader.replace(
+                  '#include <emissivemap_fragment>',
+                  `#include <emissivemap_fragment>
+                  {
+                    float warmWin = smoothstep(0.46, 0.72, diffuseColor.r)
+                      * smoothstep(0.24, 0.52, diffuseColor.g)
+                      * (1.0 - smoothstep(0.16, 0.34, diffuseColor.b))
+                      * smoothstep(0.22, 0.42, diffuseColor.r - diffuseColor.b)
+                      * (1.0 - smoothstep(0.45, 0.75, abs(vRwWorldNormal.y)));
+                    totalEmissiveRadiance += vec3(1.85, 1.02, 0.30) * warmWin;
+                  }`
+                );
+              };
+              applyEnvironmentStylized(m, {
+                rimColor: 0xa2c6f8,
+                rimStrength: 0.20,
+                rimPower: 2.6,
+                painterlyBands: 0.14,
+                shadowTint: 0x121c34,
+                shadowTintStrength: 0.22,
+                groundAoHeight: 0.45,
+                groundAoStrength: 0.22,
+                cacheKeyTag: 'glb-ai-tavern',
+              });
+              newWinMats.push(m);
+            } else if (lname.includes('window')) {
               m.emissive.setHex(0xff9c38);
               m.emissiveIntensity = 1.55;
               m.roughness = 0.25;

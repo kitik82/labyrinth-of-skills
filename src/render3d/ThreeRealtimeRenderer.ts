@@ -228,7 +228,7 @@ export class ThreeRealtimeRenderer implements IRtRenderer {
     this.gltfBank = new StylizedGltfBank();
     this.env = new Environment3D(initialCore, this.textures);
     this.town = new Town3D(this.textures, this.gltfBank);
-    this.hero = new HeroRig3D(this.textures);
+    this.hero = new HeroRig3D(this.textures, this.gltfBank);
     this.enemies = new Enemies3D(this.textures, this.gltfBank);
     this.npcs = new Npcs3D(this.textures);
     this.vfx = new Vfx3D(this.textures);

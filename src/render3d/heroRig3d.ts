@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ITEMS } from '../content/items.ts';
 import { getActiveWeapon } from '../core/combat/stats.ts';
 import type { RealtimeState, WeaponAnimStyle } from '../core/realtime/types.ts';
 import type { CharacterAppearance, OutfitId } from '../core/types/index.ts';
+import type { LoadedGltfAsset, StylizedGltfBank } from './gltfLoader.ts';
 import { applyCharacterStylized } from './stylizedShader.ts';
 import type { PBRTextureBank } from './textures.ts';
 import { aimAngleToYaw, disposeObject3D } from './types.ts';
@@ -259,6 +261,20 @@ export class HeroRig3D {
   readonly group: THREE.Group;
 
   private readonly textures: PBRTextureBank;
+  private readonly gltfBank: StylizedGltfBank | null;
+  private aiHeroRoot: THREE.Group | null = null;
+  private aiHeroMixer: THREE.AnimationMixer | null = null;
+  private aiHeroActions = new Map<string, THREE.AnimationAction>();
+  private aiHeroActiveAnim: string | null = null;
+  private aiHeroHandR: THREE.Object3D | null = null;
+  private aiHeroHandL: THREE.Object3D | null = null;
+  private aiHeroWeaponPivotR: THREE.Group | null = null;
+  private aiHeroShieldPivotL: THREE.Group | null = null;
+  private aiHeroMat: THREE.MeshStandardMaterial | null = null;
+  private aiHeroReady = false;
+  private aiHeroActive = false;
+  private aiHeroDisposed = false;
+  private readonly aiTmpVec = new THREE.Vector3();
   private readonly heroPivot: THREE.Group;
   private readonly bodyPivot: THREE.Group;
   private readonly dynamicBodyGroup: THREE.Group;
@@ -350,8 +366,9 @@ export class HeroRig3D {
   private readonly scratchCrimson = new THREE.Color('#ff423c');
   private readonly scratchBlack = new THREE.Color('#000000');
 
-  constructor(textures: PBRTextureBank) {
+  constructor(textures: PBRTextureBank, gltfBank?: StylizedGltfBank) {
     this.textures = textures;
+    this.gltfBank = gltfBank ?? null;
     this.group = new THREE.Group();
     this.group.name = 'hero_rig_root';
 
@@ -366,6 +383,15 @@ export class HeroRig3D {
     this.dynamicBodyGroup = new THREE.Group();
     this.dynamicBodyGroup.name = 'hero_dynamic_body';
     this.bodyPivot.add(this.dynamicBodyGroup);
+
+    if (this.gltfBank) {
+      this.gltfBank
+        .load('ai_hero_seeker.glb')
+        .then((asset) => this.mountAiHero(asset))
+        .catch(() => {
+          // Keep procedural hero seamlessly if GLB fails to load
+        });
+    }
 
     this.ghostGroup = new THREE.Group();
     this.ghostGroup.name = 'hero_ghost_pool';
@@ -1698,6 +1724,84 @@ export class HeroRig3D {
     }
   }
 
+  private mountAiHero(asset: LoadedGltfAsset): void {
+    if (this.aiHeroDisposed) return;
+    const wrapper = new THREE.Group();
+    wrapper.name = 'ai_hero_seeker_root';
+    const clone = cloneSkinned(asset.scene) as THREE.Group;
+    // Hero faces +Z in glTF export -> rotate +90deg Y so front faces +X (aimAngleToYaw)
+    clone.rotation.y = Math.PI * 0.5;
+    wrapper.add(clone);
+    wrapper.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(wrapper);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+    const targetH = 1.62;
+    const s = size.y > 0.05 ? targetH / size.y : 1.62;
+    clone.scale.setScalar(s);
+    clone.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+
+    clone.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      if (mesh.material instanceof THREE.MeshStandardMaterial) {
+        const m = mesh.material.clone();
+        m.roughness = Math.max(m.roughness, 0.72);
+        m.metalness = Math.min(m.metalness, 0.35);
+        applyCharacterStylized(m, HERO_RIM_COLOR, 0.56);
+        mesh.material = m;
+        this.aiHeroMat = m;
+      }
+    });
+
+    const handR = clone.getObjectByName('Hand.R') ?? clone.getObjectByName('HandR') ?? null;
+    const handL = clone.getObjectByName('Hand.L') ?? clone.getObjectByName('HandL') ?? null;
+    const mixer = new THREE.AnimationMixer(clone);
+    const actions = new Map<string, THREE.AnimationAction>();
+    for (const clip of asset.animations) {
+      actions.set(clip.name, mixer.clipAction(clip));
+    }
+
+    this.aiHeroWeaponPivotR = new THREE.Group();
+    this.aiHeroWeaponPivotR.name = 'ai_hero_weapon_r';
+    this.aiHeroShieldPivotL = new THREE.Group();
+    this.aiHeroShieldPivotL.name = 'ai_hero_shield_l';
+    this.bodyPivot.add(this.aiHeroWeaponPivotR);
+    this.bodyPivot.add(this.aiHeroShieldPivotL);
+
+    wrapper.visible = false;
+    this.bodyPivot.add(wrapper);
+
+    this.aiHeroRoot = wrapper;
+    this.aiHeroMixer = mixer;
+    this.aiHeroActions = actions;
+    this.aiHeroHandR = handR;
+    this.aiHeroHandL = handL;
+    this.aiHeroReady = true;
+    this.playAiHeroAnim('Idle', 0.01, true, 1.0);
+  }
+
+  private playAiHeroAnim(name: string, fade = 0.12, loop = true, timeScale = 1.0): void {
+    const next = this.aiHeroActions.get(name);
+    if (!next) return;
+    next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    next.clampWhenFinished = !loop;
+    next.timeScale = timeScale;
+    if (this.aiHeroActiveAnim === name) return;
+    const prev = this.aiHeroActiveAnim ? this.aiHeroActions.get(this.aiHeroActiveAnim) : null;
+    next.reset();
+    next.play();
+    if (prev && prev !== next) {
+      prev.crossFadeTo(next, fade, true);
+    }
+    this.aiHeroActiveAnim = name;
+  }
+
   update(rt: RealtimeState, dt: number): void {
     const safeDt = clamp(dt, 0, 0.05);
     this.animTime += safeDt;
@@ -1705,6 +1809,38 @@ export class HeroRig3D {
     const p = rt.player;
     this.syncAppearance(rt.core.player.appearance);
     this.syncGear(rt);
+
+    // Toggle sculpted AI Hero Seeker for male appearances (female keeps procedural outfit rig seamlessly)
+    const useAiHero = this.aiHeroReady && (rt.core.player.appearance.gender ?? 'male') === 'male';
+    if (useAiHero !== this.aiHeroActive) {
+      this.aiHeroActive = useAiHero;
+      this.dynamicBodyGroup.visible = !useAiHero;
+      if (this.aiHeroRoot) this.aiHeroRoot.visible = useAiHero;
+      if (useAiHero) {
+        if (this.weaponHandle && this.aiHeroWeaponPivotR) {
+          this.aiHeroWeaponPivotR.add(this.weaponHandle.group);
+        }
+        if (this.shieldHandle && this.aiHeroShieldPivotL) {
+          this.aiHeroShieldPivotL.add(this.shieldHandle.group);
+        }
+      } else {
+        if (this.weaponHandle && this.socketRightHand) {
+          this.socketRightHand.add(this.weaponHandle.group);
+        }
+        if (this.shieldHandle && this.socketLeftHand) {
+          this.socketLeftHand.add(this.shieldHandle.group);
+        }
+      }
+    }
+    // Keep newly swapped weapons/shields attached to active hand socket
+    if (useAiHero) {
+      if (this.weaponHandle && this.aiHeroWeaponPivotR && this.weaponHandle.group.parent !== this.aiHeroWeaponPivotR) {
+        this.aiHeroWeaponPivotR.add(this.weaponHandle.group);
+      }
+      if (this.shieldHandle && this.aiHeroShieldPivotL && this.shieldHandle.group.parent !== this.aiHeroShieldPivotL) {
+        this.aiHeroShieldPivotL.add(this.shieldHandle.group);
+      }
+    }
 
     // Position root smoothly in world XZ
     this.heroPivot.position.set(p.x, 0, p.y);
@@ -1776,7 +1912,38 @@ export class HeroRig3D {
         m.emissive.copy(flashIntensity > 0.005 ? targetColor : this.scratchBlack);
         m.emissiveIntensity = flashIntensity;
       }
+      if (this.aiHeroMat) {
+        this.aiHeroMat.emissive.copy(flashIntensity > 0.005 ? targetColor : this.scratchBlack);
+        this.aiHeroMat.emissiveIntensity = flashIntensity;
+      }
       this.prevFlashIntensity = flashIntensity;
+    }
+
+    // Drive sculpted AI Hero Seeker skeletal AnimationMixer & bone-tracked weapon/shield sockets
+    if (useAiHero && this.aiHeroMixer && this.aiHeroRoot) {
+      const movingFast = p.walking && Math.hypot(worldVx, worldVy) > 0.15;
+      if (p.swingTimer > 0) {
+        this.playAiHeroAnim('Attack', 0.06, false, 1.85);
+      } else if (movingFast) {
+        const rate = clamp(Math.hypot(worldVx, worldVy) / 3.8, 0.85, 1.45);
+        this.playAiHeroAnim('Run', 0.11, true, rate);
+      } else {
+        this.playAiHeroAnim('Idle', 0.14, true, 1.0);
+      }
+      this.aiHeroMixer.update(safeDt);
+      this.bodyPivot.updateMatrixWorld(true);
+      if (this.aiHeroHandR && this.aiHeroWeaponPivotR) {
+        this.aiHeroHandR.getWorldPosition(this.aiTmpVec);
+        this.bodyPivot.worldToLocal(this.aiTmpVec);
+        this.aiHeroWeaponPivotR.position.copy(this.aiTmpVec);
+        this.aiHeroWeaponPivotR.rotation.set(0.18, 0, p.swingTimer > 0 ? -0.95 : -0.32);
+      }
+      if (this.aiHeroHandL && this.aiHeroShieldPivotL) {
+        this.aiHeroHandL.getWorldPosition(this.aiTmpVec);
+        this.bodyPivot.worldToLocal(this.aiTmpVec);
+        this.aiHeroShieldPivotL.position.copy(this.aiTmpVec);
+        this.aiHeroShieldPivotL.rotation.set(0, 0.25, p.parryWindow > 0 ? 0.55 : 0.08);
+      }
     }
 
     // Walk & Idle transforms
@@ -2087,6 +2254,16 @@ export class HeroRig3D {
   }
 
   dispose(): void {
+    this.aiHeroDisposed = true;
+    if (this.aiHeroMixer && this.aiHeroRoot) {
+      this.aiHeroMixer.stopAllAction();
+      this.aiHeroMixer.uncacheRoot(this.aiHeroRoot);
+      this.aiHeroMixer = null;
+    }
+    if (this.aiHeroMat) {
+      this.aiHeroMat.dispose();
+      this.aiHeroMat = null;
+    }
     this.clearDynamicBody();
     if (this.weaponHandle) {
       this.weaponHandle.dispose();
