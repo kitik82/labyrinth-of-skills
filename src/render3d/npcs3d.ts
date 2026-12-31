@@ -524,13 +524,11 @@ export class Npcs3D {
       const leg = new THREE.Mesh(legGeo, brownMat);
       leg.position.set(side * 0.04, 0.02, side * 0.14);
       leg.rotation.z = side === 1 ? 0.08 : -0.05;
-      leg.castShadow = true;
       bodyPivot.add(leg);
 
       const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 5, 10), brownMat);
       foot.rotation.z = Math.PI / 2;
       foot.position.set(side * 0.05 + 0.07, 0.055, side * 0.14);
-      foot.castShadow = true;
       root.add(foot);
     }
 
@@ -556,7 +554,6 @@ export class Npcs3D {
     );
     cowl.scale.set(0.92, 1, 1.18);
     cowl.position.set(-0.02, 1.22, 0);
-    cowl.castShadow = true;
     bodyPivot.add(cowl);
 
     const belt = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.036, 8, 16), brownMat);
@@ -578,14 +575,12 @@ export class Npcs3D {
     const backPanel = new THREE.Mesh(buildTatteredPanelGeo(0.56, 0.74, 1.12, 5), cloakMat);
     backPanel.position.set(-0.22, 1.24, 0);
     backPanel.rotation.z = -0.14;
-    backPanel.castShadow = true;
     bodyPivot.add(backPanel);
 
     for (const side of [-1, 1]) {
       const sideDrape = new THREE.Mesh(buildTatteredPanelGeo(0.28, 0.36, 0.92, 3), cloakMat);
       sideDrape.position.set(-0.08, 1.22, side * 0.28);
       sideDrape.rotation.set(side * 0.14, side * 0.75, -0.06);
-      sideDrape.castShadow = true;
       bodyPivot.add(sideDrape);
     }
 
@@ -593,7 +588,6 @@ export class Npcs3D {
     const rightArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.42, 6, 12), cloakMat);
     rightArm.position.set(0.21, 1.04, 0.30);
     rightArm.rotation.set(0.14, 0, 0.58);
-    rightArm.castShadow = true;
     bodyPivot.add(rightArm);
 
     const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), skinMat);
@@ -603,7 +597,6 @@ export class Npcs3D {
     const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.38, 6, 12), cloakMat);
     leftArm.position.set(0.04, 0.98, -0.32);
     leftArm.rotation.z = 0.24;
-    leftArm.castShadow = true;
     bodyPivot.add(leftArm);
 
     // Sculpted scarred head under deep gothic drooping hood
@@ -899,12 +892,10 @@ export class Npcs3D {
       const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.1, 6, 12), leatherMat);
       boot.rotation.z = Math.PI / 2;
       boot.position.set(0.05, 0.08, side * 0.16);
-      boot.castShadow = true;
       bodyPivot.add(boot);
 
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.095, 0.28, 14), leatherMat);
       leg.position.set(0, 0.24, side * 0.16);
-      leg.castShadow = true;
       bodyPivot.add(leg);
     }
 
@@ -956,7 +947,6 @@ export class Npcs3D {
       const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), furMat);
       tuft.scale.set(1.05, 0.82, 1.15);
       tuft.position.set(Math.cos(a) * 0.25, 0.89, Math.sin(a) * 0.34);
-      tuft.castShadow = true;
       bodyPivot.add(tuft);
     }
 
@@ -968,7 +958,6 @@ export class Npcs3D {
       );
       pauldron.position.set(0, 0.86, side * 0.38);
       pauldron.rotation.x = side * 0.38;
-      pauldron.castShadow = true;
       bodyPivot.add(pauldron);
 
       const pTrim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.016, 6, 14), brassMat);
@@ -979,7 +968,6 @@ export class Npcs3D {
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.26, 6, 12), tunicMat);
       arm.position.set(0.08, 0.68, side * 0.39);
       arm.rotation.z = side === 1 ? 0.36 : 0.18;
-      arm.castShadow = true;
       bodyPivot.add(arm);
 
       const fist = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), skinMat);
@@ -1014,7 +1002,6 @@ export class Npcs3D {
         new THREE.TubeGeometry(curve, 12, b === 0 ? 0.068 : 0.046, 10, false),
         beardMat
       );
-      braid.castShadow = true;
       headPivot.add(braid);
 
       const clasp = new THREE.Mesh(new THREE.TorusGeometry(b === 0 ? 0.072 : 0.05, 0.016, 6, 12), brassMat);
@@ -1197,7 +1184,6 @@ export class Npcs3D {
     for (const side of [-1, 1]) {
       const greave = new THREE.Mesh(greaveGeo, plateMat);
       greave.position.set(0, 0.04, side * 0.15);
-      greave.castShadow = true;
       bodyPivot.add(greave);
 
       const poleyn = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), goldMat);
@@ -1251,7 +1237,6 @@ export class Npcs3D {
         );
         lame.position.set(0, 1.42 - tier * 0.08, side * (0.34 + tier * 0.02));
         lame.rotation.x = side * (0.42 + tier * 0.12);
-        lame.castShadow = true;
         bodyPivot.add(lame);
       }
 
@@ -1304,7 +1289,6 @@ export class Npcs3D {
         new THREE.Vector3(-0.19, -0.30, h * 0.14),
       ]);
       const lock = new THREE.Mesh(new THREE.TubeGeometry(lockCurve, 10, 0.042, 8, false), hairMat);
-      lock.castShadow = true;
       headPivot.add(lock);
     }
 
@@ -1830,9 +1814,11 @@ export class Npcs3D {
       const wx = npc.x + 0.5;
       const wz = npc.y + 0.5;
       const tile = rt.core.tiles[npc.y]?.[npc.x];
-      const inFog = tile
-        ? tile.fog > 0 || (rt.core.currentSector === 'village' && tile.sector === 'village')
-        : true;
+      const inFog =
+        (tile
+          ? tile.fog > 0 || (rt.core.currentSector === 'village' && tile.sector === 'village')
+          : true) &&
+        Math.hypot(wx - px, wz - pz) <= 28;
       const show = npc.visible && inFog;
       rig.root.visible = show;
       if (!show) continue;

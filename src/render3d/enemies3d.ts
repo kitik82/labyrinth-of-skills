@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { RealtimeState, RtEnemy } from '../core/realtime/types.ts';
+import type { LoadedGltfAsset, StylizedGltfBank } from './gltfLoader.ts';
 import { applyCharacterStylized } from './stylizedShader.ts';
 import type { PBRTextureBank } from './textures.ts';
 import { aimAngleToYaw, hash2d } from './types.ts';
@@ -227,6 +229,14 @@ interface RatRig {
   lastScale: number;
   dyingSide: number;
   ownedMats: THREE.Material[];
+  // Optional Draco GLB rigged rat support (rat.glb: 31 bones, 6 skeletal clips)
+  isGlb?: boolean;
+  glbMixer?: THREE.AnimationMixer | null;
+  glbActions?: Map<string, THREE.AnimationAction>;
+  glbActiveAnim?: string | null;
+  glbModelRoot?: THREE.Object3D | null;
+  glbHeadBone?: THREE.Object3D | null;
+  glbBackBone?: THREE.Object3D | null;
 }
 
 interface DyingRat {
@@ -424,6 +434,13 @@ export class Enemies3D {
   public readonly group = new THREE.Group();
 
   private readonly textures: PBRTextureBank;
+  private readonly gltfBank: StylizedGltfBank | null;
+  private ratGlbAsset: LoadedGltfAsset | null = null;
+  private ratGlbNormScale = 1.0;
+  private ratGlbGroundY = 0;
+  private ratGlbCenterX = 0;
+  private ratGlbCenterZ = 0;
+  private disposed = false;
   private readonly shadowTex: THREE.CanvasTexture;
   private readonly ringTex: THREE.CanvasTexture;
 
@@ -494,11 +511,42 @@ export class Enemies3D {
   private readonly tmpPoison = new THREE.Color(0x4aff28);
   private readonly tmpBurn = new THREE.Color(0xff7218);
   private readonly tmpBlack = new THREE.Color(0x000000);
+  private readonly tmpVec = new THREE.Vector3();
   private elapsed = 0;
 
-  constructor(textures: PBRTextureBank) {
+  constructor(textures: PBRTextureBank, gltfBank?: StylizedGltfBank) {
     this.textures = textures;
+    this.gltfBank = gltfBank ?? null;
     this.group.name = 'enemies3d';
+
+    if (this.gltfBank) {
+      this.gltfBank
+        .load('rat.glb')
+        .then((asset) => {
+          if (this.disposed) return;
+          // Measure normalized bounds oriented toward +X so feet kiss y = 0.00 cleanly
+          const probe = new THREE.Group();
+          const sample = asset.scene.clone(true);
+          sample.rotation.y = Math.PI * 0.5;
+          probe.add(sample);
+          probe.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(probe);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+          const targetLen = 1.12;
+          const normScale = size.x > 0.05 ? targetLen / size.x : 0.32;
+          this.ratGlbNormScale = normScale;
+          this.ratGlbGroundY = -box.min.y * normScale;
+          this.ratGlbCenterX = -center.x * normScale;
+          this.ratGlbCenterZ = -center.z * normScale;
+          this.ratGlbAsset = asset;
+        })
+        .catch(() => {
+          // Keep procedural rats silently if GLB fails to load
+        });
+    }
 
     this.shadowTex = createContactShadowTexture();
     this.ringTex = createSoftRingTexture();
@@ -769,6 +817,443 @@ export class Enemies3D {
         maxLife: 0.85,
       });
     }
+  }
+
+  private playGlbAnim(rig: RatRig, clipName: string, fade = 0.14, loop = true, timeScale = 1): void {
+    const actions = rig.glbActions;
+    if (!actions) return;
+    const next = actions.get(clipName);
+    if (!next) return;
+    next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    next.clampWhenFinished = !loop;
+    next.timeScale = timeScale;
+    if (rig.glbActiveAnim === clipName) return;
+    const prev = rig.glbActiveAnim ? actions.get(rig.glbActiveAnim) : null;
+    next.reset();
+    next.play();
+    if (prev && prev !== next) {
+      prev.crossFadeTo(next, fade, true);
+    }
+    rig.glbActiveAnim = clipName;
+  }
+
+  private buildGlbRatRig(enemy: RtEnemy, asset: LoadedGltfAsset): RatRig {
+    const archetype = resolveArchetype(enemy.defId);
+    const spec = ARCHETYPE_SPECS[archetype];
+    const ownedMats: THREE.Material[] = [];
+    const ownMat = <T extends THREE.Material>(m: T): T => {
+      ownedMats.push(m);
+      return m;
+    };
+    const stylize = <T extends THREE.MeshStandardMaterial>(m: T, rimHex = spec.rimHex, rimStr = spec.rimStrength): T =>
+      ownMat(applyCharacterStylized(m, rimHex, rimStr));
+
+    const baseFurColor = new THREE.Color(spec.furHex);
+    const baseEyeColor = new THREE.Color(spec.eyeHex);
+    const furTex = this.textures.get(spec.isBoss ? 'bark' : 'leather', 1.5, 1.5);
+
+    const root = new THREE.Group();
+    root.name = `rat_glb_${enemy.id}`;
+    root.scale.setScalar(spec.scale);
+
+    const shadowMat = ownMat(
+      new THREE.MeshBasicMaterial({
+        map: this.shadowTex,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+      })
+    );
+    const shadow = new THREE.Mesh(this.shadowGeo, shadowMat);
+    shadow.position.set(-0.02, 0.016, 0);
+    shadow.scale.set(1.12, 1, spec.widthScale);
+    root.add(shadow);
+
+    const bodyPivot = new THREE.Group();
+    root.add(bodyPivot);
+
+    const clone = cloneSkinned(asset.scene) as THREE.Group;
+    clone.rotation.y = Math.PI * 0.5;
+    clone.scale.setScalar(this.ratGlbNormScale);
+    clone.position.set(this.ratGlbCenterX, this.ratGlbGroundY, this.ratGlbCenterZ);
+    bodyPivot.add(clone);
+
+    let furMat: THREE.MeshStandardMaterial | null = null;
+    let skinMat: THREE.MeshStandardMaterial | null = null;
+    clone.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      const srcMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const nextMats = srcMats.map((sm) => {
+        if (!(sm instanceof THREE.MeshStandardMaterial)) return sm;
+        const m = sm.clone();
+        const ln = m.name.toLowerCase();
+        if (ln.includes('grey') || ln.includes('fur') || !furMat) {
+          m.color.setHex(spec.furHex);
+          m.map = furTex.map;
+          m.normalMap = furTex.normalMap;
+          m.roughness = spec.isBoss ? 0.86 : 0.84;
+          m.metalness = 0.05;
+          stylize(m, spec.rimHex, spec.rimStrength);
+          furMat = m;
+        } else {
+          m.color.setHex(spec.skinHex);
+          m.roughness = 0.68;
+          m.metalness = 0.04;
+          stylize(m, spec.rimHex, spec.rimStrength * 0.8);
+          skinMat = m;
+        }
+        return m;
+      });
+      mesh.material = Array.isArray(mesh.material) ? nextMats : nextMats[0]!;
+    });
+
+    if (!furMat) {
+      furMat = stylize(new THREE.MeshStandardMaterial({ color: spec.furHex, roughness: 0.85 }));
+    }
+    if (!skinMat) {
+      skinMat = stylize(new THREE.MeshStandardMaterial({ color: spec.skinHex, roughness: 0.7 }));
+    }
+    const bellyMat = furMat;
+    const tailMat = skinMat;
+
+    const eyeMat = stylize(
+      new THREE.MeshStandardMaterial({
+        color: spec.eyeHex,
+        emissive: baseEyeColor.clone(),
+        emissiveIntensity: spec.eyeIntensity,
+        roughness: 0.12,
+        metalness: 0.0,
+        toneMapped: false,
+      }),
+      spec.eyeHex,
+      0.55
+    );
+    const clawMat = stylize(
+      new THREE.MeshStandardMaterial({ color: 0xd8c6b4, roughness: 0.42, metalness: 0.08 }),
+      spec.rimHex,
+      0.42
+    );
+
+    const glbHeadBone = clone.getObjectByName('Head') ?? null;
+    const glbBackBone = clone.getObjectByName('Back') ?? clone.getObjectByName('Torso') ?? null;
+
+    // Head-tracked overlay group in root coordinates (avoids Blender bone roll surprises!)
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0.32, 0.34, 0);
+    root.add(headPivot);
+
+    const jawPivot = new THREE.Group();
+    headPivot.add(jawPivot);
+
+    // HDR glowing eyes aligned to snout sides (+X)
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(this.eyeGeo, eyeMat);
+      eye.scale.setScalar(spec.isBoss ? 1.25 : 0.92);
+      eye.position.set(0.085, 0.055, side * 0.072);
+      headPivot.add(eye);
+    }
+
+    // Back-tracked archetype silhouettes (plague pustules / iron armor / alpha crest / boss horns & veins)
+    let armorGroup: THREE.Group | null = null;
+    let armorBrowMesh: THREE.Group | null = null;
+    let armorMat: THREE.MeshStandardMaterial | null = null;
+    let brassMat: THREE.MeshStandardMaterial | null = null;
+    let crestMat: THREE.MeshStandardMaterial | null = null;
+    let pustuleMat: THREE.MeshStandardMaterial | null = null;
+    const pustuleMeshes: THREE.Mesh[] = [];
+    const venomBeads: THREE.Mesh[] = [];
+
+    if (archetype === 'plague_rat') {
+      pustuleMat = stylize(
+        new THREE.MeshStandardMaterial({
+          color: 0x9bff38,
+          emissive: new THREE.Color(0x5ae814),
+          emissiveIntensity: 2.6,
+          roughness: 0.2,
+          toneMapped: false,
+        }),
+        0x78ff3c,
+        0.58
+      );
+      const pts: Array<[number, number, number, number]> = [
+        [-0.08, 0.44, 0.08, 0.95],
+        [-0.22, 0.42, -0.07, 1.08],
+        [0.08, 0.42, -0.06, 0.78],
+        [-0.14, 0.49, 0.01, 0.7],
+      ];
+      for (const [px, py, pz, ps] of pts) {
+        const pm = new THREE.Mesh(this.pustuleGeo, pustuleMat);
+        pm.position.set(px, py, pz);
+        pm.scale.setScalar(ps);
+        bodyPivot.add(pm);
+        pustuleMeshes.push(pm);
+      }
+      for (let v = 0; v < 3; v++) {
+        const bead = new THREE.Mesh(this.dropGeo, this.venomMat);
+        bodyPivot.add(bead);
+        venomBeads.push(bead);
+      }
+    }
+
+    if (archetype === 'armored_rat') {
+      armorMat = stylize(
+        new THREE.MeshStandardMaterial({ color: 0x3b424d, roughness: 0.36, metalness: 0.86 }),
+        0xb4d2ff,
+        0.52
+      );
+      brassMat = stylize(
+        new THREE.MeshStandardMaterial({ color: 0xc29248, roughness: 0.34, metalness: 0.88 }),
+        0xffe4a8,
+        0.48
+      );
+      armorGroup = new THREE.Group();
+      for (let i = 0; i < 3; i++) {
+        const plate = new THREE.Mesh(this.armorPlateGeo, armorMat);
+        plate.position.set(-0.2 + i * 0.16, 0.39 + (i === 1 ? 0.04 : 0), 0);
+        plate.scale.set(0.82, 0.78, 0.88);
+        armorGroup.add(plate);
+      }
+      const keel = new THREE.Mesh(this.armorKeelGeo, brassMat);
+      keel.position.set(-0.04, 0.49, 0);
+      keel.scale.set(0.85, 0.75, 0.75);
+      armorGroup.add(keel);
+      bodyPivot.add(armorGroup);
+
+      armorBrowMesh = new THREE.Group();
+      const brow = new THREE.Mesh(this.armorBrowGeo, armorMat);
+      brow.position.set(0.06, 0.11, 0);
+      brow.scale.setScalar(0.86);
+      armorBrowMesh.add(brow);
+      headPivot.add(armorBrowMesh);
+    }
+
+    if (archetype === 'alpha_rat' || spec.isBoss) {
+      crestMat = stylize(
+        new THREE.MeshStandardMaterial({
+          color: spec.isBoss ? 0xb5241c : 0xc92c24,
+          emissive: new THREE.Color(spec.isBoss ? 0x6e100a : 0x380806),
+          emissiveIntensity: 0.65,
+          roughness: 0.56,
+        }),
+        0xff6c58,
+        0.46
+      );
+      for (let i = 0; i < 5; i++) {
+        const sp = new THREE.Mesh(this.spineGeo, crestMat);
+        sp.position.set(-0.28 + i * 0.11, 0.43 + Math.sin((i / 4) * Math.PI) * 0.07, 0);
+        sp.rotation.z = 0.25 + i * 0.08;
+        sp.scale.setScalar(spec.isBoss ? 1.15 : 0.88);
+        bodyPivot.add(sp);
+      }
+    }
+
+    if (spec.isBoss) {
+      for (const side of [-1, 1]) {
+        const horn = new THREE.Mesh(this.hornGeo, clawMat);
+        horn.position.set(-0.04, 0.13, side * 0.09);
+        horn.rotation.set(side * 0.42, 0, -0.45);
+        horn.scale.setScalar(0.9);
+        headPivot.add(horn);
+      }
+    }
+
+    let warcryAura: THREE.Mesh | null = null;
+    let auraMat: THREE.MeshBasicMaterial | null = null;
+    if (archetype === 'alpha_rat') {
+      auraMat = ownMat(
+        new THREE.MeshBasicMaterial({
+          map: this.ringTex,
+          color: 0xff2824,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      warcryAura = new THREE.Mesh(this.ringGeo, auraMat);
+      warcryAura.position.y = 0.04;
+      warcryAura.visible = false;
+      root.add(warcryAura);
+    }
+
+    let phaseVeinsGroup: THREE.Group | null = null;
+    let veinMat: THREE.MeshStandardMaterial | null = null;
+    let berserkAura: THREE.Mesh | null = null;
+    let berserkRing: THREE.Mesh | null = null;
+    let berserkMat: THREE.MeshBasicMaterial | null = null;
+    if (spec.isBoss) {
+      veinMat = stylize(
+        new THREE.MeshStandardMaterial({
+          color: 0xff3414,
+          emissive: new THREE.Color(0xff260c),
+          emissiveIntensity: 0.0,
+          roughness: 0.25,
+          toneMapped: false,
+        }),
+        0xff765e,
+        0.55
+      );
+      phaseVeinsGroup = new THREE.Group();
+      for (const [vx, vy, vz, rx, rz] of [
+        [0.06, 0.41, 0.19, 0.25, -0.3],
+        [-0.14, 0.39, 0.19, -0.3, 0.2],
+        [0.06, 0.41, -0.19, -0.25, -0.3],
+        [-0.14, 0.39, -0.19, 0.3, 0.2],
+      ] as Array<[number, number, number, number, number]>) {
+        const v = new THREE.Mesh(this.veinGeo, veinMat);
+        v.position.set(vx, vy, vz);
+        v.rotation.set(rx, 0, rz);
+        phaseVeinsGroup.add(v);
+      }
+      phaseVeinsGroup.visible = false;
+      bodyPivot.add(phaseVeinsGroup);
+
+      berserkMat = ownMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xff3b10,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.BackSide,
+        })
+      );
+      berserkAura = new THREE.Mesh(this.auraShellGeo, berserkMat);
+      berserkAura.position.set(-0.02, 0.34, 0);
+      berserkAura.visible = false;
+      bodyPivot.add(berserkAura);
+
+      auraMat = ownMat(
+        new THREE.MeshBasicMaterial({
+          map: this.ringTex,
+          color: 0xff3814,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      berserkRing = new THREE.Mesh(this.ringGeo, auraMat);
+      berserkRing.position.y = 0.035;
+      berserkRing.scale.setScalar(1.18);
+      berserkRing.visible = false;
+      root.add(berserkRing);
+    }
+
+    const breathPuffs: THREE.Mesh[] = [];
+    for (let i = 0; i < 2; i++) {
+      const puff = new THREE.Mesh(this.puffGeo, this.breathMat);
+      puff.visible = false;
+      headPivot.add(puff);
+      breathPuffs.push(puff);
+    }
+
+    const stunGroup = new THREE.Group();
+    stunGroup.position.set(0.24, 0.72, 0);
+    stunGroup.visible = false;
+    for (let s = 0; s < 3; s++) {
+      const star = new THREE.Mesh(this.starGeo, this.stunMat);
+      const a = (s * Math.PI * 2) / 3;
+      star.position.set(Math.cos(a) * 0.22, 0, Math.sin(a) * 0.22);
+      stunGroup.add(star);
+    }
+    bodyPivot.add(stunGroup);
+
+    const burnGroup = new THREE.Group();
+    burnGroup.visible = false;
+    const burnDrops: THREE.Mesh[] = [];
+    for (let i = 0; i < 3; i++) {
+      const em = new THREE.Mesh(this.dropGeo, this.emberMat);
+      burnGroup.add(em);
+      burnDrops.push(em);
+    }
+    bodyPivot.add(burnGroup);
+
+    const bleedGroup = new THREE.Group();
+    bleedGroup.visible = false;
+    const bleedDrops: THREE.Mesh[] = [];
+    for (let i = 0; i < 3; i++) {
+      const bl = new THREE.Mesh(this.dropGeo, this.bleedMat);
+      bleedGroup.add(bl);
+      bleedDrops.push(bl);
+    }
+    root.add(bleedGroup);
+
+    const glbMixer = new THREE.AnimationMixer(clone);
+    const glbActions = new Map<string, THREE.AnimationAction>();
+    for (const clip of asset.animations) {
+      glbActions.set(clip.name, glbMixer.clipAction(clip));
+    }
+
+    const dummyEar = new THREE.Mesh(this.earGeo, skinMat);
+    dummyEar.visible = false;
+
+    this.group.add(root);
+
+    const rig: RatRig = {
+      id: enemy.id,
+      archetype,
+      spec,
+      root,
+      shadow,
+      bodyPivot,
+      headPivot,
+      jawPivot,
+      earLeft: dummyEar,
+      earRight: dummyEar,
+      legs: [],
+      tailSegments: [],
+      armorGroup,
+      armorBrowMesh,
+      armorWasBroken: enemy.armorBrokenTimer > 0,
+      pustuleMeshes,
+      venomBeads,
+      breathPuffs,
+      warcryAura,
+      phaseVeinsGroup,
+      berserkAura,
+      berserkRing,
+      stunGroup,
+      burnGroup,
+      bleedGroup,
+      burnDrops,
+      bleedDrops,
+      furMat,
+      bellyMat,
+      skinMat,
+      tailMat,
+      eyeMat,
+      clawMat,
+      shadowMat,
+      pustuleMat,
+      veinMat,
+      crestMat,
+      armorMat,
+      brassMat,
+      auraMat,
+      berserkMat,
+      baseFurColor,
+      baseEyeColor,
+      seedOffset: hash2d(enemy.id.length * 17, Math.round(enemy.homeX * 10), Math.round(enemy.homeY * 10)) * Math.PI * 2,
+      lastX: enemy.x,
+      lastZ: enemy.y,
+      lastYaw: aimAngleToYaw(enemy.facingAngle),
+      lastScale: spec.scale,
+      dyingSide: hash2d(enemy.id.charCodeAt(0) || 3, Math.round(enemy.homeY), 91) > 0.5 ? 1 : -1,
+      ownedMats,
+      isGlb: true,
+      glbMixer,
+      glbActions,
+      glbActiveAnim: null,
+      glbModelRoot: clone,
+      glbHeadBone,
+      glbBackBone,
+    };
+    this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.01, true, 1);
+    return rig;
   }
 
   private buildRatRig(enemy: RtEnemy): RatRig {
@@ -1522,6 +2007,10 @@ export class Enemies3D {
     rig.eyeMat.emissiveIntensity = rig.spec.eyeIntensity * 0.6;
     rig.root.visible = true;
 
+    if (rig.isGlb) {
+      this.playGlbAnim(rig, 'RatArmature|Rat_Death', 0.08, false, 1.0);
+    }
+
     const dx = -Math.cos(-rig.lastYaw);
     const dz = -Math.sin(-rig.lastYaw);
 
@@ -1540,6 +2029,10 @@ export class Enemies3D {
   }
 
   private disposeRig(rig: RatRig): void {
+    if (rig.glbMixer && rig.glbModelRoot) {
+      rig.glbMixer.stopAllAction();
+      rig.glbMixer.uncacheRoot(rig.glbModelRoot);
+    }
     this.group.remove(rig.root);
     for (const m of rig.ownedMats) {
       m.dispose();
@@ -1550,9 +2043,11 @@ export class Enemies3D {
     const tx = Math.floor(e.x);
     const ty = Math.floor(e.y);
     const tile = rt.core.tiles[ty]?.[tx];
-    const isVisibleInFog = tile
-      ? tile.fog > 0 || (rt.core.currentSector === 'village' && tile.sector === 'village')
-      : false;
+    const isVisibleInFog =
+      (tile
+        ? tile.fog > 0 || (rt.core.currentSector === 'village' && tile.sector === 'village')
+        : false) &&
+      Math.hypot(e.x - rt.player.x, e.y - rt.player.y) <= 28;
 
     rig.root.visible = isVisibleInFog;
     rig.lastX = e.x;
@@ -1588,107 +2083,137 @@ export class Enemies3D {
       rig.armorWasBroken = broken;
     }
 
-    // Body posture: breathing, windup crouch, lunge stretch, boss stun slump, stagger wobble
-    let bodyY = Math.sin(t * (isBerserk ? 6.2 : 3.2)) * 0.015;
-    let pitchZ = Math.sin(t * 2.5) * 0.025;
-    let rollX = 0;
-    let stretchX = 1.0;
-    let stretchY = 1.0;
-    let headX = 0.32;
-    let headY = 0.34;
-    let headPitch = 0;
-    let jawOpen = 0.09 + Math.sin(t * 2.2) * 0.03;
-
-    if (isChase) {
-      bodyY += Math.abs(Math.sin(e.walkPhase * Math.PI * 2)) * 0.045;
-      pitchZ -= 0.06;
-      jawOpen = 0.24 + Math.sin(t * 10) * 0.04;
-    }
-
-    if (isWindup) {
-      bodyY -= spec.isBoss ? 0.085 : 0.065;
-      pitchZ = 0.16;
-      stretchX = 0.9;
-      stretchY = 0.92;
-      headX = 0.26;
-      headY = 0.35;
-      headPitch = 0.22;
-      jawOpen = 0.58 + Math.sin(t * 24) * 0.06;
-    } else if (isAttack) {
-      bodyY -= 0.03;
-      pitchZ = -0.18;
-      stretchX = 1.15;
-      stretchY = 0.9;
-      headX = 0.36;
-      headPitch = -0.12;
-      jawOpen = 0.66;
-    }
-
-    if (isWarcry) {
-      bodyY += 0.04;
-      pitchZ = 0.34;
-      headPitch = 0.42;
-      jawOpen = 0.72 + Math.sin(t * 18) * 0.05;
-    }
-
-    if (isStagger && !isStunned) {
-      rollX += Math.sin(t * 22) * 0.16;
-      pitchZ += Math.cos(t * 16) * 0.08;
-    }
-
-    if (isStunned) {
-      bodyY -= 0.11;
-      pitchZ = -0.26;
-      rollX += Math.sin(t * 4.5) * 0.18;
-      headY = 0.25;
-      headPitch = -0.34 + Math.sin(t * 3.8) * 0.08;
-      jawOpen = 0.25;
-    } else if (spec.isBoss && phase >= 2) {
-      bodyY -= 0.03;
-      jawOpen = Math.max(jawOpen, isBerserk ? 0.44 + Math.sin(t * 11) * 0.08 : 0.28);
-    }
-
-    rig.bodyPivot.position.set(0, bodyY, 0);
-    rig.bodyPivot.rotation.set(rollX, 0, pitchZ);
-    rig.bodyPivot.scale.set(stretchX, stretchY, 1 + (1 - stretchY) * 0.4);
-
-    rig.headPivot.position.set(headX, headY, 0);
-    rig.headPivot.rotation.z = headPitch;
-    rig.headPivot.rotation.y = isStunned ? Math.sin(t * 3.1) * 0.22 : Math.sin(t * 1.4) * 0.05;
-    rig.jawPivot.rotation.z = -jawOpen;
-
-    // Subtle ear twitch
-    const twitch = Math.pow(Math.max(0, Math.sin(t * 1.9 + rig.seedOffset)), 16) * 0.24;
-    rig.earLeft.rotation.x = -0.34 - twitch;
-    rig.earRight.rotation.x = 0.34 + twitch * 0.6;
-
-    // Articulated legs synced to walkPhase
-    const strideFreq = isAttack ? e.walkPhase * Math.PI * 4 : e.walkPhase * Math.PI * 2;
-    const strideAmp = isMoving ? (isAttack ? 0.78 : isChase ? 0.62 : 0.44) : 0.0;
-    for (const leg of rig.legs) {
-      if (isWindup) {
-        leg.hip.rotation.z = leg.isFront ? 0.46 : -0.52;
-        leg.knee.rotation.z = leg.isFront ? -0.45 : 0.48;
-      } else if (isStunned) {
-        leg.hip.rotation.z = leg.isFront ? -0.3 : 0.3;
-        leg.knee.rotation.z = leg.isFront ? 0.1 : -0.1;
+    // Body posture OR skeletal AnimationMixer for Draco rat.glb
+    if (rig.isGlb && rig.glbMixer) {
+      if (isStunned) {
+        this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.16, true, 0.25);
+      } else if (e.state === 'charge') {
+        this.playGlbAnim(rig, 'RatArmature|Rat_Jump', 0.08, true, 1.35);
+      } else if (isAttack) {
+        this.playGlbAnim(rig, 'RatArmature|Rat_Attack', 0.06, true, 1.25);
+      } else if (isWindup) {
+        this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.1, true, 1.55);
+      } else if (isChase) {
+        this.playGlbAnim(rig, 'RatArmature|Rat_Run', 0.12, true, 1.15);
+      } else if (isMoving) {
+        this.playGlbAnim(rig, 'RatArmature|Rat_Walk', 0.12, true, 1.0);
       } else {
-        const phaseOffset = leg.isFront === leg.isRight ? 0 : Math.PI;
-        const swing = Math.sin(strideFreq + phaseOffset) * strideAmp;
-        const lift = Math.max(0, Math.cos(strideFreq + phaseOffset)) * strideAmp * 0.75;
-        leg.hip.rotation.z = swing;
-        leg.knee.rotation.z = (leg.isFront ? -0.18 : 0.24) + (leg.isFront ? -lift : lift);
+        this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.16, true, isBerserk ? 1.4 : 0.95);
       }
-    }
+      rig.glbMixer.update(dt);
+      // Sync head-tracked overlay group smoothly onto animated Head bone in root space
+      if (rig.glbHeadBone) {
+        rig.root.updateMatrixWorld(true);
+        rig.glbHeadBone.getWorldPosition(this.tmpVec);
+        rig.root.worldToLocal(this.tmpVec);
+        rig.headPivot.position.copy(this.tmpVec);
+      }
+      rig.bodyPivot.position.set(0, isWindup ? -0.04 : 0, 0);
+      rig.bodyPivot.rotation.set(isStagger && !isStunned ? Math.sin(t * 20) * 0.12 : 0, 0, isWindup ? 0.12 : 0);
+      rig.bodyPivot.scale.set(isWindup ? 0.92 : 1.0, isWindup ? 0.94 : 1.0, 1.0);
+    } else {
+      // Body posture: breathing, windup crouch, lunge stretch, boss stun slump, stagger wobble
+      let bodyY = Math.sin(t * (isBerserk ? 6.2 : 3.2)) * 0.015;
+      let pitchZ = Math.sin(t * 2.5) * 0.025;
+      let rollX = 0;
+      let stretchX = 1.0;
+      let stretchY = 1.0;
+      let headX = 0.32;
+      let headY = 0.34;
+      let headPitch = 0;
+      let jawOpen = 0.09 + Math.sin(t * 2.2) * 0.03;
 
-    // Multi-segment whipping tail wave
-    const whipSpeed = isAttack ? 18 : isWindup || isWarcry ? 14 : isChase ? 11 : 4.2;
-    const whipAmp = isAttack ? 0.36 : isWindup || isWarcry ? 0.28 : isChase ? 0.24 : 0.14;
-    for (let i = 0; i < rig.tailSegments.length; i++) {
-      const seg = rig.tailSegments[i]!;
-      const wave = Math.sin(t * whipSpeed - i * 0.76);
-      seg.rotation.y = wave * whipAmp * (0.7 + i * 0.14);
-      seg.rotation.z = (isAttack ? -0.12 : 0.06) + Math.cos(t * whipSpeed * 0.7 - i * 0.6) * (whipAmp * 0.28);
+      if (isChase) {
+        bodyY += Math.abs(Math.sin(e.walkPhase * Math.PI * 2)) * 0.045;
+        pitchZ -= 0.06;
+        jawOpen = 0.24 + Math.sin(t * 10) * 0.04;
+      }
+
+      if (isWindup) {
+        bodyY -= spec.isBoss ? 0.085 : 0.065;
+        pitchZ = 0.16;
+        stretchX = 0.9;
+        stretchY = 0.92;
+        headX = 0.26;
+        headY = 0.35;
+        headPitch = 0.22;
+        jawOpen = 0.58 + Math.sin(t * 24) * 0.06;
+      } else if (isAttack) {
+        bodyY -= 0.03;
+        pitchZ = -0.18;
+        stretchX = 1.15;
+        stretchY = 0.9;
+        headX = 0.36;
+        headPitch = -0.12;
+        jawOpen = 0.66;
+      }
+
+      if (isWarcry) {
+        bodyY += 0.04;
+        pitchZ = 0.34;
+        headPitch = 0.42;
+        jawOpen = 0.72 + Math.sin(t * 18) * 0.05;
+      }
+
+      if (isStagger && !isStunned) {
+        rollX += Math.sin(t * 22) * 0.16;
+        pitchZ += Math.cos(t * 16) * 0.08;
+      }
+
+      if (isStunned) {
+        bodyY -= 0.11;
+        pitchZ = -0.26;
+        rollX += Math.sin(t * 4.5) * 0.18;
+        headY = 0.25;
+        headPitch = -0.34 + Math.sin(t * 3.8) * 0.08;
+        jawOpen = 0.25;
+      } else if (spec.isBoss && phase >= 2) {
+        bodyY -= 0.03;
+        jawOpen = Math.max(jawOpen, isBerserk ? 0.44 + Math.sin(t * 11) * 0.08 : 0.28);
+      }
+
+      rig.bodyPivot.position.set(0, bodyY, 0);
+      rig.bodyPivot.rotation.set(rollX, 0, pitchZ);
+      rig.bodyPivot.scale.set(stretchX, stretchY, 1 + (1 - stretchY) * 0.4);
+
+      rig.headPivot.position.set(headX, headY, 0);
+      rig.headPivot.rotation.z = headPitch;
+      rig.headPivot.rotation.y = isStunned ? Math.sin(t * 3.1) * 0.22 : Math.sin(t * 1.4) * 0.05;
+      rig.jawPivot.rotation.z = -jawOpen;
+
+      // Subtle ear twitch
+      const twitch = Math.pow(Math.max(0, Math.sin(t * 1.9 + rig.seedOffset)), 16) * 0.24;
+      rig.earLeft.rotation.x = -0.34 - twitch;
+      rig.earRight.rotation.x = 0.34 + twitch * 0.6;
+
+      // Articulated legs synced to walkPhase
+      const strideFreq = isAttack ? e.walkPhase * Math.PI * 4 : e.walkPhase * Math.PI * 2;
+      const strideAmp = isMoving ? (isAttack ? 0.78 : isChase ? 0.62 : 0.44) : 0.0;
+      for (const leg of rig.legs) {
+        if (isWindup) {
+          leg.hip.rotation.z = leg.isFront ? 0.46 : -0.52;
+          leg.knee.rotation.z = leg.isFront ? -0.45 : 0.48;
+        } else if (isStunned) {
+          leg.hip.rotation.z = leg.isFront ? -0.3 : 0.3;
+          leg.knee.rotation.z = leg.isFront ? 0.1 : -0.1;
+        } else {
+          const phaseOffset = leg.isFront === leg.isRight ? 0 : Math.PI;
+          const swing = Math.sin(strideFreq + phaseOffset) * strideAmp;
+          const lift = Math.max(0, Math.cos(strideFreq + phaseOffset)) * strideAmp * 0.75;
+          leg.hip.rotation.z = swing;
+          leg.knee.rotation.z = (leg.isFront ? -0.18 : 0.24) + (leg.isFront ? -lift : lift);
+        }
+      }
+
+      // Multi-segment whipping tail wave
+      const whipSpeed = isAttack ? 18 : isWindup || isWarcry ? 14 : isChase ? 11 : 4.2;
+      const whipAmp = isAttack ? 0.36 : isWindup || isWarcry ? 0.28 : isChase ? 0.24 : 0.14;
+      for (let i = 0; i < rig.tailSegments.length; i++) {
+        const seg = rig.tailSegments[i]!;
+        const wave = Math.sin(t * whipSpeed - i * 0.76);
+        seg.rotation.y = wave * whipAmp * (0.7 + i * 0.14);
+        seg.rotation.z = (isAttack ? -0.12 : 0.06) + Math.cos(t * whipSpeed * 0.7 - i * 0.6) * (whipAmp * 0.28);
+      }
     }
 
     // Emissive fur & eye feedback
@@ -1862,8 +2387,12 @@ export class Enemies3D {
 
       this.seenIds.add(e.id);
       let rig = this.liveRigs.get(e.id);
+      if (rig && !rig.isGlb && this.ratGlbAsset) {
+        this.disposeRig(rig);
+        rig = undefined;
+      }
       if (!rig) {
-        rig = this.buildRatRig(e);
+        rig = this.ratGlbAsset ? this.buildGlbRatRig(e, this.ratGlbAsset) : this.buildRatRig(e);
         this.liveRigs.set(e.id, rig);
       }
       this.updateLiveRig(rig, e, rt, safeDt);
@@ -1899,27 +2428,34 @@ export class Enemies3D {
 
       const fadeStart = rig.spec.isBoss ? 0.62 : 0.55;
       const fadeU = u > fadeStart ? (u - fadeStart) / (1 - fadeStart) : 0;
-      const sinkY = -fadeU * (rig.spec.isBoss ? 0.48 : 0.26);
+      if (rig.isGlb && rig.glbMixer) {
+        rig.glbMixer.update(safeDt);
+        const sinkY = -fadeU * (rig.spec.isBoss ? 0.42 : 0.24);
+        rig.root.position.set(d.baseX + d.knockDirX * slide, sinkY, d.baseZ + d.knockDirZ * slide);
+        rig.root.rotation.y = d.baseYaw;
+      } else {
+        const sinkY = -fadeU * (rig.spec.isBoss ? 0.48 : 0.26);
 
-      rig.root.position.set(d.baseX + d.knockDirX * slide, sinkY, d.baseZ + d.knockDirZ * slide);
-      rig.root.rotation.y = d.baseYaw + d.side * easeOut * 0.24;
+        rig.root.position.set(d.baseX + d.knockDirX * slide, sinkY, d.baseZ + d.knockDirZ * slide);
+        rig.root.rotation.y = d.baseYaw + d.side * easeOut * 0.24;
 
-      const rollAngle = d.side * easeOut * (rig.spec.isBoss ? 2.15 : 2.55);
-      rig.bodyPivot.position.set(0, hop + easeOut * 0.14, 0);
-      rig.bodyPivot.rotation.set(rollAngle, 0, easeOut * -0.14);
+        const rollAngle = d.side * easeOut * (rig.spec.isBoss ? 2.15 : 2.55);
+        rig.bodyPivot.position.set(0, hop + easeOut * 0.14, 0);
+        rig.bodyPivot.rotation.set(rollAngle, 0, easeOut * -0.14);
 
-      rig.headPivot.rotation.z = rig.spec.isBoss ? 0.28 * (1 - fadeU) : -0.25 * easeOut;
-      rig.jawPivot.rotation.z = rig.spec.isBoss ? -0.68 * (1 - fadeU * 0.5) : -0.35 * (1 - fadeU);
+        rig.headPivot.rotation.z = rig.spec.isBoss ? 0.28 * (1 - fadeU) : -0.25 * easeOut;
+        rig.jawPivot.rotation.z = rig.spec.isBoss ? -0.68 * (1 - fadeU * 0.5) : -0.35 * (1 - fadeU);
 
-      const kick = u < 0.22 ? Math.sin((u / 0.22) * Math.PI) * 0.72 : 0;
-      for (const leg of rig.legs) {
-        leg.hip.rotation.z = (leg.isFront ? 0.45 : -0.45) * easeOut + kick * (leg.isRight ? 1 : -1);
-        leg.knee.rotation.z = (leg.isFront ? -0.62 : 0.68) * easeOut;
-      }
+        const kick = u < 0.22 ? Math.sin((u / 0.22) * Math.PI) * 0.72 : 0;
+        for (const leg of rig.legs) {
+          leg.hip.rotation.z = (leg.isFront ? 0.45 : -0.45) * easeOut + kick * (leg.isRight ? 1 : -1);
+          leg.knee.rotation.z = (leg.isFront ? -0.62 : 0.68) * easeOut;
+        }
 
-      for (let s = 0; s < rig.tailSegments.length; s++) {
-        rig.tailSegments[s]!.rotation.y = d.side * easeOut * 0.22;
-        rig.tailSegments[s]!.rotation.z = -easeOut * 0.08;
+        for (let s = 0; s < rig.tailSegments.length; s++) {
+          rig.tailSegments[s]!.rotation.y = d.side * easeOut * 0.22;
+          rig.tailSegments[s]!.rotation.z = -easeOut * 0.08;
+        }
       }
 
       if (fadeU > 0) {
@@ -1984,6 +2520,7 @@ export class Enemies3D {
   }
 
   public dispose(): void {
+    this.disposed = true;
     this.reset();
 
     for (const sh of this.shards) {

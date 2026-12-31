@@ -7,6 +7,7 @@ import type { RealtimeState, RtEvent } from '../core/realtime/types.ts';
 import type { GameState } from '../core/types/index.ts';
 import { Enemies3D } from './enemies3d.ts';
 import { Environment3D } from './environment.ts';
+import { StylizedGltfBank } from './gltfLoader.ts';
 import { HeroRig3D } from './heroRig3d.ts';
 import { HudOverlay2D } from './hudOverlay2d.ts';
 import { Npcs3D } from './npcs3d.ts';
@@ -64,6 +65,7 @@ export class ThreeRealtimeRenderer implements IRtRenderer {
   private readonly ambientLight: THREE.AmbientLight;
 
   private readonly textures: PBRTextureBank;
+  private readonly gltfBank: StylizedGltfBank;
   private readonly env: Environment3D;
   private readonly town: Town3D;
   private readonly hero: HeroRig3D;
@@ -223,10 +225,11 @@ export class ThreeRealtimeRenderer implements IRtRenderer {
 
     // Build all 3D subsystems
     this.textures = new PBRTextureBank();
+    this.gltfBank = new StylizedGltfBank();
     this.env = new Environment3D(initialCore, this.textures);
-    this.town = new Town3D(this.textures);
+    this.town = new Town3D(this.textures, this.gltfBank);
     this.hero = new HeroRig3D(this.textures);
-    this.enemies = new Enemies3D(this.textures);
+    this.enemies = new Enemies3D(this.textures, this.gltfBank);
     this.npcs = new Npcs3D(this.textures);
     this.vfx = new Vfx3D(this.textures);
     this.overlay = new HudOverlay2D();
@@ -620,6 +623,7 @@ export class ThreeRealtimeRenderer implements IRtRenderer {
     this.npcs.dispose();
     this.vfx.dispose();
     this.textures.dispose();
+    this.gltfBank.dispose();
     this.overlay.reset();
     this.keyLight.dispose();
     this.lastRtRef = null;

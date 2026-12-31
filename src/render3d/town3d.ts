@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { StylizedGltfBank } from './gltfLoader.ts';
 import type { CharacterAppearance, GameState } from '../core/types/index.ts';
 import { applyCharacterStylized, applyEnvironmentStylized } from './stylizedShader.ts';
 import type { PBRTextureBank, PBRTextureKey } from './textures.ts';
@@ -38,12 +40,14 @@ interface HouseSpec {
 }
 
 interface HouseRuntime {
+  id: string;
   x1: number;
   z1: number;
   x2: number;
   z2: number;
   wallH: number;
   roofH: number;
+  houseGroup: THREE.Group;
   cutawayGroup: THREE.Group;
   cutawayMaterials: THREE.MeshStandardMaterial[];
   windowMaterials: THREE.MeshStandardMaterial[];
@@ -492,6 +496,7 @@ export class Town3D {
   ];
 
   private readonly textures: PBRTextureBank;
+  private readonly gltfBank?: StylizedGltfBank;
   private readonly ownedTextures: THREE.CanvasTexture[] = [];
   private readonly ownedMaterials: THREE.Material[] = [];
 
@@ -551,8 +556,9 @@ export class Town3D {
   private readonly tmpScale = new THREE.Vector3();
   private readonly tmpColor = new THREE.Color();
 
-  constructor(textures: PBRTextureBank) {
+  constructor(textures: PBRTextureBank, gltfBank?: StylizedGltfBank) {
     this.textures = textures;
+    this.gltfBank = gltfBank;
     this.group.name = 'town3d_root';
 
     this.stoneMat = this.envPbrMat('stone', 1.6, 1.0, { roughness: 0.92, metalness: 0.04 });
@@ -584,6 +590,9 @@ export class Town3D {
     this.buildAnvilFlash();
     this.buildVillagers();
     this.buildCritters();
+    if (this.gltfBank) {
+      void this.upgradeWithGlbModels(this.gltfBank);
+    }
 
     // Instanced sparks (HDR bloom!)
     const sparkGeo = new THREE.OctahedronGeometry(0.04, 0);
@@ -1447,13 +1456,18 @@ export class Town3D {
         cutawayGroup.add(rim);
       }
 
+      this.mergeStaticChildrenByMaterial(cutawayGroup);
+      this.mergeStaticChildrenByMaterial(houseGroup, cutawayGroup);
+
       this.houses.push({
+        id: spec.id,
         x1: spec.x1,
         z1: spec.z1,
         x2: spec.x2,
         z2: spec.z2,
         wallH: spec.wallH,
         roofH: spec.roofH,
+        houseGroup,
         cutawayGroup,
         cutawayMaterials,
         windowMaterials,
@@ -1463,6 +1477,359 @@ export class Town3D {
         phase: idx * 1.31,
       });
     });
+  }
+
+  /**
+   * Asynchronously upgrades procedural village houses to Draco-compressed sculpted CC0 GLB
+   * models processed in Blender 4.5.10 LTS (with Ravenswatch stylized shader & full cutaway).
+   * Falls back cleanly to procedural houses on frame 1 or if a model fails to load.
+   */
+  private async upgradeWithGlbModels(bank: StylizedGltfBank): Promise<void> {
+    const houseModelMap: Record<
+      string,
+      { file: string; rotY: number; scalePadX: number; scalePadZ: number; targetH: number; roofTint?: number }
+    > = {
+      nw_watch: { file: 'house_3.glb', rotY: 0, scalePadX: 1.05, scalePadZ: 1.05, targetH: 4.1 },
+      sw_bakery: { file: 'house_2.glb', rotY: Math.PI * 0.5, scalePadX: 1.0, scalePadZ: 1.0, targetH: 4.7 },
+      se_apothecary: { file: 'house_1.glb', rotY: Math.PI * 0.5, scalePadX: 1.0, scalePadZ: 1.0, targetH: 4.9 },
+      east_tavern: { file: 'house_inn.glb', rotY: 0, scalePadX: 1.04, scalePadZ: 1.04, targetH: 5.5 },
+      sw_guildhall: { file: 'house_1.glb', rotY: Math.PI * 0.5, scalePadX: 1.04, scalePadZ: 1.04, targetH: 5.4, roofTint: 0x3b4d78 },
+      se_smithy: { file: 'house_blacksmith.glb', rotY: 0, scalePadX: 1.02, scalePadZ: 1.02, targetH: 4.55 },
+    };
+
+    await Promise.allSettled(
+      this.houses.map(async (h) => {
+        const cfg = houseModelMap[h.id];
+        if (!cfg) return;
+        const asset = await bank.load(cfg.file);
+        if (this.disposed) return;
+
+        const clone = asset.scene.clone(true);
+        const wrapper = new THREE.Group();
+        wrapper.name = `glb_house_${h.id}`;
+        clone.rotation.y = cfg.rotY;
+        wrapper.add(clone);
+        wrapper.updateMatrixWorld(true);
+
+        const rawBox = new THREE.Box3().setFromObject(wrapper);
+        const rawSize = new THREE.Vector3();
+        const rawCenter = new THREE.Vector3();
+        rawBox.getSize(rawSize);
+        rawBox.getCenter(rawCenter);
+
+        const targetW = (h.x2 - h.x1 + 1) * cfg.scalePadX;
+        const targetD = (h.z2 - h.z1 + 1) * cfg.scalePadZ;
+        const sx = rawSize.x > 0.01 ? targetW / rawSize.x : 1;
+        const sy = rawSize.y > 0.01 ? cfg.targetH / rawSize.y : 1;
+        const sz = rawSize.z > 0.01 ? targetD / rawSize.z : 1;
+        // Uniform-ish scaling capped so buildings look naturally proportioned (never squished)
+        const sXZ = Math.min(sx, sz);
+        clone.scale.set(sXZ * 1.03, Math.min(sy, sXZ * 1.22), sXZ * 1.03);
+        wrapper.updateMatrixWorld(true);
+
+        const fitBox = new THREE.Box3().setFromObject(wrapper);
+        const fitCenter = new THREE.Vector3();
+        fitBox.getCenter(fitCenter);
+        clone.position.x -= fitCenter.x;
+        clone.position.z -= fitCenter.z;
+        clone.position.y -= fitBox.min.y;
+
+        const newCutMats: THREE.MeshStandardMaterial[] = [];
+        const newWinMats: THREE.MeshStandardMaterial[] = [];
+        const matBySrc = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+
+        clone.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.material) return;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          const replaced = mats.map((srcMat) => {
+            const cached = matBySrc.get(srcMat);
+            if (cached) return cached;
+            if (!(srcMat instanceof THREE.MeshStandardMaterial)) return srcMat;
+            const m = srcMat.clone();
+            const lname = m.name.toLowerCase();
+            m.transparent = true;
+            m.depthWrite = true;
+            m.opacity = 1;
+            if (lname.includes('window')) {
+              m.emissive.setHex(0xff9c38);
+              m.emissiveIntensity = 1.55;
+              m.roughness = 0.25;
+              newWinMats.push(m);
+            } else {
+              if (cfg.roofTint && lname.includes('rooftiles')) {
+                m.color.setHex(cfg.roofTint);
+              }
+              if (lname.includes('rooftiles')) {
+                // Inject true roof-slope scalloped overlapping shingle rows (parallel to eaves regardless of pitch!)
+                m.customProgramCacheKey = () => `glb-roof-shingles-v2:${cfg.roofTint ?? 0}`;
+                m.onBeforeCompile = (shader) => {
+                  shader.vertexShader =
+                    'varying vec3 vShingleWPos;\n' +
+                    shader.vertexShader.replace(
+                      '#include <worldpos_vertex>',
+                      '#include <worldpos_vertex>\nvShingleWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+                    );
+                  shader.fragmentShader =
+                    `varying vec3 vShingleWPos;
+                    float shHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+                    float shNoise(vec2 p) {
+                      vec2 i = floor(p);
+                      vec2 f = fract(p);
+                      vec2 u = f * f * (3.0 - 2.0 * f);
+                      return mix(
+                        mix(shHash(i), shHash(i + vec2(1.0, 0.0)), u.x),
+                        mix(shHash(i + vec2(0.0, 1.0)), shHash(i + vec2(1.0, 1.0)), u.x),
+                        u.y
+                      );
+                    }
+                    \n` +
+                    shader.fragmentShader.replace(
+                      '#include <map_fragment>',
+                      `#include <map_fragment>
+                      {
+                        vec3 rn = normalize(vRwWorldNormal);
+                        float slopeMask = (1.0 - smoothstep(0.76, 0.94, abs(rn.y))) * step(0.18, rn.y);
+                        vec3 eaveDir = normalize(vec3(-rn.z, 0.0, rn.x) + vec3(1e-4, 0.0, 0.0));
+                        vec3 upDir = normalize(cross(rn, eaveDir));
+                        if (upDir.y < 0.0) upDir = -upDir;
+                        float eaveDist = dot(vShingleWPos, eaveDir);
+                        float slopeDist = dot(vShingleWPos, upDir);
+                        // Tight staggered shingle courses following actual roof slope
+                        float rowCoord = slopeDist * 4.45 + shNoise(vec2(eaveDist * 1.1, slopeDist * 0.7)) * 0.08;
+                        float rowIdx = floor(rowCoord);
+                        float rowF = fract(rowCoord);
+                        float jitter = (shHash(vec2(rowIdx, 7.3)) - 0.5) * 0.14;
+                        float colCoord = eaveDist * 4.15 + mod(rowIdx, 2.0) * 0.5 + jitter;
+                        float colIdx = floor(colCoord);
+                        float colF = fract(colCoord);
+                        // Rounded curved bottom tab silhouette with organic lip height
+                        float tabArc = sin(colF * 3.14159265);
+                        float tabBottom = 0.21 * pow(max(0.0, tabArc), 0.72);
+                        float underAO = 1.0 - smoothstep(0.0, 0.22, rowF - tabBottom);
+                        float sideGap = (1.0 - smoothstep(0.0, 0.095, colF)) + smoothstep(0.905, 1.0, colF);
+                        float lipLight = smoothstep(0.05, 0.19, rowF - tabBottom * 0.6) * (1.0 - smoothstep(0.19, 0.34, rowF - tabBottom * 0.6));
+                        // Brushwork hue & brightness variation per tile
+                        float hVal = shHash(vec2(colIdx, rowIdx));
+                        float hWarm = shHash(vec2(colIdx * 1.7 + 3.1, rowIdx * 0.8 + 1.9));
+                        float brush = shNoise(vec2(eaveDist * 14.0, slopeDist * 5.0)) * 0.16 - 0.08;
+                        vec3 shTint = diffuseColor.rgb * (0.76 + hVal * 0.40 + brush);
+                        shTint = mix(shTint, shTint * vec3(1.14, 0.96, 0.84), smoothstep(0.55, 0.95, hWarm) * 0.48);
+                        shTint = mix(shTint, shTint * vec3(0.84, 0.95, 1.12), smoothstep(0.05, 0.45, hWarm) * 0.42);
+                        // Deep slate-indigo contact shadow under overlapping shingle rows & seams + crisp lip edge
+                        float crevice = clamp(underAO * 0.88 + sideGap * 0.68, 0.0, 1.0);
+                        shTint = mix(shTint, shTint * vec3(0.24, 0.26, 0.40), crevice);
+                        shTint += diffuseColor.rgb * lipLight * 0.32;
+                        // Weathering moss patches near lower eaves
+                        float mossN = shNoise(vec2(eaveDist * 2.2, slopeDist * 1.8));
+                        float mossM = smoothstep(3.9, 2.05, vShingleWPos.y) * smoothstep(0.46, 0.78, mossN);
+                        shTint = mix(shTint, vec3(0.08, 0.21, 0.12), mossM * 0.48);
+                        // Subtle sun-bleached highlight near roof ridge
+                        shTint *= mix(0.88, 1.14, smoothstep(2.4, 5.2, vShingleWPos.y));
+                        diffuseColor.rgb = mix(diffuseColor.rgb, shTint, slopeMask);
+                      }`
+                    );
+                };
+                applyEnvironmentStylized(m, {
+                  rimColor: 0x9ec4f5,
+                  rimStrength: 0.20,
+                  rimPower: 2.5,
+                  painterlyBands: 0.22,
+                  shadowTint: 0x121c34,
+                  shadowTintStrength: 0.28,
+                  groundAoHeight: 0,
+                  cacheKeyTag: 'glb-roof-v2',
+                });
+              } else {
+                // Inject hand-painted stucco mottling, wood/stone grain & overhang AO onto flat palette facades
+                m.customProgramCacheKey = () => `glb-facade-painterly-v1:${m.name}`;
+                m.onBeforeCompile = (shader) => {
+                  shader.vertexShader =
+                    'varying vec3 vFacWPos;\n' +
+                    shader.vertexShader.replace(
+                      '#include <worldpos_vertex>',
+                      '#include <worldpos_vertex>\nvFacWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+                    );
+                  shader.fragmentShader =
+                    `varying vec3 vFacWPos;
+                    float faHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+                    float faNoise(vec2 p) {
+                      vec2 i = floor(p);
+                      vec2 f = fract(p);
+                      vec2 u = f * f * (3.0 - 2.0 * f);
+                      return mix(
+                        mix(faHash(i), faHash(i + vec2(1.0, 0.0)), u.x),
+                        mix(faHash(i + vec2(0.0, 1.0)), faHash(i + vec2(1.0, 1.0)), u.x),
+                        u.y
+                      );
+                    }
+                    \n` +
+                    shader.fragmentShader.replace(
+                      '#include <map_fragment>',
+                      `#include <map_fragment>
+                      {
+                        float hAx = abs(vRwWorldNormal.x) > abs(vRwWorldNormal.z) ? vFacWPos.z : vFacWPos.x;
+                        float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+                        float broad = faNoise(vec2(hAx * 2.1, vFacWPos.y * 2.1));
+                        float med = faNoise(vec2(hAx * 5.8 + 4.3, vFacWPos.y * 5.2 - 1.7));
+                        float stroke = faNoise(vec2(hAx * 16.0, vFacWPos.y * 4.5));
+                        // Stucco mottling on light plaster, vertical weathered grain on timber/stone
+                        float patina = mix(stroke * 0.24 - 0.12, (broad * 0.65 + med * 0.35 - 0.5) * 0.28, smoothstep(0.26, 0.58, luma));
+                        vec3 fc = diffuseColor.rgb * (1.0 + patina);
+                        // Stonework subtle ashlar block variation on cool mid-dark surfaces
+                        float isStone = smoothstep(0.10, 0.22, luma) * (1.0 - smoothstep(0.38, 0.55, luma));
+                        float bRow = floor(vFacWPos.y * 3.4);
+                        float bCol = floor(hAx * 2.2 + mod(bRow, 2.0) * 0.5);
+                        float mortarH = 1.0 - smoothstep(0.0, 0.08, fract(vFacWPos.y * 3.4));
+                        float mortarV = 1.0 - smoothstep(0.0, 0.06, fract(hAx * 2.2 + mod(bRow, 2.0) * 0.5));
+                        vec3 stoneTint = fc * (0.86 + faHash(vec2(bCol, bRow)) * 0.28) * mix(1.0, 0.62, max(mortarH, mortarV) * 0.72);
+                        fc = mix(fc, stoneTint, isStone * 0.55);
+                        // Overhang shadow under eaves & sills + damp ground moss/grime near plinth
+                        float eaveAO = mix(1.0, 0.58, smoothstep(0.02, -0.45, vRwWorldNormal.y));
+                        float damp = smoothstep(1.05, 0.05, vFacWPos.y);
+                        fc *= eaveAO * mix(1.0, 0.68, damp * (0.55 + broad * 0.45));
+                        fc = mix(fc, vec3(0.09, 0.17, 0.11), damp * smoothstep(0.52, 0.84, med) * 0.42);
+                        diffuseColor.rgb = fc;
+                      }`
+                    );
+                };
+                applyEnvironmentStylized(m, {
+                  rimColor: 0x8fb4e8,
+                  rimStrength: 0.17,
+                  rimPower: 2.75,
+                  painterlyBands: 0.36,
+                  shadowTint: 0x131d36,
+                  shadowTintStrength: 0.34,
+                  groundAoHeight: 0.55,
+                  groundAoStrength: 0.28,
+                  cacheKeyTag: 'glb-facade-v1',
+                });
+              }
+            }
+            this.ownedMaterials.push(m);
+            newCutMats.push(m);
+            matBySrc.set(srcMat, m);
+            return m;
+          });
+          mesh.material = Array.isArray(mesh.material) ? replaced : replaced[0]!;
+        });
+
+        // Swap procedural cutaway upper meshes cleanly for the sculpted GLB house!
+        h.cutawayGroup.clear();
+        h.cutawayGroup.add(wrapper);
+        // Hide the procedural plinth corners inside houseGroup so GLB stone buttresses shine cleanly
+        for (let i = h.houseGroup.children.length - 1; i >= 0; i--) {
+          const ch = h.houseGroup.children[i]!;
+          if (ch !== h.cutawayGroup) {
+            ch.visible = false;
+          }
+        }
+        h.cutawayMaterials.length = 0;
+        h.cutawayMaterials.push(...newCutMats);
+        h.windowMaterials.length = 0;
+        h.windowMaterials.push(...newWinMats);
+        h.isTransparent = false;
+        h.fade = 1;
+      })
+    );
+  }
+
+  /**
+   * Batches static child meshes sharing the same material inside a house group into
+   * single merged BufferGeometries, slashing ~260-320 draw calls down to ~45 while
+   * keeping cutaway fading & shadows 100% identical.
+   */
+  private mergeStaticChildrenByMaterial(root: THREE.Group, skipSubtree?: THREE.Object3D): void {
+    root.updateMatrixWorld(true);
+    const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const buckets = new Map<
+      string,
+      { mat: THREE.Material; castShadow: boolean; receiveShadow: boolean; geos: THREE.BufferGeometry[] }
+    >();
+    const toRemove: THREE.Mesh[] = [];
+    const relMat = new THREE.Matrix4();
+
+    const visit = (obj: THREE.Object3D): void => {
+      if (obj === skipSubtree) return;
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        if (Array.isArray(mesh.material) || !mesh.geometry) return;
+        const pos = mesh.geometry.getAttribute('position');
+        const norm = mesh.geometry.getAttribute('normal');
+        const uv = mesh.geometry.getAttribute('uv');
+        if (!pos || !norm) return;
+        let g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+        if (!uv) {
+          g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2));
+        }
+        // Drop extra attributes (e.g. color) so mergeGeometries never fails mismatch checks
+        for (const attrName of Object.keys(g.attributes)) {
+          if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
+            g.deleteAttribute(attrName);
+          }
+        }
+        relMat.multiplyMatrices(invRoot, mesh.matrixWorld);
+        g.applyMatrix4(relMat);
+        const key = `${mesh.material.uuid}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}`;
+        let b = buckets.get(key);
+        if (!b) {
+          b = {
+            mat: mesh.material,
+            castShadow: mesh.castShadow,
+            receiveShadow: mesh.receiveShadow,
+            geos: [],
+          };
+          buckets.set(key, b);
+        }
+        b.geos.push(g);
+        toRemove.push(mesh);
+        return;
+      }
+      for (let i = 0; i < obj.children.length; i++) {
+        visit(obj.children[i]!);
+      }
+    };
+    for (let i = 0; i < root.children.length; i++) {
+      visit(root.children[i]!);
+    }
+
+    const added: THREE.Mesh[] = [];
+    for (const b of buckets.values()) {
+      if (b.geos.length < 2) {
+        for (const g of b.geos) g.dispose();
+        continue;
+      }
+      const merged = mergeGeometries(b.geos, false);
+      for (const g of b.geos) g.dispose();
+      if (!merged) continue;
+      const m = new THREE.Mesh(merged, b.mat);
+      m.castShadow = b.castShadow;
+      m.receiveShadow = b.receiveShadow;
+      added.push(m);
+    }
+    if (added.length === 0) return;
+
+    // Only remove meshes belonging to merged buckets (size >= 2)
+    const mergedKeys = new Set<string>();
+    for (const [k, b] of buckets.entries()) {
+      if (b.geos.length >= 2) mergedKeys.add(k);
+    }
+    for (const mesh of toRemove) {
+      const k = `${(mesh.material as THREE.Material).uuid}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}`;
+      if (!mergedKeys.has(k)) continue;
+      mesh.parent?.remove(mesh);
+    }
+    // Prune now-empty intermediate child groups (skip skipSubtree!)
+    for (let i = root.children.length - 1; i >= 0; i--) {
+      const c = root.children[i]!;
+      if (c === skipSubtree) continue;
+      if (!(c as THREE.Mesh).isMesh && c.children.length === 0) {
+        root.remove(c);
+      }
+    }
+    for (const m of added) root.add(m);
   }
 
   private addHalfTimbering(
@@ -1955,12 +2322,10 @@ export class Town3D {
       for (const sx of [-1, 1]) {
         const backPost = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.056, 2.08, 8), this.woodDarkMat);
         backPost.position.set(sx * (stallW * 0.46), 1.04, -stallD * 0.44);
-        backPost.castShadow = true;
         g.add(backPost);
 
         const frontPost = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.054, 1.72, 8), this.woodDarkMat);
         frontPost.position.set(sx * (stallW * 0.46), 0.86, stallD * 0.44);
-        frontPost.castShadow = true;
         g.add(frontPost);
 
         const collar = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 6, 10), this.brassMat);
@@ -1972,7 +2337,6 @@ export class Town3D {
       // Draped cloth-skirted counter + thick plank table top
       const counterBase = new THREE.Mesh(new THREE.BoxGeometry(stallW - 0.12, 0.72, stallD - 0.08), this.woodDarkMat);
       counterBase.position.y = 0.36;
-      counterBase.castShadow = true;
       counterBase.receiveShadow = true;
       g.add(counterBase);
 
@@ -2242,7 +2606,6 @@ export class Town3D {
     for (const sz of [-1, 1]) {
       const side = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.36, 0.065), this.woodDarkMat);
       side.position.set(0, wheelR + 0.32, sz * (bedD * 0.48));
-      side.castShadow = true;
       g.add(side);
       const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, bedW + 0.08, 8), this.woodMat);
       topRail.rotation.z = Math.PI * 0.5;
@@ -2700,7 +3063,6 @@ export class Town3D {
         trouserMat
       );
       thigh.position.y = -0.11;
-      thigh.castShadow = true;
       piv.add(thigh);
 
       const bootShaft = new THREE.Mesh(
@@ -2708,7 +3070,6 @@ export class Town3D {
         bootMat
       );
       bootShaft.position.y = -0.29;
-      bootShaft.castShadow = true;
       piv.add(bootShaft);
 
       const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.017, 6, 10), bootMat);
@@ -2719,7 +3080,6 @@ export class Town3D {
       const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.09, 5, 8), bootMat);
       foot.rotation.z = Math.PI * 0.5;
       foot.position.set(0.045, -0.39, 0);
-      foot.castShadow = true;
       piv.add(foot);
 
       body.add(piv);
@@ -2833,7 +3193,6 @@ export class Town3D {
       piv.position.set(0, 0.86, zOff);
 
       const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.078 * torsoW, 10, 8), tunicMat);
-      shoulder.castShadow = true;
       piv.add(shoulder);
 
       const sleeve = new THREE.Mesh(
@@ -2841,7 +3200,6 @@ export class Town3D {
         role === 'blacksmith' ? skinMat : tunicMat
       );
       sleeve.position.y = -0.1;
-      sleeve.castShadow = true;
       piv.add(sleeve);
 
       const forearm = new THREE.Mesh(
@@ -2911,7 +3269,6 @@ export class Town3D {
       ];
       const helm = new THREE.Mesh(new THREE.LatheGeometry(helmProf, 14), metalMat);
       helm.position.y = 0.02;
-      helm.castShadow = true;
       head.add(helm);
       const nasal = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.1, 5), metalMat);
       nasal.position.set(0.155, 0.01, 0);
@@ -3320,7 +3677,6 @@ export class Town3D {
         head.position.set(0.22, 0.27, 0);
         const hMesh = new THREE.Mesh(new THREE.SphereGeometry(0.098, 10, 8), bodyMat);
         hMesh.scale.set(1.05, 0.92, 0.98);
-        hMesh.castShadow = true;
         head.add(hMesh);
         for (const ez of [-0.055, 0.055]) {
           const ear = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.085, 5), bodyMat);

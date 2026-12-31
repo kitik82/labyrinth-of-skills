@@ -34,10 +34,19 @@ function shortestAngleDiff(current: number, target: number): number {
 
 function markCastReceive(obj: THREE.Object3D): void {
   obj.traverse((child) => {
-    if ((child as THREE.Mesh).isMesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.receiveShadow = true;
+    const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    if (mat && (mat.transparent || (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial)) {
+      mesh.castShadow = false;
+      return;
     }
+    const geo = mesh.geometry;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const radius = (geo.boundingSphere?.radius ?? 0) * Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z);
+    // Skip tiny buckles/eyebrows/gems/straps from the shadow pass to slash draw calls cleanly
+    mesh.castShadow = radius >= 0.12;
   });
 }
 

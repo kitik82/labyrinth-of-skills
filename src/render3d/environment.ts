@@ -864,8 +864,8 @@ export class Environment3D {
     const oilIndices: Array<{ idx: number; wIdx: number; bIdx: number; cIdx: number; baseColor: THREE.Color }> = [];
 
     const isExposedSolid = (x: number, y: number): boolean => {
-      for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
           const nb = tileAt(x + dx, y + dy);
           if (nb && nb.kind !== 'wall' && nb.kind !== 'void') {
             return true;
@@ -1279,28 +1279,36 @@ export class Environment3D {
         // 7. Props & Lush Painterly Trees/Bushes
         // -------------------------------------------------------------
         else if (k === 'tree') {
-          const isPine = t.variant % 2 === 1;
-          const sc = 0.88 + hash2d(x, y, 83) * 0.30;
-          const yaw = hash2d(x, y, 89) * Math.PI * 2;
-          const ox = (hash2d(x, y, 91) - 0.5) * 0.14;
-          const oz = (hash2d(x, y, 97) - 0.5) * 0.14;
-          if (isPine) {
-            const barkCol = new THREE.Color(0.82, 0.75, 0.68);
-            pushPool(pPineTrunk, x, y, x + 0.5 + ox, 0, y + 0.5 + oz, 0, yaw, 0, sc, sc, sc, barkCol);
-            const green = 0.78 + hash2d(x, y, 101) * 0.28;
-            tmpCol.setRGB(green * 0.60, green * 0.94, green * 0.72);
-            pushPool(pPineCanopy, x, y, x + 0.5 + ox, 0, y + 0.5 + oz, 0, yaw, 0, sc, sc, sc, tmpCol);
+          // Avoid towering oak canopy eclipsing the hero near se_smithy south edge (keep tile solid in map data)
+          if (t.sector === 'village' && x === 19 && y === 79) {
+            const g = 0.86 + hash2d(x, y, 113) * 0.2;
+            tmpCol.setRGB(g * 0.72, g * 1.00, g * 0.66);
+            pushPool(pBush, x, y, x + 0.5, 0, y + 0.72, 0, 0.6, 0, 0.92, 0.68, 0.92, tmpCol);
+            pushPool(pBerries, x, y, x + 0.5, 0, y + 0.72, 0, 0.6, 0, 0.92, 0.68, 0.92, new THREE.Color(1.08, 0.34, 0.30));
           } else {
-            const barkCol = new THREE.Color(0.90, 0.81, 0.70);
-            pushPool(pOakTrunk, x, y, x + 0.5 + ox, 0, y + 0.5 + oz, 0, yaw, 0, sc, sc, sc, barkCol);
-            const warm = hash2d(x, y, 103);
-            if (warm > 0.76) {
-              tmpCol.setRGB(1.06, 0.82, 0.46); // warm golden autumn oak accent
+            const isPine = t.variant % 2 === 1;
+            const sc = 0.88 + hash2d(x, y, 83) * 0.30;
+            const yaw = hash2d(x, y, 89) * Math.PI * 2;
+            const ox = (hash2d(x, y, 91) - 0.5) * 0.14;
+            const oz = (hash2d(x, y, 97) - 0.5) * 0.14;
+            if (isPine) {
+              const barkCol = new THREE.Color(0.82, 0.75, 0.68);
+              pushPool(pPineTrunk, x, y, x + 0.5 + ox, 0, y + 0.5 + oz, 0, yaw, 0, sc, sc, sc, barkCol);
+              const green = 0.78 + hash2d(x, y, 101) * 0.28;
+              tmpCol.setRGB(green * 0.60, green * 0.94, green * 0.72);
+              pushPool(pPineCanopy, x, y, x + 0.5 + ox, 0, y + 0.5 + oz, 0, yaw, 0, sc, sc, sc, tmpCol);
             } else {
-              const g = 0.80 + warm * 0.30;
-              tmpCol.setRGB(g * 0.72, g * 1.00, g * 0.66);
+              const barkCol = new THREE.Color(0.90, 0.81, 0.70);
+              pushPool(pOakTrunk, x, y, x + 0.5 + ox, 0, y + 0.5 + oz, 0, yaw, 0, sc, sc, sc, barkCol);
+              const warm = hash2d(x, y, 103);
+              if (warm > 0.76) {
+                tmpCol.setRGB(1.06, 0.82, 0.46); // warm golden autumn oak accent
+              } else {
+                const g = 0.80 + warm * 0.30;
+                tmpCol.setRGB(g * 0.72, g * 1.00, g * 0.66);
+              }
+              pushPool(pOakCanopy, x, y, x + 0.5 + ox, 0, y + 0.5 + oz, 0, yaw, 0, sc, sc, sc, tmpCol);
             }
-            pushPool(pOakCanopy, x, y, x + 0.5 + ox, 0, y + 0.5 + oz, 0, yaw, 0, sc, sc, sc, tmpCol);
           }
         } else if (k === 'bush') {
           const sc = 0.84 + hash2d(x, y, 107) * 0.30;
@@ -1468,10 +1476,10 @@ export class Environment3D {
     const pillarGeo = this.buildPillarGeometry();
 
     const wallBodyMesh = makeInst('wall_body', pWallBody, wallBodyGeo, this.getPbrMaterial('wall', { normalScale: 1.25, roughness: 0.94 }), true, true);
-    const wallCapMesh = makeInst('wall_cap', pWallCap, wallCapGeo, this.getPbrMaterial('wall_top', { normalScale: 1.0, roughness: 0.95 }), true, true);
-    const wallQuoinMesh = makeInst('wall_quoins', pWallQuoin, wallQuoinGeo, this.getPbrMaterial('wall_top', { normalScale: 1.15, roughness: 0.92 }), true, true);
+    const wallCapMesh = makeInst('wall_cap', pWallCap, wallCapGeo, this.getPbrMaterial('wall_top', { normalScale: 1.0, roughness: 0.95 }), false, true);
+    const wallQuoinMesh = makeInst('wall_quoins', pWallQuoin, wallQuoinGeo, this.getPbrMaterial('wall_top', { normalScale: 1.15, roughness: 0.92 }), false, true);
     makeInst('cliff_boulders', pCliffBoulder, cliffBoulderGeo.clone(), this.getPbrMaterial('wall', { normalScale: 1.18, roughness: 0.95 }), true, true);
-    makeInst('moss_boulders', pMossBoulder, cliffBoulderGeo, this.getPbrMaterial('moss', { normalScale: 0.95, roughness: 0.96 }), true, true);
+    makeInst('moss_boulders', pMossBoulder, cliffBoulderGeo, this.getPbrMaterial('moss', { normalScale: 0.95, roughness: 0.96 }), false, true);
     const arrowSlitMesh = makeInst(
       'arrow_slits',
       pArrowSlit,
@@ -3522,7 +3530,7 @@ export class Environment3D {
   }
 
   private buildSculptedBoulderGeometry(radius: number, seed: number): THREE.BufferGeometry {
-    const geo = new THREE.DodecahedronGeometry(radius, 2);
+    const geo = new THREE.DodecahedronGeometry(radius, 1);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -3782,7 +3790,7 @@ export class Environment3D {
     const geos: THREE.BufferGeometry[] = [];
     for (let i = 0; i < lobes.length; i++) {
       const [lx, ly, lz, sx, sy, sz] = lobes[i]!;
-      const g = new THREE.SphereGeometry(1.0, 12, 9);
+      const g = new THREE.SphereGeometry(1.0, 8, 6);
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       for (let v = 0; v < pos.count; v++) {
         const vx = pos.getX(v);
@@ -3851,7 +3859,7 @@ export class Environment3D {
     const geos: THREE.BufferGeometry[] = [];
     for (let t = 0; t < tiers.length; t++) {
       const [cy, rad, h, scallops] = tiers[t]!;
-      const g = new THREE.SphereGeometry(1.0, 16, 8);
+      const g = new THREE.SphereGeometry(1.0, 10, 5);
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < pos.count; i++) {
         const vx = pos.getX(i);
@@ -3885,7 +3893,7 @@ export class Environment3D {
     const geos: THREE.BufferGeometry[] = [];
     for (let i = 0; i < puffs.length; i++) {
       const [px, py, pz, sx, sy, sz] = puffs[i]!;
-      const g = new THREE.SphereGeometry(1.0, 10, 7);
+      const g = new THREE.SphereGeometry(1.0, 7, 5);
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       for (let v = 0; v < pos.count; v++) {
         const vx = pos.getX(v);
