@@ -532,7 +532,8 @@ export class Enemies3D {
           if (this.disposed) return;
           const probe = new THREE.Group();
           const sample = asset.scene.clone(true);
-          sample.rotation.y = Math.PI;
+          // ai_rat_boss.glb is authored facing +X natively in Blender & glTF -> rotation.y = 0!
+          sample.rotation.y = 0;
           probe.add(sample);
           probe.updateMatrixWorld(true);
           const box = new THREE.Box3().setFromObject(probe);
@@ -540,7 +541,7 @@ export class Enemies3D {
           const center = new THREE.Vector3();
           box.getSize(size);
           box.getCenter(center);
-          // Normalize raw ~1.0m boss length cleanly to ~1.35m (multiplied by ARCHETYPE_SPECS.giant_rat_boss.scale!)
+          // Normalize raw ~1.0m boss length cleanly to ~1.38m (multiplied by ARCHETYPE_SPECS.giant_rat_boss.scale!)
           const normScale = size.x > 0.05 ? 1.38 / size.x : 1.38;
           this.bossGlbNormScale = normScale;
           this.bossGlbGroundY = -box.min.y * normScale;
@@ -904,9 +905,10 @@ export class Enemies3D {
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
-    const clone = (isBossAi ? asset.scene.clone(true) : cloneSkinned(asset.scene)) as THREE.Group;
+    const clone = cloneSkinned(asset.scene) as THREE.Group;
     if (isBossAi) {
-      clone.rotation.y = Math.PI;
+      // ai_rat_boss.glb faces +X natively (matches aimAngleToYaw with rotation.y = 0!)
+      clone.rotation.y = 0;
       clone.scale.setScalar(this.bossGlbNormScale);
       clone.position.set(this.bossGlbCenterX, this.bossGlbGroundY, this.bossGlbCenterZ);
     } else {
@@ -1009,12 +1011,14 @@ export class Enemies3D {
     const jawPivot = new THREE.Group();
     headPivot.add(jawPivot);
 
-    // HDR glowing eyes aligned to snout sides (+X)
-    for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(this.eyeGeo, eyeMat);
-      eye.scale.setScalar(spec.isBoss ? 1.25 : 0.92);
-      eye.position.set(0.085, 0.055, side * 0.072);
-      headPivot.add(eye);
+    // HDR glowing eyes aligned to snout sides (+X) — skip for ai_rat_boss which already has sculpted ember eyes
+    if (!isBossAi) {
+      for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(this.eyeGeo, eyeMat);
+        eye.scale.setScalar(spec.isBoss ? 1.25 : 0.92);
+        eye.position.set(0.085, 0.055, side * 0.072);
+        headPivot.add(eye);
+      }
     }
 
     // Back-tracked archetype silhouettes (plague pustules / iron armor / alpha crest / boss horns & veins)
@@ -1243,7 +1247,7 @@ export class Enemies3D {
     }
     root.add(bleedGroup);
 
-    const glbMixer = !isBossAi && asset.animations.length > 0 ? new THREE.AnimationMixer(clone) : null;
+    const glbMixer = asset.animations.length > 0 ? new THREE.AnimationMixer(clone) : null;
     const glbActions = new Map<string, THREE.AnimationAction>();
     if (glbMixer) {
       for (const clip of asset.animations) {
@@ -1316,9 +1320,7 @@ export class Enemies3D {
       glbBackBone,
       isBossAiGlb: isBossAi,
     };
-    if (!isBossAi) {
-      this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.01, true, 1);
-    }
+    this.playGlbAnim(rig, isBossAi ? 'Boss_Idle' : 'RatArmature|Rat_Idle', 0.01, true, 1);
     return rig;
   }
 
@@ -2074,7 +2076,13 @@ export class Enemies3D {
     rig.root.visible = true;
 
     if (rig.isGlb) {
-      this.playGlbAnim(rig, 'RatArmature|Rat_Death', 0.08, false, 1.0);
+      this.playGlbAnim(
+        rig,
+        rig.isBossAiGlb ? 'Boss_Death' : 'RatArmature|Rat_Death',
+        0.08,
+        false,
+        1.0
+      );
     }
 
     const dx = -Math.cos(-rig.lastYaw);
@@ -2149,33 +2157,23 @@ export class Enemies3D {
       rig.armorWasBroken = broken;
     }
 
-    // Body posture OR skeletal AnimationMixer for Draco rat.glb / dynamic motion for sculpted AI boss
-    if (rig.isBossAiGlb) {
-      const bounce = isChase ? Math.abs(Math.sin(e.walkPhase * Math.PI * 2)) * 0.07 : 0;
-      const breath = Math.sin(t * (isBerserk ? 6.4 : 3.1)) * 0.018;
-      const pitch = isWindup ? 0.18 : isAttack ? -0.18 : isStunned ? -0.22 : isChase ? -0.05 : 0;
-      const roll = isStagger && !isStunned ? Math.sin(t * 20) * 0.14 : isStunned ? Math.sin(t * 4.2) * 0.12 : 0;
-      const sx = isWindup ? 0.90 : isAttack ? 1.14 : 1.0 + breath * 0.5;
-      const sy = isWindup ? 0.88 : isAttack ? 0.92 : 1.0 + breath;
-      rig.bodyPivot.position.set(0, bounce + (isWindup ? -0.06 : isStunned ? -0.08 : 0), 0);
-      rig.bodyPivot.rotation.set(roll, 0, pitch);
-      rig.bodyPivot.scale.set(sx, sy, 1 + (1 - sy) * 0.35);
-      rig.headPivot.position.set(0.46, 0.44, 0);
-    } else if (rig.isGlb && rig.glbMixer) {
+    // Body posture driven by skeletal AnimationMixer for both rat.glb (31 bones) and ai_rat_boss.glb (22 bones, 6 clips)
+    if (rig.isGlb && rig.glbMixer) {
+      const isB = !!rig.isBossAiGlb;
       if (isStunned) {
-        this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.16, true, 0.25);
+        this.playGlbAnim(rig, isB ? 'Boss_Idle' : 'RatArmature|Rat_Idle', 0.16, true, 0.25);
       } else if (e.state === 'charge') {
-        this.playGlbAnim(rig, 'RatArmature|Rat_Jump', 0.08, true, 1.35);
+        this.playGlbAnim(rig, isB ? 'Boss_Charge' : 'RatArmature|Rat_Jump', 0.08, true, isB ? 1.4 : 1.35);
       } else if (isAttack) {
-        this.playGlbAnim(rig, 'RatArmature|Rat_Attack', 0.06, true, 1.25);
+        this.playGlbAnim(rig, isB ? 'Boss_Attack' : 'RatArmature|Rat_Attack', 0.06, true, isB ? 1.15 : 1.25);
       } else if (isWindup) {
-        this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.1, true, 1.55);
+        this.playGlbAnim(rig, isB ? 'Boss_Attack' : 'RatArmature|Rat_Idle', 0.09, !isB, isB ? 0.55 : 1.55);
       } else if (isChase) {
-        this.playGlbAnim(rig, 'RatArmature|Rat_Run', 0.12, true, 1.15);
+        this.playGlbAnim(rig, isB ? 'Boss_Run' : 'RatArmature|Rat_Run', 0.11, true, isB ? (isBerserk ? 1.45 : 1.15) : 1.15);
       } else if (isMoving) {
-        this.playGlbAnim(rig, 'RatArmature|Rat_Walk', 0.12, true, 1.0);
+        this.playGlbAnim(rig, isB ? 'Boss_Walk' : 'RatArmature|Rat_Walk', 0.12, true, 1.0);
       } else {
-        this.playGlbAnim(rig, 'RatArmature|Rat_Idle', 0.16, true, isBerserk ? 1.4 : 0.95);
+        this.playGlbAnim(rig, isB ? 'Boss_Idle' : 'RatArmature|Rat_Idle', 0.16, true, isBerserk ? 1.35 : 0.95);
       }
       rig.glbMixer.update(dt);
       // Sync head-tracked overlay group smoothly onto animated Head bone in root space
@@ -2185,9 +2183,9 @@ export class Enemies3D {
         rig.root.worldToLocal(this.tmpVec);
         rig.headPivot.position.copy(this.tmpVec);
       }
-      rig.bodyPivot.position.set(0, isWindup ? -0.04 : 0, 0);
-      rig.bodyPivot.rotation.set(isStagger && !isStunned ? Math.sin(t * 20) * 0.12 : 0, 0, isWindup ? 0.12 : 0);
-      rig.bodyPivot.scale.set(isWindup ? 0.92 : 1.0, isWindup ? 0.94 : 1.0, 1.0);
+      rig.bodyPivot.position.set(0, isWindup && !isB ? -0.04 : 0, 0);
+      rig.bodyPivot.rotation.set(isStagger && !isStunned ? Math.sin(t * 20) * 0.12 : 0, 0, isWindup && !isB ? 0.12 : 0);
+      rig.bodyPivot.scale.set(isWindup && !isB ? 0.92 : 1.0, isWindup && !isB ? 0.94 : 1.0, 1.0);
     } else {
       // Body posture: breathing, windup crouch, lunge stretch, boss stun slump, stagger wobble
       let bodyY = Math.sin(t * (isBerserk ? 6.2 : 3.2)) * 0.015;

@@ -16,9 +16,9 @@
      - Для женского пола (`gender === 'female'`) пока остаётся процедурный риг (до следующей волны генерации).
   3. **Обычные крысы (`src/render3d/enemies3d.ts`):**
      - Все 5 обычных архетипов (`big_rat`, `mature_rat`, `plague_rat`, `armored_rat`, `alpha_rat`) используют скелетную **`rat.glb`** (`267.1 KB`, CC0 Quaternius, **31 кость, 6 анимаций**: `RatArmature|Rat_Idle`, `Rat_Walk`, `Rat_Run`, `Rat_Jump`, `Rat_Attack`, `Rat_Death`) через `SkeletonUtils.clone` + `AnimationMixer`. Поверх скелета сохранены все визуальные отличия архетипов (оттенок меха, глаза на кости `Head`, гнойники чумной, броня+осколки панцирной, гребень вожака). **Пользователь подтвердил: анимации обычных крыс отличные.**
-  4. **Босс «Гигантская крыса» (`src/render3d/enemies3d.ts`):**
-     - Подключена кастомная скульптурная **`ai_rat_boss.glb`** (`223.7 KB`, Tripo `H2.5`, `16 808` граней, 1K WebP + Draco, шейдер `glb-ai-boss-embers-v1` подсвечивает огненные трещины на боках).
-     - **⚠️ ИЗВЕСТНАЯ ПРОБЛЕМА №1 (ПРИОРИТЕТ СЛЕДУЮЩЕЙ СЕССИИ):** `ai_rat_boss.glb` экспортирована **БЕЗ скелета и БЕЗ анимаций** — сейчас крутится только прыжок/наклон/дыхание всего меша целиком (`isBossAiGlb` ветка в `enemies3d.ts`), поэтому **пользователь отметил, что анимация босса выглядит статично и плохо** по сравнению с живыми скелетными обычными крысами (`rat.glb`). Подробный план фикса — в разделе **«4. Следующие шаги»**.
+  4. **Босс «Гигантская крыса» (`src/render3d/enemies3d.ts`, `tools/blender/rig_boss_rat.py`):**
+     - Подключена кастомная скульптурная и **полностью зариггенная** **`ai_rat_boss.glb`** (`435.4 KB`, Tripo `H2.5` → Blender `4.5.10 LTS`, `16 808` граней, 1K WebP + Draco, **`BossRatArmature` 22 кости**, пространственные **KD-tree веса** без трещин на UV-швах и без артефактов на когтях, **6 NLA-анимаций**: `Boss_Idle`, `Boss_Walk`, `Boss_Run`, `Boss_Charge`, `Boss_Attack`, `Boss_Death` с завалом на бок на 84°).
+     - Исправлен прошлый баг разворота: glTF импортирует узлы в Blender как `QUATERNION`, из-за чего старый `rotation_euler[2] = pi` игнорировался, а `enemies3d.ts` дополнительно поворачивал модель на `Math.PI`. Теперь `ai_rat_boss.glb` строго смотрит мордой по **`+X`** (`clone.rotation.y = 0`), проигрывается через `SkeletonUtils.clone` + `AnimationMixer` с кроссфейдами (`windup → attack`, `charge`, `Berserk` ускорение), голова (`Head`) трекает дыхание/пар, а шейдер `glb-ai-boss-embers-v1` подсвечивает огненные трещины и глаза без двойных точек.
   5. **Оптимизация FPS (Google Chrome D3D11, `NVIDIA GeForce GTX 1060 5GB`, `1280×800`):**
      - Уменьшены сегменты деревьев/камней, радиус `isExposedSolid` `2→1`, дистанция culling врагов/NPC `<=28m`, слияние статических мешей домов, убран `castShadow` с мелких деталей героя (`radius < 0.12`), NPC, жителей, рынка и повозки.
      - Динамика замеров (площадь, `F3` HUD):
@@ -38,10 +38,10 @@
     - Состояние аккаунта на `2026-12-31`: **`10` кредитов осталось**, **`12 / 15` бесплатных экспортов `H2.5` осталось** (сброс `200` кредитов в следующем месяце).
     - Авто-риг в Tripo стоит `20` кредитов (не запускали, чтобы хватило на 3 модели; для героя риг сделан бесплатно в Blender).
   - **HuggingFace Spaces (резервный тест):** `microsoft/TRELLIS.2` и `tencent/Hunyuan3D-2.1` (`Gen Textured Shape`) требуют ZeroGPU длительностью `270–360s` (блок без HF PRO); `Hunyuan3D-2.1` `Gen Shape` (только белая геометрия без текстур) работает 2 раза бесплатно без логина.
-  - **Экспортный инвентарь `public/assets/models/` (`16` файлов, `1 540.8 KB` всего):**
-    - Кастомные AI (Tripo `H2.5` → Blender `1K WebP q82 + Draco lvl 6`): `ai_hero_seeker.glb` (`360.8 KB`, rigged), `ai_tavern.glb` (`321.0 KB`), `ai_rat_boss.glb` (`223.7 KB`, **unrigged — TODO!**).
+  - **Экспортный инвентарь `public/assets/models/` (`16` файлов, `1 752.5 KB` / `1.7 MB` всего):**
+    - Кастомные AI (Tripo `H2.5` → Blender `1K WebP q82 + Draco lvl 6`): `ai_hero_seeker.glb` (`360.8 KB`, rigged `Idle/Run/Attack`), `ai_tavern.glb` (`321.0 KB`), `ai_rat_boss.glb` (`435.4 KB`, **rigged 22 кости / 6 клипов `Boss_*`, морда строго `+X`**).
     - CC0 Quaternius (Draco): `rat.glb` (`267.1 KB`, rigged 31 кость / 6 клипов), `house_1.glb` (`50.9 KB`), `house_2.glb` (`60.0 KB`), `house_3.glb` (`36.0 KB`), `house_4.glb` (`24.9 KB`), `house_inn.glb` (`52.9 KB`), `house_blacksmith.glb` (`62.4 KB`), `market_stand.glb` (`13.2 KB`), `well.glb` (`20.5 KB`), `cart.glb` (`18.8 KB`), `barrel.glb` (`13.4 KB`), `crate.glb` (`6.9 KB`), `chest.glb` (`8.3 KB`). *(Последние 5 и `house_4.glb` / `house_inn.glb` лежат как резерв — `well`/`barrel`/`crate`/`chest` ещё не подключены в `environment.ts`.)*
-  - **⚠️ Нюансы исходников:** в `tools/blender/process_ai3d_glbs.py` для `boss` старая проверка `high_z_avg_x` печатала `-0.133` и до и после переворота (обязательно проверить ориентацию головы визуально рендером в Blender с `+X` маркером перед ригом!).
+  - **Blender-скрипты в репозитории:** `tools/blender/process_ai3d_glbs.py` (таверна/герой) и **`tools/blender/rig_boss_rat.py`** (четвероногий KD-tree риг + 6 NLA-анимаций босса).
   - **`public/assets/draco/`:** `draco_decoder.js`, `draco_decoder.wasm`, `draco_wasm_wrapper.js` (подключаются `gltfLoader.ts` через `import.meta.env.BASE_URL + 'assets/draco/'`).
 - **[`docs/THREEJS_3D_PLAN.md`](THREEJS_3D_PLAN.md)** — исходный архитектурный план выполненного 3D-перехода.
 
@@ -116,23 +116,20 @@
 - **Чистка структуры:** удалены устаревший `docs/FLOOR02_PLAN.md`, 7 неиспользуемых PNG тайлов (`*_cap.png`, `house_wall_face.png`, `house_roof_ridge.png`) и 2 неиспользуемых flash-спрайта (`broken_man_flash.png`, `dwarf_king_flash.png`); убраны захардкоженные локальные пути из `tools/generate-hero-outfits.ts` (теперь через `QA_OUT_DIR`); обновлены `package.json`, `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/GDD.md`.
 
 ## 4. Следующие шаги (по порядку приоритета)
-1. **🔥 ПРИОРИТЕТ №1 — Скелетный риг и живые анимации босса `ai_rat_boss.glb`:**
-   - Сейчас `ai_rat_boss.glb` (223.7 KB) — **статичный меш без костей** (`isBossAiGlb` двигает только весь меш целиком). Обычные крысы (`rat.glb`, 31 кость, 6 клипов) уже выглядят отлично и нравятся пользователю — **босс должен стать не хуже**.
-   - **Вариант А (бесплатно прямо сейчас в Blender `4.5.10 LTS`):** импортировать `ai_rat_boss.glb` (или исходный 305k меш при наличии), сначала отрендерить вид сверху/сбоку и убедиться, что морда строго на `+X` (исправить старый баг проверки `high_z_avg_x`), затем построить четвероногий скелет (`Hips`, `Torso`, `Chest`, `Neck`, `Head`, `Jaw`, 4× `Thigh/Shin/Paw`, `Tail1..5`), назначить детерминированные веса с жёстким разделением L/R/Front/Back (как в `build_hero_rigged` в `tools/blender/process_ai3d_glbs.py`), записать 6 NLA-клипов (`Idle`, `Walk`, `Run`, `Charge`/`Jump`, `Attack`, `Death`) и переэкспортировать `1K WebP + Draco` в `public/assets/models/ai_rat_boss.glb`. После чего в `src/render3d/enemies3d.ts` перевести `isBossAiGlb` на `SkeletonUtils.clone` + `AnimationMixer` (с кроссфейдами по `e.state`).
-   - **Вариант Б (альтернатива при сбросе кредитов Tripo):** прогнать **Auto-Rig (`20` кредитов, quadruped)** на `tripo_h25_giant_rat_boss.glb`, или временно откатить босса на масштабированный скелетный `rat.glb` с усиленными рогами/трещинами/бронёй (пользователь предпочёл живую анимацию статичной скульптуре!).
-2. **Визуальная подгонка уже подключённых AI-моделей:**
-   - Проверить в игре поворот `east_tavern` (`ai_tavern.glb`, сейчас `rotY: -Math.PI * 0.5`) и точность хвата оружия/щита в `Hand.R`/`Hand.L` у `ai_hero_seeker.glb` во время `Run` и `Attack` (при необходимости подкрутить локальные оффсеты/углы в `src/render3d/heroRig3d.ts`).
-   - Сгладить переход стыка на плечах/локтях у `ai_hero_seeker.glb` в `Attack` (или добавить `Walk`/`Dash`/`Block` клипы).
-3. **Следующая волна AI-моделей (после сброса `200` бесплатных кредитов Tripo Studio `H2.5`, по `40` кр./шт.):**
+1. **Визуальная подгонка уже подключённых AI-моделей (по плейтесту):**
+   - Проверить вживую скелетного босса **`ai_rat_boss.glb`** в подземелье (темп `Boss_Attack`, `Boss_Charge`, `Boss_Death`, подсветку глаз/трещин и масштаб на арене).
+   - Проверить поворот `east_tavern` (`ai_tavern.glb`, сейчас `rotY: -Math.PI * 0.5`) и точность хвата оружия/щита в `Hand.R`/`Hand.L` у `ai_hero_seeker.glb` во время `Run` и `Attack`.
+   - При желании применить такой же KD-tree скининг к `ai_hero_seeker.glb` (`process_ai3d_glbs.py`) и добавить клипы `Walk`/`Dash`/`Block`.
+2. **Следующая волна AI-моделей (после сброса `200` бесплатных кредитов Tripo Studio `H2.5`, по `40` кр./шт.):**
    - Кузница (`house_blacksmith`), пекарня (`house_2`), аптека (`house_1`), женский образ героя (`gender === 'female'`), кастомная базовая крыса (опционально — сейчас `rat.glb` уже хвалят!).
-4. **Опционально — подключение резервных CC0 `.glb` пропсов (`well.glb`, `barrel.glb`, `crate.glb`, `chest.glb`)** в `environment.ts` (только если визуально превосходят текущие процедурные модели!) и дальнейшее снижение `draw calls` с `~799` ниже `~400`.
-5. **Оптимизация чанка `ui-modals` (`622 kB`)** — ленивый импорт вкладок `Modals.tsx`.
-6. **Возврат строгого permadeath**, когда пользователь скажет — переключить `TEMP_REWIND_ON_DEATH = false` в `src/core/engine/engine.ts`.
+3. **Опционально — подключение резервных CC0 `.glb` пропсов (`well.glb`, `barrel.glb`, `crate.glb`, `chest.glb`)** в `environment.ts` и дальнейшее снижение `draw calls` с `~799` ниже `~400`.
+4. **Оптимизация чанка `ui-modals` (`622 kB`)** — ленивый импорт вкладок `Modals.tsx`.
+5. **Возврат строгого permadeath**, когда пользователь скажет — переключить `TEMP_REWIND_ON_DEATH = false` в `src/core/engine/engine.ts`.
 
 ## 5. Ключевые файлы
 - **План 3D-перехода:** `docs/THREEJS_3D_PLAN.md`.
 - **3D WebGL2 рендерер (`main`):** `src/render3d/{ThreeRealtimeRenderer,gltfLoader,stylizedShader,stylizedPost,textures,environment,town3d,heroRig3d,weapons3d,enemies3d,npcs3d,vfx3d,hudOverlay2d,types}.ts`.
-- **3D-ассеты и пайплайн:** `public/assets/models/*.glb` (`16` Draco-файлов, `1.5 MB`), `public/assets/draco/{draco_decoder.js,draco_decoder.wasm,draco_wasm_wrapper.js}`, **`tools/blender/process_ai3d_glbs.py`**.
+- **3D-ассеты и пайплайн:** `public/assets/models/*.glb` (`16` Draco-файлов, `1.7 MB`), `public/assets/draco/{draco_decoder.js,draco_decoder.wasm,draco_wasm_wrapper.js}`, **`tools/blender/process_ai3d_glbs.py`**, **`tools/blender/rig_boss_rat.py`**.
 - **Реалтайм-ядро (`main`):** `src/core/realtime/{types,collision,ai,engine,index}.ts`, контроллер `src/realtime/controller.ts`.
 - **Типы/схемы:** `src/core/types/index.ts`, `src/core/schemas.ts`, `vite.config.ts`, `package.json`.
 - **Базовое/пошаговое ядро и общие модули:** `src/core/engine/engine.ts` (`dispatch`, `TEMP_REWIND_ON_DEATH`), `src/core/ai/{ratAI,goblinAI,orcAI,floor5AI}.ts`, `src/core/combat/{anatomy,inventory,stats,statuses}.ts`, `src/core/world/{grid,fov,pathfinding,trajectory}.ts`, `src/core/progression/{leveling,skillEngine,telemetry}.ts`, `src/core/narrative/{chronicles,leaderboard,onlineApi,shop,community}.ts`.
